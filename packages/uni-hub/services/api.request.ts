@@ -258,6 +258,38 @@ type ExecuteRequestParams<T> = {
   parseResponse?: (response: Response) => Promise<T>;
 };
 
+async function throwHttpError(response: Response, attemptGeneration: number): Promise<never> {
+  if (
+    response.status === RESPONSE_CODES.UNAUTHORIZED &&
+    attemptGeneration === getSessionGeneration()
+  ) {
+    clearUserSessionStorage();
+  }
+
+  const errorDetail = await buildHttpErrorMessage(response);
+
+  throw new Error(errorDetail);
+}
+
+async function ensureFreshSessionForRetry(
+  attemptEpoch: number,
+  attemptGeneration: number,
+): Promise<void> {
+  const assertSameGeneration = (): void => {
+    if (attemptGeneration !== getSessionGeneration()) {
+      throw new Error(`Session changed during request (HTTP ${RESPONSE_CODES.UNAUTHORIZED})`);
+    }
+  };
+
+  assertSameGeneration();
+
+  if (attemptEpoch === refreshEpoch) {
+    await refreshAccessToken();
+  }
+
+  assertSameGeneration();
+}
+
 async function executeRequestWithRefresh<T>({
   endpoint,
   url,
@@ -289,33 +321,14 @@ async function executeRequestWithRefresh<T>({
       return { kind: 'refresh' as const };
     }
 
-    if (
-      initialResponse.status === RESPONSE_CODES.UNAUTHORIZED &&
-      attemptGeneration === getSessionGeneration()
-    ) {
-      clearUserSessionStorage();
-    }
-
-    const errorDetail = await buildHttpErrorMessage(initialResponse);
-
-    throw new Error(errorDetail);
+    return throwHttpError(initialResponse, attemptGeneration);
   });
 
   if (initialOutcome.kind === 'ok') {
     return { data: initialOutcome.data };
   }
 
-  if (attemptGeneration !== getSessionGeneration()) {
-    throw new Error(`Session changed during request (HTTP ${RESPONSE_CODES.UNAUTHORIZED})`);
-  }
-
-  if (attemptEpoch === refreshEpoch) {
-    await refreshAccessToken();
-  }
-
-  if (attemptGeneration !== getSessionGeneration()) {
-    throw new Error(`Session changed during request (HTTP ${RESPONSE_CODES.UNAUTHORIZED})`);
-  }
+  await ensureFreshSessionForRetry(attemptEpoch, attemptGeneration);
 
   const retryData = await runWithAttemptTimeout(timeoutMs, options.signal, async (signal) => {
     const retryResponse = await executeAttempt({
@@ -326,16 +339,7 @@ async function executeRequestWithRefresh<T>({
     });
 
     if (!retryResponse.ok) {
-      if (
-        retryResponse.status === RESPONSE_CODES.UNAUTHORIZED &&
-        attemptGeneration === getSessionGeneration()
-      ) {
-        clearUserSessionStorage();
-      }
-
-      const retryErrorDetail = await buildHttpErrorMessage(retryResponse);
-
-      throw new Error(retryErrorDetail);
+      return throwHttpError(retryResponse, attemptGeneration);
     }
 
     return parse(retryResponse);
