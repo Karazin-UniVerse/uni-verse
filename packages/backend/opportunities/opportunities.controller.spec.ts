@@ -4,10 +4,9 @@ import type { Response } from 'express';
 import { OpportunityStatus } from '@universe/database';
 import { OpportunitiesController } from './opportunities.controller';
 import { OpportunitiesService } from './opportunities.service';
+import { IS_PUBLIC_KEY } from '../auth/decorators/public.decorator';
 
 const CACHE_CONTROL_HEADER = 'Cache-Control';
-const PUBLIC_CACHE_CONTROL =
-  'public, max-age=30, s-maxage=60, stale-while-revalidate=120';
 const PRIVATE_CACHE_CONTROL = 'private, no-cache, no-store, must-revalidate';
 
 function createMockResponse(): Response {
@@ -120,6 +119,18 @@ describe('OpportunitiesController', () => {
       expect(service.removeFavorite).toHaveBeenCalledWith('user1', 'opp1');
     });
   });
+
+  it.each(['findAll', 'findOne'] as const)(
+    'requires authentication for %s',
+    (handler) => {
+      expect(
+        Reflect.getMetadata(
+          IS_PUBLIC_KEY,
+          OpportunitiesController.prototype[handler],
+        ),
+      ).toBeUndefined();
+    },
+  );
 
   describe('create', () => {
     it('throws ForbiddenException when userId is empty', () => {
@@ -256,7 +267,7 @@ describe('OpportunitiesController', () => {
 
       (service.getDetails as jest.Mock).mockResolvedValue(preview);
       await expect(
-        controller.findOne('opp1', undefined, undefined, response),
+        controller.findOne('opp1', 'user1', undefined, response),
       ).resolves.toEqual(preview);
       expect(response.setHeader).toHaveBeenCalledWith(
         CACHE_CONTROL_HEADER,
@@ -271,7 +282,7 @@ describe('OpportunitiesController', () => {
         new NotFoundException(),
       );
       await expect(
-        controller.findOne('missing', undefined, undefined, response),
+        controller.findOne('missing', 'user1', undefined, response),
       ).rejects.toThrow(NotFoundException);
       expect(response.setHeader).not.toHaveBeenCalled();
     });
@@ -280,7 +291,7 @@ describe('OpportunitiesController', () => {
       const error = new Error('Database unavailable');
 
       (service.getDetails as jest.Mock).mockRejectedValue(error);
-      await expect(controller.findOne('opp1')).rejects.toBe(error);
+      await expect(controller.findOne('opp1', 'user1')).rejects.toBe(error);
     });
 
     it('delegates to service.getDetails', async () => {
@@ -295,53 +306,24 @@ describe('OpportunitiesController', () => {
       ]);
     });
 
-    it('sets public Cache-Control header when opportunity is published', async () => {
-      (service.getDetails as jest.Mock).mockResolvedValue({
-        id: 'opp1',
-        status: OpportunityStatus.PUBLISHED,
-      });
+    it.each([OpportunityStatus.PUBLISHED, OpportunityStatus.DRAFT])(
+      'sets private Cache-Control header for a %s opportunity',
+      async (status) => {
+        (service.getDetails as jest.Mock).mockResolvedValue({
+          id: 'opp1',
+          status,
+        });
 
-      const mockRes = createMockResponse();
+        const mockRes = createMockResponse();
 
-      await controller.findOne('opp1', 'user1', ['MOODLE_STUDENT'], mockRes);
+        await controller.findOne('opp1', 'user1', ['MOODLE_STUDENT'], mockRes);
 
-      expect(mockRes.setHeader).toHaveBeenCalledWith(
-        CACHE_CONTROL_HEADER,
-        PUBLIC_CACHE_CONTROL,
-      );
-    });
-
-    it('sets public Cache-Control header for anonymous published access', async () => {
-      (service.getDetails as jest.Mock).mockResolvedValue({
-        id: 'opp1',
-        status: OpportunityStatus.PUBLISHED,
-      });
-
-      const mockRes = createMockResponse();
-
-      await controller.findOne('opp1', undefined, undefined, mockRes);
-
-      expect(mockRes.setHeader).toHaveBeenCalledWith(
-        CACHE_CONTROL_HEADER,
-        PUBLIC_CACHE_CONTROL,
-      );
-    });
-
-    it('sets private Cache-Control header when opportunity is non-published', async () => {
-      (service.getDetails as jest.Mock).mockResolvedValue({
-        id: 'opp1',
-        status: OpportunityStatus.DRAFT,
-      });
-
-      const mockRes = createMockResponse();
-
-      await controller.findOne('opp1', 'user1', ['MOODLE_STUDENT'], mockRes);
-
-      expect(mockRes.setHeader).toHaveBeenCalledWith(
-        CACHE_CONTROL_HEADER,
-        PRIVATE_CACHE_CONTROL,
-      );
-    });
+        expect(mockRes.setHeader).toHaveBeenCalledWith(
+          CACHE_CONTROL_HEADER,
+          PRIVATE_CACHE_CONTROL,
+        );
+      },
+    );
   });
 
   describe('update', () => {
