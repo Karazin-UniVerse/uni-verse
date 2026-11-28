@@ -17,6 +17,7 @@ export const uk = {
   'login.hidePassword': 'Сховати пароль',
   'login.success': 'Вхід виконано успішно',
   'login.googleError': 'Помилка входу через Google',
+  'auth.logoutError': 'Не вдалося вийти з акаунта. Спробуйте ще раз.',
   'login.errors.corporateDomainRequired':
     'Увійдіть із корпоративної пошти під доменом @student.karazin.ua або @karazin.ua',
   'login.errors.moodleAlreadyLinked': 'Цей акаунт Moodle вже прив’язаний до іншого користувача.',

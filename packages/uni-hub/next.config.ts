@@ -1,4 +1,7 @@
 import type { NextConfig } from 'next';
+import { trimTrailingSlashes } from './utils/url';
+
+const apiBaseUrl = trimTrailingSlashes(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001');
 
 const nextConfig: NextConfig = {
   /* config options here */
@@ -15,7 +18,7 @@ const nextConfig: NextConfig = {
       },
       {
         source: '/api/:path*',
-        destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/:path*`,
+        destination: `${apiBaseUrl}/:path*`,
       },
     ];
   },

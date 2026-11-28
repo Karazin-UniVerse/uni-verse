@@ -6,8 +6,11 @@ import { useAuthProtection } from './useAuthProtection';
 
 const replace = vi.fn();
 const router = { replace };
+const clearQueryCache = vi.fn();
+const queryClient = { clear: clearQueryCache };
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => queryClient }));
 
 let loggedIn = true;
 
@@ -18,9 +21,10 @@ describe('useAuthProtection', () => {
     loggedIn = true;
     localStorage.clear();
     replace.mockClear();
+    clearQueryCache.mockClear();
     vi.spyOn(safeStorage, 'getItem').mockImplementation((key) =>
-      key === 'accessToken'
-        ? `header.${btoa(JSON.stringify({ sub: 'alice' }))}.signature`
+      key === 'sessionUser'
+        ? JSON.stringify({ id: 'alice', email: 'alice@karazin.ua', roles: [], isLinked: false })
         : localStorage.getItem(key),
     );
     useGamificationStore.setState(useGamificationStore.getInitialState());
@@ -30,10 +34,11 @@ describe('useAuthProtection', () => {
     vi.restoreAllMocks();
   });
 
-  it('does not redirect when user is authenticated with matching token', () => {
+  it('does not redirect when user is authenticated with matching session user', () => {
     renderHook(() => useAuthProtection('alice'));
 
     expect(replace).not.toHaveBeenCalled();
+    expect(clearQueryCache).not.toHaveBeenCalled();
   });
 
   it('redirects to /login and clears active user when user is not logged in', () => {
@@ -43,49 +48,60 @@ describe('useAuthProtection', () => {
     renderHook(() => useAuthProtection('alice'));
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
-  it('redirects to /login and clears active user when token is missing', () => {
-    vi.mocked(safeStorage.getItem).mockReturnValue(null);
+  it('redirects to /login and clears active user and stale session storage when sessionUser is missing', () => {
+    localStorage.setItem('isLoggedIn', 'true');
+    localStorage.setItem('accessToken', 'legacy-jwt');
+    vi.mocked(safeStorage.getItem).mockImplementation((key) =>
+      key === 'sessionUser' ? null : localStorage.getItem(key),
+    );
     useGamificationStore.getState().setActiveUser('alice');
 
     renderHook(() => useAuthProtection('alice'));
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
+    expect(localStorage.getItem('isLoggedIn')).toBeNull();
+    expect(localStorage.getItem('accessToken')).toBeNull();
   });
 
   it('redirects to /login and clears active user when userId is null', () => {
     renderHook(() => useAuthProtection(null));
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
-  it('redirects to /login and clears active user when token sub mismatches userId', () => {
+  it('redirects to /login and clears active user when sessionUser id mismatches userId', () => {
     vi.mocked(safeStorage.getItem).mockReturnValue(
-      `header.${btoa(JSON.stringify({ sub: 'bob' }))}.signature`,
+      JSON.stringify({ id: 'bob', email: 'bob@karazin.ua', roles: [], isLinked: false }),
     );
     useGamificationStore.getState().setActiveUser('alice');
 
     renderHook(() => useAuthProtection('alice'));
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
-  it('redirects to /login on cross-tab storage change when token owner changes', () => {
+  it('redirects to /login on cross-tab storage change when session owner changes', () => {
     renderHook(() => useAuthProtection('alice'));
 
     vi.mocked(safeStorage.getItem).mockReturnValue(
-      `header.${btoa(JSON.stringify({ sub: 'bob' }))}.signature`,
+      JSON.stringify({ id: 'bob', email: 'bob@karazin.ua', roles: [], isLinked: false }),
     );
     act(() => {
-      window.dispatchEvent(new StorageEvent('storage', { key: 'accessToken' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUser' }));
     });
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
@@ -94,10 +110,11 @@ describe('useAuthProtection', () => {
 
     loggedIn = false;
     act(() => {
-      window.dispatchEvent(new StorageEvent('storage', { key: 'accessToken' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUser' }));
     });
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
@@ -107,7 +124,7 @@ describe('useAuthProtection', () => {
     unmount();
     loggedIn = false;
     act(() => {
-      window.dispatchEvent(new StorageEvent('storage', { key: 'accessToken' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sessionUser' }));
     });
 
     expect(replace).not.toHaveBeenCalled();
