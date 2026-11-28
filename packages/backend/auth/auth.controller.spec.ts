@@ -426,7 +426,7 @@ describe('AuthController', () => {
   });
 
   describe('cookie environment branch', () => {
-    it('should set secure=true and sameSite=none on both cookies when NODE_ENV is production', async () => {
+    it('should set secure=true and sameSite=lax on both cookies when NODE_ENV is production', async () => {
       const originalEnv = process.env.NODE_ENV;
 
       process.env.NODE_ENV = 'production';
@@ -447,7 +447,7 @@ describe('AuthController', () => {
           mockAuthResult.access_token,
           expect.objectContaining({
             secure: true,
-            sameSite: 'none',
+            sameSite: 'lax',
           }),
         );
         expect(response.cookie).toHaveBeenCalledWith(
@@ -455,7 +455,7 @@ describe('AuthController', () => {
           mockAuthResult.refresh_token,
           expect.objectContaining({
             secure: true,
-            sameSite: 'none',
+            sameSite: 'lax',
           }),
         );
       } finally {
@@ -463,7 +463,7 @@ describe('AuthController', () => {
       }
     });
 
-    it('should clear both cookies with secure=true and sameSite=none when NODE_ENV is production', async () => {
+    it('should clear both cookies with secure=true and sameSite=lax when NODE_ENV is production', async () => {
       const originalEnv = process.env.NODE_ENV;
 
       process.env.NODE_ENV = 'production';
@@ -480,14 +480,14 @@ describe('AuthController', () => {
           'accessToken',
           expect.objectContaining({
             secure: true,
-            sameSite: 'none',
+            sameSite: 'lax',
           }),
         );
         expect(response.clearCookie).toHaveBeenCalledWith(
           'refreshToken',
           expect.objectContaining({
             secure: true,
-            sameSite: 'none',
+            sameSite: 'lax',
           }),
         );
       } finally {
