@@ -19,6 +19,7 @@ export const USER_SESSION_STORAGE_KEYS = [
 ] as const;
 
 const SESSION_REVISION_KEY = 'sessionRevision';
+const SESSION_REFRESH_REVISION_KEY = 'sessionRefreshRevision';
 const TAB_REVISION_ID = crypto.getRandomValues(new Uint32Array(2)).join('-');
 const OWN_REFRESH_PREFIX = `own:${TAB_REVISION_ID}:`;
 let localGeneration = 0;
@@ -27,11 +28,12 @@ let refreshRevisionSeq = 0;
 function advanceSessionGeneration(): void {
   localGeneration += 1;
   safeStorage.setItem(SESSION_REVISION_KEY, crypto.getRandomValues(new Uint32Array(4)).join('-'));
+  safeStorage.removeItem(SESSION_REFRESH_REVISION_KEY);
 }
 
 function advanceOwnSessionRefreshRevision(): void {
   refreshRevisionSeq += 1;
-  safeStorage.setItem(SESSION_REVISION_KEY, `${OWN_REFRESH_PREFIX}${refreshRevisionSeq}`);
+  safeStorage.setItem(SESSION_REFRESH_REVISION_KEY, `${OWN_REFRESH_PREFIX}${refreshRevisionSeq}`);
 }
 
 let cachedSessionUserRaw: string | null = null;
@@ -45,26 +47,64 @@ function notifySessionUserListeners(): void {
 }
 
 export function getSessionGeneration(): string {
-  return `${localGeneration}:${safeStorage.getItem(SESSION_REVISION_KEY) ?? ''}`;
+  const boundaryRevision = safeStorage.getItem(SESSION_REVISION_KEY) ?? '';
+  const refreshRevision = safeStorage.getItem(SESSION_REFRESH_REVISION_KEY) ?? '';
+
+  return `${localGeneration}|${boundaryRevision}|${refreshRevision}`;
 }
 
-export function hasSessionChanged(generation: string): boolean {
-  const separatorIndex = generation.indexOf(':');
-  const capturedLocalGeneration =
-    separatorIndex === -1 ? generation : generation.slice(0, separatorIndex);
-  const capturedStorageRevision = separatorIndex === -1 ? '' : generation.slice(separatorIndex + 1);
+function parseSessionGeneration(generation: string): {
+  capturedLocalGeneration: string;
+  capturedBoundaryRevision: string;
+  capturedRefreshRevision: string;
+} {
+  const [
+    capturedLocalGeneration = '',
+    capturedBoundaryRevision = '',
+    capturedRefreshRevision = '',
+  ] = generation.split('|');
+
+  return {
+    capturedLocalGeneration,
+    capturedBoundaryRevision,
+    capturedRefreshRevision,
+  };
+}
+
+export function hasSessionBoundaryChanged(generation: string): boolean {
+  const { capturedLocalGeneration, capturedBoundaryRevision } = parseSessionGeneration(generation);
 
   if (capturedLocalGeneration !== String(localGeneration)) {
     return true;
   }
 
-  const currentStorageRevision = safeStorage.getItem(SESSION_REVISION_KEY) ?? '';
+  const currentBoundaryRevision = safeStorage.getItem(SESSION_REVISION_KEY) ?? '';
 
-  if (currentStorageRevision === capturedStorageRevision) {
+  return currentBoundaryRevision !== capturedBoundaryRevision;
+}
+
+export function hasExternalSameSessionRefresh(generation: string): boolean {
+  if (hasSessionBoundaryChanged(generation)) {
     return false;
   }
 
-  return !currentStorageRevision.startsWith(OWN_REFRESH_PREFIX);
+  const { capturedRefreshRevision } = parseSessionGeneration(generation);
+  const currentRefreshRevision = safeStorage.getItem(SESSION_REFRESH_REVISION_KEY) ?? '';
+
+  return (
+    currentRefreshRevision !== capturedRefreshRevision &&
+    !currentRefreshRevision.startsWith(OWN_REFRESH_PREFIX)
+  );
+}
+
+export function hasSessionChanged(generation: string): boolean {
+  return hasSessionBoundaryChanged(generation) || hasExternalSameSessionRefresh(generation);
+}
+
+export function assertSessionBoundary(generation: string, operation = 'request'): void {
+  if (hasSessionBoundaryChanged(generation)) {
+    throw new Error(`Session changed during ${operation}`);
+  }
 }
 
 export function assertSessionGeneration(generation: string, operation = 'request'): void {

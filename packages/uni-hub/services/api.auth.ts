@@ -3,6 +3,7 @@ import { AUTH_ROUTES } from '@core/constants/routes';
 import { safeStorage } from './api.storage';
 import { ApiClient } from './api.request';
 import {
+  assertSessionBoundary,
   assertSessionGeneration,
   clearUserSessionStorage,
   getSessionGeneration,
@@ -100,7 +101,7 @@ export class AuthApi extends ApiClient {
     const generation = getSessionGeneration();
 
     await this.request(`/auth/${AUTH_ROUTES.LOGOUT}`, { method: 'POST', retries: 0 });
-    assertSessionGeneration(generation);
+    assertSessionBoundary(generation);
     clearUserSessionStorage();
   }
 }
