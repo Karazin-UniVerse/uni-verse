@@ -127,10 +127,11 @@ test('rejects CORS_ALLOWED_ORIGINS containing the | delimiter', () => {
   assert.equal(result.state.calls.length, 0);
 });
 
-test('rejects invalid, path-bearing, slash-terminated, and scheme-default-port entries in CORS_ALLOWED_ORIGINS', () => {
+test('rejects noncanonical, uppercase-host, path-bearing, slash-terminated, and scheme-default-port entries in CORS_ALLOWED_ORIGINS', () => {
   for (const origins of [
     'http://localhost:3000/',
     'http://localhost:3000, https://dev.example/',
+    'https://PREVIEW.example',
     'https://preview.example/app',
     'https://preview.example?foo=1',
     'ftp://preview.example',
@@ -142,7 +143,7 @@ test('rejects invalid, path-bearing, slash-terminated, and scheme-default-port e
     });
 
     assert.equal(result.status, 1);
-    assert.match(result.stdout, /CORS_ALLOWED_ORIGINS entry must/);
+    assert.match(result.stdout, /CORS_ALLOWED_ORIGINS entry must be a canonical http\(s\) origin/);
     assert.equal(result.state.calls.length, 0);
   }
 });

@@ -68,30 +68,22 @@ jobs:
               exit 1
             fi
 
-            IFS=',' read -r -a cors_origins <<< "$CORS_ALLOWED_ORIGINS"
-            for raw_origin in "${cors_origins[@]}"; do
-              origin="${raw_origin#"${raw_origin%%[![:space:]]*}"}"
-              origin="${origin%"${origin##*[![:space:]]}"}"
-
-              if [[ -z "$origin" ]]; then
-                continue
-              fi
-
-              if [[ "$origin" == */ ]]; then
-                echo "::error::CORS_ALLOWED_ORIGINS entry must not end with a slash: $origin"
-                exit 1
-              fi
-
-              if [[ ! "$origin" =~ ^https?://[^/[:space:]?#]+$ ]]; then
-                echo "::error::CORS_ALLOWED_ORIGINS entry must be a canonical http(s) origin without path, query, or fragment: $origin"
-                exit 1
-              fi
-
-              if [[ "$origin" =~ ^https://[^/]+:443$ || "$origin" =~ ^http://[^/]+:80$ ]]; then
-                echo "::error::CORS_ALLOWED_ORIGINS entry must not include explicit scheme-default ports (:443 for https, :80 for http): $origin"
-                exit 1
-              fi
-            done
+            node -e '
+              const raw = process.env.CORS_ALLOWED_ORIGINS || "";
+              for (const entry of raw.split(",").map((item) => item.trim()).filter(Boolean)) {
+                let parsed;
+                try {
+                  parsed = new URL(entry);
+                } catch {
+                  console.log(`::error::CORS_ALLOWED_ORIGINS entry must be a canonical http(s) origin: ${entry}`);
+                  process.exit(1);
+                }
+                if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || parsed.origin !== entry) {
+                  console.log(`::error::CORS_ALLOWED_ORIGINS entry must be a canonical http(s) origin: ${entry}`);
+                  process.exit(1);
+                }
+              }
+            '
           fi
 
           registry="${GCP_REGION}-docker.pkg.dev"
