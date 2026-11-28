@@ -7,6 +7,7 @@ import { App } from 'supertest/types';
 import { AppModule } from '../../app.module';
 import { AtStrategy } from '../../auth/strategies/at.strategy';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UserService } from '../../user/user.service';
 import { MoodleCoursesService } from '../moodle-courses/moodle-courses.service';
 
 interface MockUserRecord {
@@ -21,6 +22,7 @@ describe('MoodleCredentialsGuard HTTP pipeline', () => {
   let app: INestApplication<App>;
   let jwtService: JwtService;
   let atStrategy: AtStrategy;
+  let userService: UserService;
 
   const originalEnv: Record<string, string | undefined> = {};
   const mockUsers = new Map<string, MockUserRecord>();
@@ -29,6 +31,7 @@ describe('MoodleCredentialsGuard HTTP pipeline', () => {
     $connect: jest.fn().mockResolvedValue(undefined),
     $disconnect: jest.fn().mockResolvedValue(undefined),
     user: {
+      create: jest.fn(),
       findUnique: jest.fn(
         async ({ where }: { where: { id?: string } }) =>
           (where.id ? mockUsers.get(where.id) : null) ?? null,
@@ -68,6 +71,7 @@ describe('MoodleCredentialsGuard HTTP pipeline', () => {
 
     jwtService = moduleFixture.get(JwtService);
     atStrategy = moduleFixture.get(AtStrategy);
+    userService = moduleFixture.get(UserService);
   });
 
   afterAll(async () => {
@@ -189,5 +193,40 @@ describe('MoodleCredentialsGuard HTTP pipeline', () => {
       .expect(401);
 
     expect(mockMoodleCoursesService.getCourses).not.toHaveBeenCalled();
+  });
+
+  it('resolves Moodle credentials for in-memory fallback users when Prisma fails', async () => {
+    mockPrismaService.user.create.mockRejectedValueOnce(
+      new Error('Database unreachable'),
+    );
+
+    const fallbackUser = await userService.createUser({
+      email: 'fallback@karazin.ua',
+      token: 'fallback-moodle-token',
+      moodleId: '7777',
+    });
+
+    mockPrismaService.user.findUnique.mockRejectedValueOnce(
+      new Error('Database unreachable'),
+    );
+
+    const token = await jwtService.signAsync(
+      {
+        sub: fallbackUser.id,
+        email: fallbackUser.email,
+        roles: fallbackUser.roles,
+      },
+      { secret: process.env.AT_SECRET },
+    );
+
+    await request(app.getHttpServer())
+      .get('/moodle/courses')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    expect(mockMoodleCoursesService.getCourses).toHaveBeenCalledWith(
+      'fallback-moodle-token',
+      '7777',
+    );
   });
 });

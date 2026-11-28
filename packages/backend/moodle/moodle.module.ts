@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { UserModule } from '../user/user.module';
 import { MoodleCredentialsGuard } from './guards/moodle-credentials.guard';
 import { MoodleClientService } from './moodle-client/moodle.client.service';
 import { MoodleController } from './moodle.controller';
@@ -20,6 +21,7 @@ import { MoodleProfileService } from './moodle-profile/moodle-profile.service';
 import { MoodleProfileController } from './moodle-profile/moodle-profile.controller';
 
 @Module({
+  imports: [UserModule],
   controllers: [
     MoodleController,
     MoodleAssignmentsController,
