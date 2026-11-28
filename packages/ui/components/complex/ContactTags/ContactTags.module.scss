@@ -1,16 +1,21 @@
+$line-height: 1.25;
+$border-width: 1px;
+
 .contactTag {
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
   min-inline-size: 0;
-  min-block-size: calc(1.25em + var(--space-4) * 2 + 2px);
+
+  // Restores the pill height trimmed by text-box on .contactText for Firefox parity.
+  min-block-size: calc(#{$line-height}em + var(--space-4) * 2 + #{$border-width * 2});
   padding-block: var(--space-4);
   padding-inline: var(--space-8);
   background: var(--bg-hover);
-  border: 1px solid var(--card-border);
+  border: $border-width solid var(--card-border);
   border-radius: var(--border-radius-medium);
   font-size: var(--font-xs);
-  line-height: 1.25;
+  line-height: $line-height;
   font-weight: 500;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -18,8 +23,13 @@
   svg {
     display: block;
     flex: none;
-    width: 1.2cap;
-    height: 1.2cap;
+    width: 0.85em;
+    height: 0.85em;
+
+    @supports (width: 1cap) {
+      width: 1.2cap;
+      height: 1.2cap;
+    }
   }
 }
 
