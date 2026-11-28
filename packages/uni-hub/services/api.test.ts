@@ -604,6 +604,84 @@ describe('UniHub API Service', () => {
 
       expect(calledUrls.some((url) => String(url).includes('/auth/refresh'))).toBe(false);
     });
+
+    it('downloads Moodle attachments as blobs through the authenticated backend proxy', async () => {
+      mockStorage.accessToken = 'jwt-access-token';
+      const expectedBlob = new Blob(['pdf-content'], { type: 'application/pdf' });
+      const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
+
+      class TestTimeoutClient extends ApiClient {
+        fetchBlobWithTimeout(timeoutMs: number): Promise<Blob> {
+          return this.requestBlob('/moodle/files/download?url=test', { timeoutMs });
+        }
+
+        fetchJson(): Promise<{ data: unknown }> {
+          return this.request('/moodle/courses');
+        }
+      }
+
+      try {
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          blob: async () => expectedBlob,
+          json: async () => ({}),
+        } as Response);
+
+        const fileUrl = 'https://moodle.test/webservice/pluginfile.php/12/task.pdf';
+        const result = await moodleApi.downloadFile(fileUrl);
+
+        expect(result).toBe(expectedBlob);
+        expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), 20000);
+        expect(global.fetch).toHaveBeenCalledWith(
+          expect.stringContaining(`/moodle/files/download?url=${encodeURIComponent(fileUrl)}`),
+          expect.objectContaining({
+            headers: expect.objectContaining({
+              Authorization: 'Bearer jwt-access-token',
+            }),
+            credentials: 'include',
+          }),
+        );
+
+        timeoutSpy.mockClear();
+
+        const testClient = new TestTimeoutClient();
+
+        await testClient.fetchBlobWithTimeout(25000);
+        expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), 25000);
+
+        timeoutSpy.mockClear();
+        await testClient.fetchJson();
+        expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), 10000);
+      } finally {
+        timeoutSpy.mockRestore();
+      }
+    });
+
+    it('keeps the download timeout active while reading a stalled blob body', async () => {
+      let capturedSignal: AbortSignal | undefined;
+
+      class TestSlowBodyClient extends ApiClient {
+        fetchBlobWithTimeout(timeoutMs: number): Promise<Blob> {
+          return this.requestBlob('/moodle/files/download?url=slow', { timeoutMs, retries: 0 });
+        }
+      }
+
+      global.fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+        capturedSignal = init?.signal as AbortSignal | undefined;
+
+        return {
+          ok: true,
+          status: 200,
+          blob: () => new Promise<Blob>(() => undefined),
+        } as unknown as Response;
+      });
+
+      const client = new TestSlowBodyClient();
+
+      await expect(client.fetchBlobWithTimeout(15)).rejects.toThrow('Request timed out after 15ms');
+      expect(capturedSignal?.aborted).toBe(true);
+    });
   });
 
   describe('getErrorMessage', () => {
