@@ -11,22 +11,30 @@ Known gaps that were consciously left out of a PR. Each item says where it lives
 - **Why deferred:** the window is a few milliseconds between two manual actions, and the damage is one wrong status on one application. Raised in PR #181 and skipped.
 - **Fix:** make the transition conditional. For withdrawal, add `status: { in: [SUBMITTED, UNDER_REVIEW] }` to the `where` of `update` and map `P2025` to a 409. For the owner update, use `updateMany` with `status: { not: WITHDRAWN }` (or a transaction) and throw when `count` is 0. Add tests for both losing orders.
 
-### Roles backfill runs on every `db push`
+### Roles backfill runs on every local `db push`
 
-`db:push` and `db:push:force` first run `prisma/scripts/backfill-roles.sql` (`pnpm db:backfill-roles`), which copies `User.role` into `User.roles` and drops `role`. The repo has no Prisma migrations, so this keeps the `role` → `roles` change from resetting everyone to `[STUDENT]` (PR #217). The script is idempotent and does nothing once `role` is gone.
+`db:push` and `db:push:force` first run `prisma/scripts/backfill-roles.sql` (`pnpm db:backfill-roles`), which copies `User.role` into `User.roles` and drops `role` (PR #217). Containers no longer run `db push` (deployed schemas go through Prisma migrations, and the `00000000000000_init` baseline already has `roles`), so the script now only touches local databases. It is idempotent and does nothing once `role` is gone.
 
-- **Why deferred:** removing it is only safe after every environment (dev, staging, prod) has started once with the new schema.
-- **Fix:** when that is true, delete `prisma/scripts/backfill-roles.sql`, the `db:backfill-roles` script and its calls in `db:push` and `db:push:force`.
+- **Why deferred:** a developer database that still has `role` would reset everyone to `[STUDENT]` on the next `db push` without it.
+- **Fix:** once every deployed database is baselined and local databases are migrated, delete `prisma/scripts/backfill-roles.sql`, the `db:backfill-roles` script and its calls in `db:push` and `db:push:force`.
 
-### Credential rate limit is per instance and counts every attempt
+### Credential rate limit is per instance and only partly stops lockout
 
-`CredentialsThrottlerGuard` limits `POST /auth/register`, `/auth/login` and `/auth/moodle/link` to 10 attempts a minute per Moodle login, shared across the three routes. It keys on the login, not the IP, because browsers call the Cloud Run URL directly and the client IP cannot be trusted there.
+`CredentialsThrottlerGuard` limits `POST /auth/register`, `/auth/login` and `/auth/moodle/link`, shared across the three routes, with two buckets: 10 attempts a minute per Moodle login (`CREDENTIALS_THROTTLE`) and 100 attempts per 10 minutes per client IP (`CREDENTIALS_IP_THROTTLE`). The IP comes from `getClientIp` (`utils/client-ip.ts`): the address Cloud Run's front end saw, or `CF-Connecting-IP` when that address belongs to Cloudflare.
 
-- **Per instance:** the throttler uses in-memory storage, so the real limit is 10 × the number of Cloud Run instances.
-- **Targeted lockout:** anyone who knows a student's login can send 10 junk attempts a minute and keep that student out until they stop. Counting only failed attempts would not help, because the junk attempts fail too.
-- **No IP limit:** credential stuffing (one guess against many logins) is not limited by the backend.
-- **Why deferred:** fixing these needs shared storage and a trusted client IP, which the current Cloud Run setup does not give.
-- **Fix:** move throttler storage to Redis and put the backend behind Cloudflare (or a Google load balancer) with an IP rate-limit rule on `/auth/*`. Targeted lockout stays open until the team picks a way to let the real user through, such as a challenge after the limit or keying the limit on login plus trusted IP.
+- **Per instance:** the throttler uses in-memory storage, so each real limit is the configured one × the number of Cloud Run instances.
+- **Targeted lockout:** anyone who knows a student's login can still keep that student out with 10 junk attempts a minute, now from a single IP before the IP bucket stops them. Counting only failed attempts would not help, because the junk attempts fail too.
+- **Shared NAT:** one campus or dormitory address is one IP bucket, which is why that limit is high.
+- **Cloudflare ranges:** `constants/cloudflare.ts` is a copy of Cloudflare's published list and must be refreshed by hand when Cloudflare adds a range.
+- **Why deferred:** shared storage needs a Redis instance, and lockout needs a product decision on how the real user gets through.
+- **Fix:** move throttler storage to Redis. For lockout, add a challenge after the login limit or key that limit on login plus client IP.
+
+### No global exception filter
+
+Nest's built-in `BaseExceptionFilter` handles all errors (pentest finding 16). It already answers unknown errors with a generic `500 Internal server error` and no stack or message, so nothing leaks today.
+
+- **Why deferred:** a custom filter would only add one response shape and central logging, which no client needs yet.
+- **Fix:** add an `APP_FILTER` that logs unknown errors with the request id and keeps the same generic 500 body.
 
 ## Frontend (uni-hub)
 
