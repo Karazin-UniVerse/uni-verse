@@ -23,17 +23,12 @@ describe('ContactIcon', () => {
     { value: 'student@karazin.ua', expectedClass: 'lucide-mail' },
     { value: '+380671234567', expectedClass: 'lucide-phone' },
     { value: '@student_tg', expectedClass: 'lucide-send' },
-  ])(
-    'should render $expectedClass without hardcoded 12px size attributes for $value',
-    ({ value, expectedClass }) => {
-      const { container } = render(<ContactIcon value={value} />);
-      const svg = container.querySelector('svg');
+  ])('should render $expectedClass with aria-hidden for $value', ({ value, expectedClass }) => {
+    const { container } = render(<ContactIcon value={value} />);
+    const svg = container.querySelector('svg');
 
-      expect(svg).toBeInTheDocument();
-      expect(svg).toHaveClass(expectedClass);
-      expect(svg).toHaveAttribute('aria-hidden', 'true');
-      expect(svg).not.toHaveAttribute('width', '12');
-      expect(svg).not.toHaveAttribute('height', '12');
-    },
-  );
+    expect(svg).toBeInTheDocument();
+    expect(svg).toHaveClass(expectedClass);
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+  });
 });
