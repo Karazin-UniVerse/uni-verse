@@ -29,6 +29,9 @@ async function bootstrap() {
 
   const isProduction = process.env.NODE_ENV === 'production';
 
+  // Cloud Run's front end appends the caller's address to X-Forwarded-For, so trust exactly one hop.
+  app.set('trust proxy', 1);
+
   // First, so CORS preflights, parser errors and Swagger responses get the headers too.
   // Local dev serves Swagger over plain HTTP, which upgrade-insecure-requests would break.
   app.use(
