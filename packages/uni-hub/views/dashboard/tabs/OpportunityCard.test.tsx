@@ -154,6 +154,29 @@ describe('OpportunityCard component', () => {
     expect(badges[2].className).toMatch(/compensationPill/);
     expect(badges[2]).toHaveTextContent(longPaymentDetails);
   });
+
+  it('should render 3 direct badge children on owner card without compensationPill class', () => {
+    const closedOwnerOpp: Opportunity = {
+      ...mockOpportunity,
+      acceptsApplications: false,
+    };
+
+    const { container } = render(
+      <OpportunityCard
+        opportunity={closedOwnerOpp}
+        variant="owner"
+        statusBadge={<span>Потребує правок</span>}
+      />,
+    );
+    const badgeRow = container.querySelector('[class*="cardBadgeRow"]');
+    const badges = Array.from(badgeRow?.children ?? []);
+
+    expect(badges).toHaveLength(3);
+    expect(badges[0]).toHaveTextContent('Вакансія');
+    expect(badges[1]).toHaveTextContent('Набір закрито');
+    expect(badges[2]).toHaveTextContent('Потребує правок');
+    expect(badges[2].className).not.toMatch(/compensationPill/);
+  });
 });
 
 describe('OpportunityCard', () => {
