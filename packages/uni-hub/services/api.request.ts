@@ -88,42 +88,76 @@ type ExecuteAttemptParams = {
   url: string;
   options: RequestInit;
   headers: Record<string, string>;
-  timeoutMs: number;
+  signal: AbortSignal;
 };
+
+async function runWithAttemptTimeout<T>(
+  timeoutMs: number,
+  callerSignal: AbortSignal | null | undefined,
+  run: (attemptSignal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(
+    () =>
+      controller.abort(new DOMException(`Request timed out after ${timeoutMs}ms`, 'TimeoutError')),
+    timeoutMs,
+  );
+  const onCallerAbort = (): void => controller.abort(callerSignal?.reason);
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+
+  let onAbortRace: (() => void) | undefined;
+
+  const abortPromise = new Promise<never>((_resolve, reject) => {
+    const rejectAborted = (): void => {
+      reject(
+        controller.signal.reason ?? new DOMException('The operation was aborted', 'AbortError'),
+      );
+    };
+
+    if (controller.signal.aborted) {
+      rejectAborted();
+
+      return;
+    }
+
+    onAbortRace = rejectAborted;
+    controller.signal.addEventListener('abort', onAbortRace, { once: true });
+  });
+
+  try {
+    return await Promise.race([run(controller.signal), abortPromise]);
+  } finally {
+    clearTimeout(timeoutId);
+
+    if (onAbortRace) {
+      controller.signal.removeEventListener('abort', onAbortRace);
+    }
+
+    if (callerSignal) {
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    }
+  }
+}
 
 async function executeAttempt({
   url,
   options,
   headers,
-  timeoutMs,
+  signal,
 }: ExecuteAttemptParams): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-  const onCallerAbort = () => controller.abort();
-
-  if (options.signal) {
-    if (options.signal.aborted) {
-      controller.abort();
-    } else {
-      options.signal.addEventListener('abort', onCallerAbort, { once: true });
-    }
-  }
-
-  try {
-    return await fetch(url, {
-      ...options,
-      headers,
-      credentials: 'include',
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timeoutId);
-
-    if (options.signal) {
-      options.signal.removeEventListener('abort', onCallerAbort);
-    }
-  }
+  return fetch(url, {
+    ...options,
+    headers,
+    credentials: 'include',
+    signal,
+  });
 }
 
 let refreshPromise: Promise<string> | null = null;
@@ -231,37 +265,57 @@ async function executeRequestWithRefresh<T>({
 }: ExecuteRequestParams<T>): Promise<{ data: T }> {
   const parse =
     parseResponse ?? ((response: Response): Promise<T> => response.json() as Promise<T>);
-  const initialResponse = await executeAttempt({ url, options, headers, timeoutMs });
+  const initialOutcome = await runWithAttemptTimeout(timeoutMs, options.signal, async (signal) => {
+    const initialResponse = await executeAttempt({ url, options, headers, signal });
 
-  if (initialResponse.ok) {
-    const data = await parse(initialResponse);
+    if (initialResponse.ok) {
+      const data = await parse(initialResponse);
 
-    return { data };
-  }
-
-  if (
-    initialResponse.status === RESPONSE_CODES.UNAUTHORIZED &&
-    isRefreshCandidate(endpoint, requestOptions)
-  ) {
-    const storedToken = safeStorage.getItem('accessToken');
-    const sentToken = headers.Authorization?.replace('Bearer ', '');
-
-    const newToken =
-      storedToken && storedToken !== sentToken ? storedToken : await refreshAccessToken();
-
-    const retryHeaders: Record<string, string> = {
-      ...headers,
-    };
-
-    if (isSecureOrLoopback(url)) {
-      retryHeaders.Authorization = `Bearer ${newToken}`;
+      return { kind: 'ok' as const, data };
     }
 
+    if (
+      initialResponse.status === RESPONSE_CODES.UNAUTHORIZED &&
+      isRefreshCandidate(endpoint, requestOptions)
+    ) {
+      await initialResponse.body?.cancel().catch(() => undefined);
+
+      return { kind: 'refresh' as const };
+    }
+
+    if (initialResponse.status === RESPONSE_CODES.UNAUTHORIZED) {
+      clearUserSessionStorage();
+    }
+
+    const errorDetail = await buildHttpErrorMessage(initialResponse);
+
+    throw new Error(errorDetail);
+  });
+
+  if (initialOutcome.kind === 'ok') {
+    return { data: initialOutcome.data };
+  }
+
+  const storedToken = safeStorage.getItem('accessToken');
+  const sentToken = headers.Authorization?.replace('Bearer ', '');
+
+  const newToken =
+    storedToken && storedToken !== sentToken ? storedToken : await refreshAccessToken();
+
+  const retryHeaders: Record<string, string> = {
+    ...headers,
+  };
+
+  if (isSecureOrLoopback(url)) {
+    retryHeaders.Authorization = `Bearer ${newToken}`;
+  }
+
+  const retryData = await runWithAttemptTimeout(timeoutMs, options.signal, async (signal) => {
     const retryResponse = await executeAttempt({
       url,
       options,
       headers: retryHeaders,
-      timeoutMs,
+      signal,
     });
 
     if (!retryResponse.ok) {
@@ -274,18 +328,10 @@ async function executeRequestWithRefresh<T>({
       throw new Error(retryErrorDetail);
     }
 
-    const retryData = await parse(retryResponse);
+    return parse(retryResponse);
+  });
 
-    return { data: retryData };
-  }
-
-  if (initialResponse.status === RESPONSE_CODES.UNAUTHORIZED) {
-    clearUserSessionStorage();
-  }
-
-  const errorDetail = await buildHttpErrorMessage(initialResponse);
-
-  throw new Error(errorDetail);
+  return { data: retryData };
 }
 
 async function executeRequest<T>(

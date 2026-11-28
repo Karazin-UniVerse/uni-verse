@@ -657,6 +657,31 @@ describe('UniHub API Service', () => {
         timeoutSpy.mockRestore();
       }
     });
+
+    it('keeps the download timeout active while reading a stalled blob body', async () => {
+      let capturedSignal: AbortSignal | undefined;
+
+      class TestSlowBodyClient extends ApiClient {
+        fetchBlobWithTimeout(timeoutMs: number): Promise<Blob> {
+          return this.requestBlob('/moodle/files/download?url=slow', { timeoutMs, retries: 0 });
+        }
+      }
+
+      global.fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+        capturedSignal = init?.signal as AbortSignal | undefined;
+
+        return {
+          ok: true,
+          status: 200,
+          blob: () => new Promise<Blob>(() => undefined),
+        } as unknown as Response;
+      });
+
+      const client = new TestSlowBodyClient();
+
+      await expect(client.fetchBlobWithTimeout(15)).rejects.toThrow('Request timed out after 15ms');
+      expect(capturedSignal?.aborted).toBe(true);
+    });
   });
 
   describe('getErrorMessage', () => {
