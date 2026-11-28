@@ -38,10 +38,6 @@ Before deploying schema changes:
   preserve existing data. Verify again before proceeding.
 - Only when the schema matches, mark the baseline applied **once**:
   `pnpm --filter @universe/backend db:migrate:resolve-init`
-<<<<<<< HEAD
-=======
-
->>>>>>> origin/fix/security-hardening-phase-2
 - Apply reviewed pending migrations in a controlled release step:
   `pnpm --filter @universe/backend db:migrate:deploy`
 

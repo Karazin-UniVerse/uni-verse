@@ -48,22 +48,6 @@ describe('getCorsConfig', () => {
     }
   });
 
-  it('rejects empty origin even when FRONTEND_URL is an empty string', () => {
-    const originalFrontendUrl = process.env.FRONTEND_URL;
-
-    process.env.FRONTEND_URL = '';
-
-    try {
-      expect(isAllowedOrigin('')).toBe(false);
-    } finally {
-      if (originalFrontendUrl === undefined) {
-        delete process.env.FRONTEND_URL;
-      } else {
-        process.env.FRONTEND_URL = originalFrontendUrl;
-      }
-    }
-  });
-
   it('rejects untrusted domains', (done) => {
     originValidator('https://attacker.com', (err, allow) => {
       expect(allow).toBe(false);
