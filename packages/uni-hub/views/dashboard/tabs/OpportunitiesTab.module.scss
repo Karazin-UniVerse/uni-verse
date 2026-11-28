@@ -217,6 +217,9 @@
   padding: 5px 12px;
   border-radius: var(--border-radius-full);
   border: 1px solid color-mix(in srgb, var(--success-color, #10b981) 25%, transparent);
+
+  // Long organizer text wraps inside the card instead of being hidden
+  overflow-wrap: anywhere;
 }
 
 .ownerAvatar {
@@ -402,13 +405,6 @@
   align-items: center;
   min-width: 0;
   max-width: 100%;
-
-  // Moderators must read the full payment text, so wrap instead of truncating
-  .compensationPill {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 
 .unpaidPill {
@@ -656,7 +652,7 @@
   display: flex;
   align-items: center;
 
-  // Allow shrinking so the pill can truncate; was flex-shrink: 0
+  // Let the paid pill shrink inside the card
   min-width: 0;
   max-width: 100%;
 }
