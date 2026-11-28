@@ -469,6 +469,24 @@ describe('MoodleFilesService', () => {
           'https://moodle.test/pluginfile.php/42/file.pdf',
         ),
       ).rejects.toThrow(InternalServerErrorException);
+
+      fetchSpy.mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/pdf' }),
+        body: {
+          getReader: () => ({
+            read: jest.fn().mockRejectedValueOnce(timeoutError),
+            cancel: jest.fn().mockResolvedValue(undefined),
+          }),
+        },
+      } as unknown as Response);
+
+      await expect(
+        service.downloadFile(
+          'secret-moodle-tok',
+          'https://moodle.test/pluginfile.php/42/stalled.pdf',
+        ),
+      ).rejects.toThrow(RequestTimeoutException);
     });
   });
 });

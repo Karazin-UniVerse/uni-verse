@@ -3,12 +3,12 @@ import {
   ExecutionContext,
   UnauthorizedException,
 } from '@nestjs/common';
-import { PrismaService } from '../../prisma/prisma.service';
+import { UserService } from '../../user/user.service';
 import { MoodleCredentialsGuard } from './moodle-credentials.guard';
 
 describe('MoodleCredentialsGuard', () => {
   let guard: MoodleCredentialsGuard;
-  let mockPrisma: { user: { findUnique: jest.Mock } };
+  let mockUserService: { findById: jest.Mock };
 
   const createContext = (user?: Record<string, unknown>) =>
     ({
@@ -18,12 +18,12 @@ describe('MoodleCredentialsGuard', () => {
     }) as unknown as ExecutionContext;
 
   beforeEach(() => {
-    mockPrisma = {
-      user: {
-        findUnique: jest.fn(),
-      },
+    mockUserService = {
+      findById: jest.fn(),
     };
-    guard = new MoodleCredentialsGuard(mockPrisma as unknown as PrismaService);
+    guard = new MoodleCredentialsGuard(
+      mockUserService as unknown as UserService,
+    );
   });
 
   afterEach(() => {
@@ -37,29 +37,23 @@ describe('MoodleCredentialsGuard', () => {
     await expect(
       guard.canActivate(createContext({ sub: 123 })),
     ).rejects.toThrow(UnauthorizedException);
-    await expect(
-      guard.canActivate(createContext({ sub: 123 })),
-    ).rejects.toThrow(UnauthorizedException);
     await expect(guard.canActivate(createContext({ sub: '' }))).rejects.toThrow(
       UnauthorizedException,
     );
-    expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
+    expect(mockUserService.findById).not.toHaveBeenCalled();
   });
 
-  it('should throw UnauthorizedException when user no longer exists in database', async () => {
-    mockPrisma.user.findUnique.mockResolvedValue(null);
+  it('should throw UnauthorizedException when user no longer exists', async () => {
+    mockUserService.findById.mockResolvedValue(null);
 
     await expect(
       guard.canActivate(createContext({ sub: 'deleted-user' })),
     ).rejects.toThrow(UnauthorizedException);
-    expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
-      where: { id: 'deleted-user' },
-      select: { token: true, moodleId: true },
-    });
+    expect(mockUserService.findById).toHaveBeenCalledWith('deleted-user');
   });
 
   it('should throw BadRequestException when user lacks token or moodleId', async () => {
-    mockPrisma.user.findUnique.mockResolvedValueOnce({
+    mockUserService.findById.mockResolvedValueOnce({
       token: null,
       moodleId: null,
     });
@@ -68,7 +62,7 @@ describe('MoodleCredentialsGuard', () => {
       guard.canActivate(createContext({ sub: 'user-1' })),
     ).rejects.toThrow(BadRequestException);
 
-    mockPrisma.user.findUnique.mockResolvedValueOnce({
+    mockUserService.findById.mockResolvedValueOnce({
       token: 'db-moodle-token',
       moodleId: null,
     });
@@ -76,13 +70,10 @@ describe('MoodleCredentialsGuard', () => {
     await expect(
       guard.canActivate(createContext({ sub: 'user-1' })),
     ).rejects.toThrow(BadRequestException);
-    expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
-      where: { id: 'user-1' },
-      select: { token: true, moodleId: true },
-    });
+    expect(mockUserService.findById).toHaveBeenCalledWith('user-1');
   });
 
-  it('should resolve moodleToken and moodleId from database onto request.user', async () => {
+  it('should resolve moodleToken and moodleId from UserService onto request.user', async () => {
     const user: Record<string, unknown> = {
       sub: 'user-1',
       email: 'student@karazin.ua',
@@ -90,7 +81,7 @@ describe('MoodleCredentialsGuard', () => {
       moodleId: 'spoofed-id',
     };
 
-    mockPrisma.user.findUnique.mockResolvedValue({
+    mockUserService.findById.mockResolvedValue({
       token: 'db-moodle-token',
       moodleId: '4021',
     });
@@ -98,6 +89,7 @@ describe('MoodleCredentialsGuard', () => {
     const result = await guard.canActivate(createContext(user));
 
     expect(result).toBe(true);
+    expect(mockUserService.findById).toHaveBeenCalledWith('user-1');
     expect(user.moodleToken).toBe('db-moodle-token');
     expect(user.moodleId).toBe('4021');
   });

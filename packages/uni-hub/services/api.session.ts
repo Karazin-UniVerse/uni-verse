@@ -97,10 +97,6 @@ export function hasExternalSameSessionRefresh(generation: string): boolean {
   );
 }
 
-export function hasSessionChanged(generation: string): boolean {
-  return hasSessionBoundaryChanged(generation) || hasExternalSameSessionRefresh(generation);
-}
-
 export function assertSessionBoundary(generation: string, operation = 'request'): void {
   if (hasSessionBoundaryChanged(generation)) {
     throw new Error(`Session changed during ${operation}`);
@@ -108,7 +104,7 @@ export function assertSessionBoundary(generation: string, operation = 'request')
 }
 
 export function assertSessionGeneration(generation: string, operation = 'request'): void {
-  if (hasSessionChanged(generation)) {
+  if (hasSessionBoundaryChanged(generation) || hasExternalSameSessionRefresh(generation)) {
     throw new Error(`Session changed during ${operation}`);
   }
 }

@@ -1,5 +1,7 @@
 import type { NextConfig } from 'next';
 
+const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(/\/+$/, '');
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ['@universe/ui', '@universe/core'],
@@ -15,7 +17,7 @@ const nextConfig: NextConfig = {
       },
       {
         source: '/api/:path*',
-        destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/:path*`,
+        destination: `${apiBaseUrl}/:path*`,
       },
     ];
   },
