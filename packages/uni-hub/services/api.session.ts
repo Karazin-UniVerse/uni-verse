@@ -172,6 +172,7 @@ export function subscribeSessionUser(listener: () => void): () => void {
 
 export function startSession(user: SessionUser): void {
   advanceSessionGeneration();
+  safeStorage.removeItem('accessToken');
   saveSessionUser(user);
 }
 

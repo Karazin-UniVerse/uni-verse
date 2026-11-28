@@ -110,9 +110,11 @@ describe('sessionUser helpers', () => {
       isLinked: true,
     };
 
+    storage.accessToken = 'legacy-jwt';
     startSession(user);
     const activeGeneration = getSessionGeneration();
 
+    expect(storage.accessToken).toBeUndefined();
     expect(activeGeneration).not.toBe(generationBefore);
 
     expect(readSessionUser()).toEqual(user);
