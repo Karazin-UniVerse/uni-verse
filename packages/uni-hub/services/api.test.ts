@@ -681,6 +681,35 @@ describe('UniHub API Service', () => {
       expect(global.fetch).toHaveBeenCalledTimes(2);
     });
 
+    it('preserves session state saved by another tab when a competing 403 refresh is rejected', async () => {
+      const winnerUser = { ...refreshedSessionUser, name: 'Tab A Refreshed' };
+
+      mockStorage.isLoggedIn = 'true';
+      mockStorage.sessionUser = JSON.stringify(refreshedSessionUser);
+
+      global.fetch = vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith('/auth/refresh')) {
+          mockStorage.sessionRevision = 'own:other-tab:1';
+          mockStorage.sessionUser = JSON.stringify(winnerUser);
+
+          return {
+            ok: false,
+            status: 403,
+            statusText: 'Forbidden',
+            json: async () => ({ statusCode: 403, message: 'Access Denied' }),
+          } as Response;
+        }
+
+        return { ok: false, status: 401, json: async () => ({ message: 'Unauthorized' }) };
+      });
+
+      await expect(moodleApi.getCourses()).rejects.toThrow(
+        /^Session changed during token refresh$/,
+      );
+      expect(mockStorage.isLoggedIn).toBe('true');
+      expect(JSON.parse(mockStorage.sessionUser)).toEqual(winnerUser);
+    });
+
     it('does not wipe a newly logged-in user session when a stale 401 fails', async () => {
       const userA = { ...refreshedSessionUser, id: 'user-a', email: 'a@karazin.ua' };
       const userB = { ...refreshedSessionUser, id: 'user-b', email: 'b@karazin.ua' };
@@ -780,6 +809,28 @@ describe('UniHub API Service', () => {
       const calledUrls = vi.mocked(global.fetch).mock.calls.map((call) => call[0]);
 
       expect(calledUrls.some((url) => String(url).includes('/auth/refresh'))).toBe(false);
+    });
+
+    it('preserves existing signed-in session state when login or Google sign-in returns 401', async () => {
+      mockStorage.isLoggedIn = 'true';
+      mockStorage.sessionUser = JSON.stringify(refreshedSessionUser);
+
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        json: async () => ({ statusCode: 401, message: 'Invalid credentials' }),
+      } as Response);
+
+      await expect(authApi.login('wrong@student.karazin.ua', 'wrong-pass')).rejects.toThrow(
+        'Invalid credentials (HTTP 401)',
+      );
+      await expect(authApi.loginWithGoogle('bad-id-token')).rejects.toThrow(
+        'Invalid credentials (HTTP 401)',
+      );
+
+      expect(mockStorage.isLoggedIn).toBe('true');
+      expect(JSON.parse(mockStorage.sessionUser)).toEqual(refreshedSessionUser);
     });
 
     it('downloads Moodle attachments as blobs through the authenticated backend proxy', async () => {

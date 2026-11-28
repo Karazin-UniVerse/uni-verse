@@ -143,7 +143,7 @@ export class UserService {
   async replaceRefreshHash(
     id: string,
     expected: string,
-    next: string,
+    next: string | null,
   ): Promise<boolean> {
     try {
       const result = await this.prisma.user.updateMany({
