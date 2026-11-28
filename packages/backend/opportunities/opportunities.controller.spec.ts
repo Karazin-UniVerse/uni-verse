@@ -163,7 +163,7 @@ describe('OpportunitiesController', () => {
       const mockRes = createMockResponse();
 
       await controller.findAll(
-        undefined,
+        'user1',
         { status: OpportunityStatus.PUBLISHED },
         undefined,
         mockRes,

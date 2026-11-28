@@ -127,7 +127,7 @@ export class OpportunitiesController {
     description: 'Repeat the parameter for multiple tags',
   })
   async findAll(
-    @GetUser('sub') userId: string | undefined,
+    @GetUser('sub') userId: string,
     @Query() query: FindOpportunitiesDto,
     @GetUser('roles') roles?: string[],
     @Res({ passthrough: true }) res?: Response,
