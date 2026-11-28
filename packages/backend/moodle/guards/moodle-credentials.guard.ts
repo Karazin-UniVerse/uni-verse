@@ -6,11 +6,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { PrismaService } from '../../prisma/prisma.service';
+import { UserService } from '../../user/user.service';
 
 @Injectable()
 export class MoodleCredentialsGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly userService: UserService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
@@ -20,21 +20,18 @@ export class MoodleCredentialsGuard implements CanActivate {
       throw new UnauthorizedException('User identity is missing');
     }
 
-    const dbUser = await this.prisma.user.findUnique({
-      where: { id: user.sub },
-      select: { token: true, moodleId: true },
-    });
+    const foundUser = await this.userService.findById(user.sub);
 
-    if (!dbUser) {
+    if (!foundUser) {
       throw new UnauthorizedException('User account not found');
     }
 
-    if (!dbUser.token || !dbUser.moodleId) {
+    if (!foundUser.token || !foundUser.moodleId) {
       throw new BadRequestException('Moodle account is not linked');
     }
 
-    user.moodleToken = dbUser.token;
-    user.moodleId = dbUser.moodleId;
+    user.moodleToken = foundUser.token;
+    user.moodleId = foundUser.moodleId;
 
     return true;
   }

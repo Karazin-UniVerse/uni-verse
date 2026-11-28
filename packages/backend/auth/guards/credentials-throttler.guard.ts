@@ -1,9 +1,7 @@
 import { ExecutionContext, Injectable } from '@nestjs/common';
-import { normalizeIp, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { AUTH_ROUTES } from '@universe/core/constants/routes';
 import type { Request } from 'express';
-import { CREDENTIALS_IP_THROTTLE } from '../../constants/auth';
-import { getClientIp } from '../../utils/client-ip';
 
 type CredentialsBody = { email?: unknown; username?: unknown };
 
@@ -22,21 +20,9 @@ function toMoodleLogin(value: string): string {
   return compact.replaceAll(/[^-.@_a-z0-9]/g, '') || compact;
 }
 
-// Two buckets: the login each handler sends to Moodle, and the client IP from getClientIp.
+// Keys by the Moodle login each handler submits. No IP bucket while browser traffic is proxied via Next.js `/api/*` (see docs/tech-debt.md).
 @Injectable()
 export class CredentialsThrottlerGuard extends ThrottlerGuard {
-  // ThrottlerGuard checks buckets by ascending ttl and every check counts a hit; the IP bucket goes
-  // first so a blocked address is stopped before it can spend any victim's login bucket.
-  async onModuleInit(): Promise<void> {
-    await super.onModuleInit();
-
-    this.throttlers.sort(
-      (first, second) =>
-        Number(second.name === CREDENTIALS_IP_THROTTLE.name) -
-        Number(first.name === CREDENTIALS_IP_THROTTLE.name),
-    );
-  }
-
   protected getTracker(request: Request): Promise<string> {
     const body = request.body as CredentialsBody | undefined;
     // Express matches routes case-insensitively and ignores one trailing slash, so compare the same way.
@@ -54,16 +40,10 @@ export class CredentialsThrottlerGuard extends ThrottlerGuard {
 
   // Buckets are shared across register, login and Moodle link: all three check the same Moodle password.
   protected generateKey(
-    context: ExecutionContext,
+    _context: ExecutionContext,
     tracker: string,
     throttlerName: string,
   ): string {
-    if (throttlerName === CREDENTIALS_IP_THROTTLE.name) {
-      const request = context.switchToHttp().getRequest<Request>();
-
-      return `credentials:${throttlerName}:${normalizeIp(getClientIp(request))}`;
-    }
-
     return `credentials:${throttlerName}:${tracker}`;
   }
 }

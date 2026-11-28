@@ -18,16 +18,15 @@ Known gaps that were consciously left out of a PR. Each item says where it lives
 - **Why deferred:** a developer database that still has `role` would reset everyone to `[STUDENT]` on the next `db push` without it.
 - **Fix:** once every deployed database is baselined and local databases are migrated, delete `prisma/scripts/backfill-roles.sql`, the `db:backfill-roles` script and its calls in `db:push` and `db:push:force`.
 
-### Credential rate limit is per instance and only partly stops lockout
+### Credential rate limit is per instance and has no per-IP bucket
 
-`CredentialsThrottlerGuard` limits `POST /auth/register`, `/auth/login` and `/auth/moodle/link`, shared across the three routes, with two buckets: 10 attempts a minute per Moodle login (`CREDENTIALS_THROTTLE`) and 100 attempts per 10 minutes per client IP (`CREDENTIALS_IP_THROTTLE`). The IP comes from `getClientIp` (`utils/client-ip.ts`): the address Cloud Run's front end saw, or `CF-Connecting-IP` when that address belongs to Cloudflare.
+`CredentialsThrottlerGuard` limits `POST /auth/register`, `/auth/login` and `/auth/moodle/link`, shared across the three routes, to 10 attempts a minute per Moodle login (`CREDENTIALS_THROTTLE`).
 
-- **Per instance:** the throttler uses in-memory storage, so each real limit is the configured one × the number of Cloud Run instances.
-- **Targeted lockout:** anyone who knows a student's login can still keep that student out with 10 junk attempts a minute, now from a single IP before the IP bucket stops them. Counting only failed attempts would not help, because the junk attempts fail too.
-- **Shared NAT:** one campus or dormitory address is one IP bucket, which is why that limit is high.
-- **Cloudflare ranges:** `constants/cloudflare.ts` is a copy of Cloudflare's published list and must be refreshed by hand when Cloudflare adds a range.
-- **Why deferred:** shared storage needs a Redis instance, and lockout needs a product decision on how the real user gets through.
-- **Fix:** move throttler storage to Redis. For lockout, add a challenge after the login limit or key that limit on login plus client IP.
+- **Per instance:** the throttler uses in-memory storage, so the effective limit is the configured one × the number of Cloud Run instances.
+- **No per-IP bucket:** browser requests go through the Next.js `/api/*` rewrite on `universe-frontend` so auth cookies stay first-party `SameSite=Lax`. The backend therefore sees `universe-frontend`'s Cloud Run egress IP rather than the client or Cloudflare IP; an IP bucket on the backend would collapse all users into one bucket and enable a global login DoS.
+- **Targeted lockout:** anyone who knows a student's login can keep that student out for a minute with 10 junk attempts. Counting only failed attempts would not help, because the junk attempts fail too.
+- **Why deferred:** shared storage needs Redis; an IP limit needs either a shared load balancer/Cloudflare edge in front of the backend without the Next.js hop or an authenticated client-IP header from a Next.js Route Handler proxy; lockout needs a product decision on how the real user gets through.
+- **Fix:** move throttler storage to Redis, enforce IP-level rate limiting at the edge (Cloudflare/LB) or via an authenticated proxy hop, and add a challenge or login+IP keying to mitigate targeted lockout.
 
 ### No global exception filter
 

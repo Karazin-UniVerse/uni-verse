@@ -1,8 +1,5 @@
 import type { ExecutionContext } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
-import { ThrottlerException, ThrottlerModule } from '@nestjs/throttler';
 import type { Request } from 'express';
-import { CREDENTIALS_IP_THROTTLE } from '../../constants/auth';
 import { CredentialsThrottlerGuard } from './credentials-throttler.guard';
 
 type GuardInternals = {
@@ -154,75 +151,6 @@ describe('CredentialsThrottlerGuard', () => {
     );
   });
 
-  describe('IP bucket', () => {
-    const contextFor = (request: Partial<Request>): ExecutionContext =>
-      ({
-        switchToHttp: () => ({ getRequest: () => request }),
-      }) as unknown as ExecutionContext;
-
-    it('keys different logins from one address into the same bucket', () => {
-      const request = { ip: '203.0.113.7', headers: {} };
-
-      expect(guard.generateKey(contextFor(request), 'first-login', 'ip')).toBe(
-        guard.generateKey(contextFor(request), 'second-login', 'ip'),
-      );
-    });
-
-    it('keeps different addresses in separate buckets', () => {
-      expect(
-        guard.generateKey(
-          contextFor({ ip: '203.0.113.7', headers: {} }),
-          'victim',
-          'ip',
-        ),
-      ).not.toBe(
-        guard.generateKey(
-          contextFor({ ip: '203.0.113.8', headers: {} }),
-          'victim',
-          'ip',
-        ),
-      );
-    });
-
-    it('groups one IPv6 /64 into one bucket', () => {
-      expect(
-        guard.generateKey(
-          contextFor({ ip: '2001:db8:1:2::1', headers: {} }),
-          'victim',
-          'ip',
-        ),
-      ).toBe(
-        guard.generateKey(
-          contextFor({ ip: '2001:db8:1:2:ffff::9', headers: {} }),
-          'victim',
-          'ip',
-        ),
-      );
-    });
-
-    it('uses CF-Connecting-IP only behind a Cloudflare edge', () => {
-      const viaCloudflare = guard.generateKey(
-        contextFor({
-          ip: '173.245.48.10',
-          headers: { 'cf-connecting-ip': '198.51.100.1' },
-        }),
-        'victim',
-        'ip',
-      );
-      const spoofed = guard.generateKey(
-        contextFor({
-          ip: '203.0.113.7',
-          headers: { 'cf-connecting-ip': '198.51.100.1' },
-        }),
-        'victim',
-        'ip',
-      );
-
-      expect(viaCloudflare).toBe('credentials:ip:198.51.100.1');
-      expect(spoofed).toBe('credentials:ip:203.0.113.7');
-    });
-  });
-
   it('shares one bucket per login across all credential routes', () => {
     const loginContext = { getHandler: () => 'login' };
     const linkContext = { getHandler: () => 'linkMoodle' };
@@ -240,68 +168,5 @@ describe('CredentialsThrottlerGuard', () => {
         'default',
       ),
     );
-  });
-});
-
-describe('CredentialsThrottlerGuard with both buckets', () => {
-  const LOGIN_LIMIT = 2;
-  const IP_LIMIT = 3;
-  let realGuard: CredentialsThrottlerGuard;
-
-  function attempt(email: string, ip: string): Promise<boolean> {
-    const request = { path: '/auth/login', body: { email }, ip, headers: {} };
-    const context = {
-      getHandler: () => attempt,
-      getClass: () => CredentialsThrottlerGuard,
-      switchToHttp: () => ({
-        getRequest: () => request,
-        getResponse: () => ({ header: jest.fn() }),
-      }),
-    } as unknown as ExecutionContext;
-
-    return realGuard.canActivate(context);
-  }
-
-  beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        ThrottlerModule.forRoot([
-          { ttl: 60_000, limit: LOGIN_LIMIT },
-          { ...CREDENTIALS_IP_THROTTLE, limit: IP_LIMIT },
-        ]),
-      ],
-      providers: [CredentialsThrottlerGuard],
-    }).compile();
-
-    realGuard = moduleRef.get(CredentialsThrottlerGuard);
-    await realGuard.onModuleInit();
-  });
-
-  it('blocks an address after the IP limit even when every login is new', async () => {
-    for (let index = 0; index < IP_LIMIT; index += 1) {
-      await expect(attempt(`login-${index}`, '203.0.113.7')).resolves.toBe(
-        true,
-      );
-    }
-
-    await expect(attempt('fresh-login', '203.0.113.7')).rejects.toBeInstanceOf(
-      ThrottlerException,
-    );
-  });
-
-  it('does not spend a victim login bucket from an already blocked address', async () => {
-    for (let index = 0; index < IP_LIMIT; index += 1) {
-      await attempt(`login-${index}`, '203.0.113.7');
-    }
-
-    for (let index = 0; index < LOGIN_LIMIT; index += 1) {
-      await expect(attempt('victim', '203.0.113.7')).rejects.toBeInstanceOf(
-        ThrottlerException,
-      );
-    }
-
-    for (let index = 0; index < LOGIN_LIMIT; index += 1) {
-      await expect(attempt('victim', '198.51.100.1')).resolves.toBe(true);
-    }
   });
 });

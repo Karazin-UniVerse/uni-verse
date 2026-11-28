@@ -499,6 +499,7 @@ export class AuthService {
         {
           sub: userId,
           email,
+          jti: randomBytes(16).toString('hex'),
         },
         {
           secret: rtSecret,

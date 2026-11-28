@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { PrismaService } from '../../prisma/prisma.service';
+import { UserService } from '../../user/user.service';
 import { MoodleNotificationsController } from './moodle-notifications.controller';
 import { MoodleNotificationsService } from './moodle-notifications.service';
 
@@ -15,8 +15,8 @@ describe('MoodleNotificationsController', () => {
       controllers: [MoodleNotificationsController],
       providers: [
         {
-          provide: PrismaService,
-          useValue: { user: { findUnique: jest.fn() } },
+          provide: UserService,
+          useValue: { findById: jest.fn() },
         },
         { provide: MoodleNotificationsService, useValue: mockService },
       ],

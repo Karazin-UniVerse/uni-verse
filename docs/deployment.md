@@ -32,18 +32,12 @@ on container start. Schema history is tracked via Prisma migrations under
 Before deploying schema changes:
 
 - Take a database backup and review new Prisma migration SQL.
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:00a96cc105d75efec2a1259df22afcf5414c083f2eadcc09018fec44228a94bb -->
-
 - For an existing pre-migrations database, compare its tables, columns, types,
   defaults, indexes, and constraints with the baseline migration SQL. If anything
   differs, stop and reconcile the differences through reviewed changes that
   preserve existing data. Verify again before proceeding.
 - Only when the schema matches, mark the baseline applied **once**:
   `pnpm --filter @universe/backend db:migrate:resolve-init`
-
-<!-- /coderabbit-ai-generated:v1 -->
 - Apply reviewed pending migrations in a controlled release step:
   `pnpm --filter @universe/backend db:migrate:deploy`
 
@@ -87,29 +81,26 @@ variables**, not secrets:
 | `FRONTEND_URL`                   | `https://universe-frontend-1038900190823.europe-west3.run.app` |
 | `GOOGLE_CLIENT_ID`               | Optional web OAuth client ID; ask the Project coordinator      |
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:f379733c49ba31bfa013b0321727ceb3a1735e1ab02f6f933ac081bd43d968ba -->
-
-The Cloud Run URLs above put the portal and API on separate sites. Credentialed
-requests therefore depend on production access and refresh cookies using
-`SameSite=None; Secure; HttpOnly`. Obtain security approval for this exception
-before deploying. Keep the exact frontend origin allowlist and the CSRF checks
-for cookie-authenticated requests. Reassess the exception if both services
-move to the same site.
+Although the Cloud Run services have separate `.run.app` origins, browser API
+requests target the portal's own same-origin `/api/*` prefix, which Next.js
+rewrites (`packages/uni-hub/next.config.ts`) proxy server-side to
+`NEXT_PUBLIC_API_URL`. Because auth cookies (`accessToken`, `refreshToken`) are
+returned on the portal origin without a `Domain` attribute, browsers store them
+as first-party cookies using `SameSite=Lax; Secure; HttpOnly` in production
+(compatible with Safari ITP and strict third-party cookie blocking). Keep the
+exact `FRONTEND_URL` origin allowlist and `CsrfGuard` checks for
+cookie-authenticated requests.
 
 Use origins without trailing slashes for both URLs. `NEXT_PUBLIC_API_URL` must
-not end in `/api`: that is the backend Swagger route, not an API prefix.
-The workflow rejects `FRONTEND_URL` with a trailing slash or an explicit
-scheme-default port (`:443` for https, `:80` for http) before building images,
-because the backend compares that value with the browser's slash-free, port-free Origin.
-CORS and the CSRF guard trust only `https://universemvp.tech` and `FRONTEND_URL`
-(plus any localhost origin outside production), so a new frontend address must
-be set as `FRONTEND_URL` or added in `packages/backend/utils/cors.config.ts`.
-
-<!-- /coderabbit-ai-generated:v1 -->
-
-<!-- /coderabbit-ai-generated:v1 -->
+not end in `/api`: that is the backend Swagger route, not an API prefix, and
+Next.js bakes `rewrites()` from `NEXT_PUBLIC_API_URL` during the frontend image
+build (`Dockerfile.frontend`). The workflow rejects `FRONTEND_URL` with a
+trailing slash or an explicit scheme-default port (`:443` for https, `:80` for
+http) before building images, because the backend compares that value with the
+browser's slash-free, port-free Origin. CORS and the CSRF guard trust only
+`https://universemvp.tech` and `FRONTEND_URL` (plus `http://localhost:3000` and
+`http://localhost:3001` outside production), so a new frontend address must be
+set as `FRONTEND_URL` or added in `packages/backend/utils/cors.config.ts`.
 
 `GCP_DEPLOY_ENABLED` is a **repository** variable under **Settings → Secrets and
 variables → Actions → Variables**, not an environment variable. Leave it unset

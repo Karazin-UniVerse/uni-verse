@@ -1021,9 +1021,34 @@ describe('AuthService', () => {
         {
           sub: 'u1',
           email: 'test@karazin.ua',
+          jti: expect.stringMatching(/^[0-9a-f]{32}$/),
         },
         expect.objectContaining({ algorithm: JWT_ALGORITHM }),
       );
+    });
+
+    it('should include a unique jti on each refresh token so same-second rotations differ', async () => {
+      process.env.AT_SECRET = 'valid-production-at-secret';
+      process.env.RT_SECRET = 'valid-production-rt-secret';
+      mockJwtService.signAsync
+        .mockResolvedValueOnce('at-1')
+        .mockResolvedValueOnce('rt-1')
+        .mockResolvedValueOnce('at-2')
+        .mockResolvedValueOnce('rt-2');
+
+      await authService.getTokens({ userId: 'u1', email: 'test@karazin.ua' });
+      await authService.getTokens({ userId: 'u1', email: 'test@karazin.ua' });
+
+      const firstRtPayload = mockJwtService.signAsync.mock.calls[1][0] as {
+        jti?: string;
+      };
+      const secondRtPayload = mockJwtService.signAsync.mock.calls[3][0] as {
+        jti?: string;
+      };
+
+      expect(firstRtPayload.jti).toMatch(/^[0-9a-f]{32}$/);
+      expect(secondRtPayload.jti).toMatch(/^[0-9a-f]{32}$/);
+      expect(firstRtPayload.jti).not.toBe(secondRtPayload.jti);
     });
   });
 

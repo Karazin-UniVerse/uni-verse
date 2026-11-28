@@ -170,7 +170,9 @@ export class UserService {
       });
 
       return result.count === 1;
-    } catch (error) {
+    } catch (error: unknown) {
+      rethrowInProduction(error);
+
       const user = this.inMemoryUsers.get(id);
 
       if (!user) {

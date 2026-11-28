@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  HttpException,
   Injectable,
   InternalServerErrorException,
   PayloadTooLargeException,
@@ -231,38 +232,40 @@ export class MoodleFilesService {
 
     const { path, filename } = this.resolveDownloadTarget(fileUrl, moodleToken);
 
-    let response: Response;
-
     try {
-      response = await this.moodleClient.fetch(path, {
+      const response = await this.moodleClient.fetch(path, {
         signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
       });
+
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new InternalServerErrorException('Download failed');
+      }
+
+      const buffer = await readBoundedResponseBuffer(
+        response,
+        MAX_DOWNLOAD_BYTES,
+      );
+      const contentType =
+        response.headers.get('content-type') || 'application/octet-stream';
+      const moodleError = isMoodleJsonError(contentType, buffer);
+
+      if (moodleError !== null) {
+        throw new BadRequestException(moodleError);
+      }
+
+      return { buffer, contentType, filename };
     } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
       if (error instanceof Error && error.name === 'TimeoutError') {
         throw new RequestTimeoutException('Moodle file download timeout');
       }
 
       throw new InternalServerErrorException('Download failed');
     }
-
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new InternalServerErrorException('Download failed');
-    }
-
-    const buffer = await readBoundedResponseBuffer(
-      response,
-      MAX_DOWNLOAD_BYTES,
-    );
-    const contentType =
-      response.headers.get('content-type') || 'application/octet-stream';
-    const moodleError = isMoodleJsonError(contentType, buffer);
-
-    if (moodleError !== null) {
-      throw new BadRequestException(moodleError);
-    }
-
-    return { buffer, contentType, filename };
   }
 
   async uploadFile(

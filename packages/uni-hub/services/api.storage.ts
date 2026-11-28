@@ -58,8 +58,9 @@ export const safeStorage = {
   },
 };
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (isBrowser && window.location.hostname !== 'localhost'
-    ? 'https://api.universemvp.tech'
-    : 'http://localhost:3001');
+const SERVER_API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001').replace(
+  /\/+$/,
+  '',
+);
+
+export const API_BASE_URL = isBrowser ? '/api' : SERVER_API_BASE_URL;

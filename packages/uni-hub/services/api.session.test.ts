@@ -4,11 +4,11 @@ import { moodleKeys } from '@uni-hub/queries/moodle/queryKeys';
 import { opportunityKeys } from '@uni-hub/views/dashboard/tabs/opportunities/queryKeys';
 import {
   USER_SESSION_STORAGE_KEYS,
+  assertSessionGeneration,
   clearUserSessionStorage,
   endSession,
   getSessionGeneration,
   getSessionUserSnapshot,
-  hasSessionChanged,
   readSessionUser,
   saveSessionUser,
   startSession,
@@ -127,7 +127,7 @@ describe('sessionUser helpers', () => {
 
     // Metadata writes preserve ownership within the current tab
     saveSessionUser({ ...user, name: 'Updated' });
-    expect(hasSessionChanged(activeGeneration)).toBe(false);
+    expect(() => assertSessionGeneration(activeGeneration)).not.toThrow();
     expect(listener).toHaveBeenCalledTimes(2);
 
     clearUserSessionStorage();
@@ -151,17 +151,17 @@ describe('sessionUser helpers', () => {
     const generation = getSessionGeneration();
 
     saveSessionUser({ ...user, name: 'Same Tab Update' });
-    expect(hasSessionChanged(generation)).toBe(false);
+    expect(() => assertSessionGeneration(generation)).not.toThrow();
 
     // Another tab writing its own refresh revision invalidates older in-flight generations here
     storage.sessionRefreshRevision = 'own:other-tab-id:1';
-    expect(hasSessionChanged(generation)).toBe(true);
+    expect(() => assertSessionGeneration(generation)).toThrow('Session changed during request');
 
     // Another tab changing the session boundary permanently invalidates older generations,
     // even if this tab subsequently writes a same-user metadata update
     storage.sessionRevision = 'other-tab-session-boundary';
     saveSessionUser({ ...user, name: 'Metadata After Cross-Tab Login' });
-    expect(hasSessionChanged(generation)).toBe(true);
+    expect(() => assertSessionGeneration(generation)).toThrow('Session changed during request');
   });
 
   it('returns null from readSessionUser on missing, invalid, or incomplete JSON', () => {

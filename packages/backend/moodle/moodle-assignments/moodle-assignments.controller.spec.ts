@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { PrismaService } from '../../prisma/prisma.service';
+import { UserService } from '../../user/user.service';
 import { MoodleAssignmentsController } from './moodle-assignments.controller';
 import { MoodleAssignmentsService } from './moodle-assignments.service';
 import {
@@ -25,8 +25,8 @@ describe('MoodleAssignmentsController', () => {
       controllers: [MoodleAssignmentsController],
       providers: [
         {
-          provide: PrismaService,
-          useValue: { user: { findUnique: jest.fn() } },
+          provide: UserService,
+          useValue: { findById: jest.fn() },
         },
         { provide: MoodleAssignmentsService, useValue: mockService },
       ],

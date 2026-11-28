@@ -4,10 +4,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AUTH_ERROR } from '@universe/core/constants/auth';
 import type { SessionUser } from '@universe/core/types/auth';
 import type { Request, Response } from 'express';
-import {
-  CREDENTIALS_IP_THROTTLE,
-  CREDENTIALS_THROTTLE,
-} from '../constants/auth';
+import { CREDENTIALS_THROTTLE } from '../constants/auth';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { GoogleAuthDto, LinkMoodleDto, LoginDto, RegisterDto } from './dto';
@@ -59,12 +56,7 @@ describe('AuthController', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      imports: [
-        ThrottlerModule.forRoot([
-          CREDENTIALS_THROTTLE,
-          CREDENTIALS_IP_THROTTLE,
-        ]),
-      ],
+      imports: [ThrottlerModule.forRoot([CREDENTIALS_THROTTLE])],
       controllers: [AuthController],
       providers: [
         {
@@ -437,7 +429,7 @@ describe('AuthController', () => {
   });
 
   describe('cookie environment branch', () => {
-    it('should set secure=true and sameSite=none on both cookies when NODE_ENV is production', async () => {
+    it('should set secure=true and sameSite=lax on both cookies when NODE_ENV is production', async () => {
       const originalEnv = process.env.NODE_ENV;
 
       process.env.NODE_ENV = 'production';
@@ -458,7 +450,7 @@ describe('AuthController', () => {
           mockAuthResult.access_token,
           expect.objectContaining({
             secure: true,
-            sameSite: 'none',
+            sameSite: 'lax',
           }),
         );
         expect(response.cookie).toHaveBeenCalledWith(
@@ -466,7 +458,7 @@ describe('AuthController', () => {
           mockAuthResult.refresh_token,
           expect.objectContaining({
             secure: true,
-            sameSite: 'none',
+            sameSite: 'lax',
           }),
         );
       } finally {
@@ -474,7 +466,7 @@ describe('AuthController', () => {
       }
     });
 
-    it('should clear both cookies with secure=true and sameSite=none when NODE_ENV is production', async () => {
+    it('should clear both cookies with secure=true and sameSite=lax when NODE_ENV is production', async () => {
       const originalEnv = process.env.NODE_ENV;
 
       process.env.NODE_ENV = 'production';
@@ -491,14 +483,14 @@ describe('AuthController', () => {
           'accessToken',
           expect.objectContaining({
             secure: true,
-            sameSite: 'none',
+            sameSite: 'lax',
           }),
         );
         expect(response.clearCookie).toHaveBeenCalledWith(
           'refreshToken',
           expect.objectContaining({
             secure: true,
-            sameSite: 'none',
+            sameSite: 'lax',
           }),
         );
       } finally {
