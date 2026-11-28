@@ -6,6 +6,7 @@ import { App } from 'supertest/types';
 import cookieParser from 'cookie-parser';
 import { AppModule } from '../app.module';
 import { PrismaService } from '../prisma/prisma.service';
+import { VALIDATION_PIPE_OPTIONS } from '../constants/validation';
 
 describe('UserController (HTTP Integration / E2E)', () => {
   let app: INestApplication<App>;
@@ -91,9 +92,7 @@ describe('UserController (HTTP Integration / E2E)', () => {
 
     app = moduleFixture.createNestApplication();
     app.use(cookieParser());
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
 
     await app.init();
 
@@ -317,17 +316,33 @@ describe('UserController (HTTP Integration / E2E)', () => {
       expect(mockUsers.get('u-target').name).toBe('Target User');
     });
 
-    it('should allow user to update only their own name/password and strip privileged fields', async () => {
-      const res = await request(app.getHttpServer())
+    it('should reject privileged fields on self PATCH with 400 and leave the user unchanged', async () => {
+      await request(app.getHttpServer())
         .patch('/user/test-student')
         .set('Authorization', `Bearer ${studentToken}`)
         .send({
-          name: 'Updated Self Name',
+          name: 'Spoofed Name',
           email: 'spoofed@evil.com',
           moodleId: 'spoofed-moodle-id',
           token: 'spoofed-moodle-token',
           roles: ['ADMIN'],
         })
+        .expect(400);
+
+      const stored = mockUsers.get('test-student');
+
+      expect(stored.name).not.toBe('Spoofed Name');
+      expect(stored.email).toBe('student@karazin.ua');
+      expect(stored.moodleId).toBe('initial-moodle-id');
+      expect(stored.roles).toEqual(['MOODLE_STUDENT']);
+      expect(stored.token).toBe('secret-student-moodle-token');
+    });
+
+    it('should allow user to update only their own name/password', async () => {
+      const res = await request(app.getHttpServer())
+        .patch('/user/test-student')
+        .set('Authorization', `Bearer ${studentToken}`)
+        .send({ name: 'Updated Self Name' })
         .expect(200);
 
       expect(res.body.name).toBe('Updated Self Name');

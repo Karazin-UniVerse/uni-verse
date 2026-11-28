@@ -8,6 +8,7 @@ import { AppModule } from '../../app.module';
 import { AtStrategy } from '../../auth/strategies/at.strategy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MoodleCoursesService } from '../moodle-courses/moodle-courses.service';
+import { VALIDATION_PIPE_OPTIONS } from '../../constants/validation';
 
 interface MockUserRecord {
   id: string;
@@ -60,9 +61,7 @@ describe('MoodleCredentialsGuard HTTP pipeline', () => {
 
     app = moduleFixture.createNestApplication();
     app.use(cookieParser());
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
 
     await app.init();
 

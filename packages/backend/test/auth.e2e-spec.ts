@@ -7,6 +7,7 @@ import { AppModule } from '../app.module';
 import { CREDENTIALS_THROTTLE } from '../constants/auth';
 import { GetCreds } from '../utils/get-creds';
 import { PrismaService } from '../prisma/prisma.service';
+import { VALIDATION_PIPE_OPTIONS } from '../constants/validation';
 
 function extractCookiePair(
   rawCookies: string[] | undefined,
@@ -85,6 +86,21 @@ describe('AuthController (HTTP Integration / E2E)', () => {
 
         return updated;
       }),
+      updateMany: jest.fn().mockImplementation(async ({ where, data }) => {
+        const existing = mockUsers.get(where.id);
+
+        if (!existing || existing.refreshToken !== where.refreshToken) {
+          return { count: 0 };
+        }
+
+        mockUsers.set(where.id, {
+          ...existing,
+          ...data,
+          updatedAt: new Date(),
+        });
+
+        return { count: 1 };
+      }),
       delete: jest.fn().mockImplementation(async ({ where }) => {
         const existing = mockUsers.get(where.id);
 
@@ -127,9 +143,7 @@ describe('AuthController (HTTP Integration / E2E)', () => {
 
     app = moduleFixture.createNestApplication();
     app.use(cookieParser());
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
 
     await app.init();
   });
