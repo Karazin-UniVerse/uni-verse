@@ -154,7 +154,13 @@ describe('sessionUser helpers', () => {
     expect(hasSessionChanged(generation)).toBe(false);
 
     // Another tab writing its own refresh revision invalidates older in-flight generations here
-    storage.sessionRevision = 'own:other-tab-id:1';
+    storage.sessionRefreshRevision = 'own:other-tab-id:1';
+    expect(hasSessionChanged(generation)).toBe(true);
+
+    // Another tab changing the session boundary permanently invalidates older generations,
+    // even if this tab subsequently writes a same-user metadata update
+    storage.sessionRevision = 'other-tab-session-boundary';
+    saveSessionUser({ ...user, name: 'Metadata After Cross-Tab Login' });
     expect(hasSessionChanged(generation)).toBe(true);
   });
 
