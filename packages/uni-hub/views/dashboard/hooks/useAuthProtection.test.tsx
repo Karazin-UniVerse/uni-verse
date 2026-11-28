@@ -6,8 +6,11 @@ import { useAuthProtection } from './useAuthProtection';
 
 const replace = vi.fn();
 const router = { replace };
+const clearQueryCache = vi.fn();
+const queryClient = { clear: clearQueryCache };
 
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => queryClient }));
 
 let loggedIn = true;
 
@@ -18,6 +21,7 @@ describe('useAuthProtection', () => {
     loggedIn = true;
     localStorage.clear();
     replace.mockClear();
+    clearQueryCache.mockClear();
     vi.spyOn(safeStorage, 'getItem').mockImplementation((key) =>
       key === 'sessionUser'
         ? JSON.stringify({ id: 'alice', email: 'alice@karazin.ua', roles: [], isLinked: false })
@@ -34,6 +38,7 @@ describe('useAuthProtection', () => {
     renderHook(() => useAuthProtection('alice'));
 
     expect(replace).not.toHaveBeenCalled();
+    expect(clearQueryCache).not.toHaveBeenCalled();
   });
 
   it('redirects to /login and clears active user when user is not logged in', () => {
@@ -43,6 +48,7 @@ describe('useAuthProtection', () => {
     renderHook(() => useAuthProtection('alice'));
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
@@ -57,6 +63,7 @@ describe('useAuthProtection', () => {
     renderHook(() => useAuthProtection('alice'));
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
     expect(localStorage.getItem('isLoggedIn')).toBeNull();
     expect(localStorage.getItem('accessToken')).toBeNull();
@@ -66,6 +73,7 @@ describe('useAuthProtection', () => {
     renderHook(() => useAuthProtection(null));
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
@@ -78,6 +86,7 @@ describe('useAuthProtection', () => {
     renderHook(() => useAuthProtection('alice'));
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
@@ -92,6 +101,7 @@ describe('useAuthProtection', () => {
     });
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
@@ -104,6 +114,7 @@ describe('useAuthProtection', () => {
     });
 
     expect(replace).toHaveBeenCalledWith('/login');
+    expect(clearQueryCache).toHaveBeenCalledTimes(1);
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 

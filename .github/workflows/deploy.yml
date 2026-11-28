@@ -82,6 +82,11 @@ jobs:
                 exit 1
               fi
 
+              if [[ ! "$origin" =~ ^https?://[^/[:space:]?#]+$ ]]; then
+                echo "::error::CORS_ALLOWED_ORIGINS entry must be a canonical http(s) origin without path, query, or fragment: $origin"
+                exit 1
+              fi
+
               if [[ "$origin" =~ ^https://[^/]+:443$ || "$origin" =~ ^http://[^/]+:80$ ]]; then
                 echo "::error::CORS_ALLOWED_ORIGINS entry must not include explicit scheme-default ports (:443 for https, :80 for http): $origin"
                 exit 1

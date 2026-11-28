@@ -1,14 +1,5 @@
 import type { NextConfig } from 'next';
-
-function trimTrailingSlashes(value: string): string {
-  let end = value.length;
-
-  while (end > 0 && value[end - 1] === '/') {
-    end -= 1;
-  }
-
-  return value.slice(0, end);
-}
+import { trimTrailingSlashes } from './utils/url';
 
 const apiBaseUrl = trimTrailingSlashes(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001');
 

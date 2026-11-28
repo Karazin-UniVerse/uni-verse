@@ -1180,7 +1180,7 @@ describe('UniHub API Service', () => {
       await loginPromise;
       await expect(staleCoursesPromise).rejects.toThrow('Session changed during token refresh');
 
-      expect(acquiredLockNames.every((name) => name === 'universe:auth-cookie')).toBe(true);
+      expect(acquiredLockNames).toEqual(['universe:auth-cookie', 'universe:auth-cookie']);
       expect(callOrder.some((url) => url.includes('/auth/refresh'))).toBe(false);
       expect(JSON.parse(mockStorage.sessionUser)).toEqual(userB);
     });
@@ -1259,7 +1259,7 @@ describe('UniHub API Service', () => {
       expect(mockStorage['universe:auth-cookie-lock']).toBeUndefined();
     });
 
-    it('runs after the storage lease TTL deadline without clearing another tab active lock', async () => {
+    it('rejects after the storage lease TTL deadline without running or clearing another tab active lock', async () => {
       vi.useFakeTimers();
 
       try {
@@ -1278,12 +1278,15 @@ describe('UniHub API Service', () => {
         } as Response);
 
         const loginPromise = authApi.login('student@karazin.ua', 'Pass123!');
+        const rejection = expect(loginPromise).rejects.toThrow(
+          'Timed out waiting for cross-tab auth lock',
+        );
 
         await vi.advanceTimersByTimeAsync(15_050);
 
-        const response = await loginPromise;
+        await rejection;
 
-        expect(response.data.user).toEqual(refreshedSessionUser);
+        expect(global.fetch).not.toHaveBeenCalled();
         expect(mockStorage['universe:auth-cookie-lock']).toBe(activeLockValue);
       } finally {
         vi.useRealTimers();
@@ -1355,59 +1358,37 @@ describe('UniHub API Service', () => {
       saveSessionUser(userA);
       mockStorage.isLoggedIn = 'true';
 
-      let releaseLock!: () => void;
-      const lockGate = new Promise<void>((resolve) => {
-        releaseLock = resolve;
+      let releaseExternalLock!: () => void;
+      const externalLockGate = new Promise<void>((resolve) => {
+        releaseExternalLock = resolve;
       });
-      let activeLock: Promise<void> = Promise.resolve();
 
       vi.stubGlobal('navigator', {
         locks: {
           request: async <T>(_name: string, callback: () => Promise<T>): Promise<T> => {
-            const prev = activeLock;
-            let release!: () => void;
+            await externalLockGate;
 
-            activeLock = new Promise<void>((resolve) => {
-              release = resolve;
-            });
-
-            await prev;
-
-            try {
-              return await callback();
-            } finally {
-              release();
-            }
+            return callback();
           },
         },
       });
 
-      global.fetch = vi.fn().mockImplementation(async (url: string) => {
-        if (String(url).includes('/auth/login')) {
-          await lockGate;
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ isLinked: true, user: { ...userB, isLinked: true } }),
+      } as Response);
 
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({ user: userB }),
-          } as Response;
-        }
-
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ isLinked: true, user: { ...userB, isLinked: true } }),
-        } as Response;
-      });
-
-      const loginPromise = authApi.login('b@karazin.ua', 'Pass123!');
       const linkPromise = authApi.linkMoodleAccount('studentA', 'secretA');
 
       await Promise.resolve();
       await Promise.resolve();
-      releaseLock();
 
-      await loginPromise;
+      // Simulate another tab signing in as userB via shared storage without advancing localGeneration
+      mockStorage.sessionRevision = 'external-tab-rev-b';
+      mockStorage.sessionUser = JSON.stringify(userB);
+      releaseExternalLock();
+
       await expect(linkPromise).rejects.toThrow('Session changed during request');
 
       const calledUrls = vi.mocked(global.fetch).mock.calls.map((call) => String(call[0]));

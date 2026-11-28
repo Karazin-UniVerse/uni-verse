@@ -1,4 +1,5 @@
 import { isBrowser } from '@uni-hub/utils/browser';
+import { trimTrailingSlashes } from '@uni-hub/utils/url';
 
 function getStorage(): Storage | null {
   try {
@@ -57,16 +58,6 @@ export const safeStorage = {
     }
   },
 };
-
-function trimTrailingSlashes(value: string): string {
-  let end = value.length;
-
-  while (end > 0 && value[end - 1] === '/') {
-    end -= 1;
-  }
-
-  return value.slice(0, end);
-}
 
 const SERVER_API_BASE_URL = trimTrailingSlashes(
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001',
