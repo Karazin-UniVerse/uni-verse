@@ -1,10 +1,19 @@
+import {
+  ForbiddenException,
+  INestApplication,
+  NotFoundException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
 import type { Response } from 'express';
+import request from 'supertest';
+import type { App } from 'supertest/types';
 import { OpportunityStatus } from '@universe/database';
+import { AppModule } from '../app.module';
+import { PrismaService } from '../prisma/prisma.service';
 import { OpportunitiesController } from './opportunities.controller';
 import { OpportunitiesService } from './opportunities.service';
-import { IS_PUBLIC_KEY } from '../auth/decorators/public.decorator';
 
 const CACHE_CONTROL_HEADER = 'Cache-Control';
 const PRIVATE_CACHE_CONTROL = 'private, no-cache, no-store, must-revalidate';
@@ -119,18 +128,6 @@ describe('OpportunitiesController', () => {
       expect(service.removeFavorite).toHaveBeenCalledWith('user1', 'opp1');
     });
   });
-
-  it.each(['findAll', 'findOne'] as const)(
-    'requires authentication for %s',
-    (handler) => {
-      expect(
-        Reflect.getMetadata(
-          IS_PUBLIC_KEY,
-          OpportunitiesController.prototype[handler],
-        ),
-      ).toBeUndefined();
-    },
-  );
 
   describe('create', () => {
     it('throws ForbiddenException when userId is empty', () => {
@@ -456,4 +453,113 @@ describe('OpportunitiesController', () => {
       expect(service.moderate).toHaveBeenCalledWith('user1', 'opp1', {});
     });
   });
+});
+
+describe('OpportunitiesController HTTP authentication', () => {
+  let app: INestApplication<App>;
+  let jwtService: JwtService;
+
+  const originalEnv: Record<string, string | undefined> = {};
+  const mockOpportunitiesService = {
+    findAll: jest.fn(),
+    getDetails: jest.fn(),
+  };
+  const mockPrismaService = {
+    $connect: jest.fn().mockResolvedValue(undefined),
+    $disconnect: jest.fn().mockResolvedValue(undefined),
+    user: {
+      findUnique: jest.fn(async ({ where }: { where: { id?: string } }) =>
+        where.id === 'student-1'
+          ? {
+              id: 'student-1',
+              email: 'student@karazin.ua',
+              roles: ['MOODLE_STUDENT'],
+            }
+          : null,
+      ),
+    },
+  };
+
+  beforeAll(async () => {
+    for (const key of ['AT_SECRET', 'RT_SECRET', 'MOODLE_BASEURL']) {
+      originalEnv[key] = process.env[key];
+    }
+
+    process.env.AT_SECRET = 'opportunities-auth-test-at-secret-1234567890';
+    process.env.RT_SECRET = 'opportunities-auth-test-rt-secret-1234567890';
+    process.env.MOODLE_BASEURL = 'https://moodle.karazin.ua';
+
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(mockPrismaService)
+      .overrideProvider(OpportunitiesService)
+      .useValue(mockOpportunitiesService)
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    app.use(cookieParser());
+
+    await app.init();
+
+    jwtService = moduleFixture.get(JwtService);
+  });
+
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+
+    for (const [key, value] of Object.entries(originalEnv)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockOpportunitiesService.findAll.mockResolvedValue([]);
+    mockOpportunitiesService.getDetails.mockResolvedValue({
+      id: 'opp1',
+      status: OpportunityStatus.PUBLISHED,
+    });
+  });
+
+  it.each([
+    { path: '/opportunities', method: 'findAll' as const },
+    { path: '/opportunities/opp1', method: 'getDetails' as const },
+  ])('rejects unauthenticated GET $path with 401', async ({ path, method }) => {
+    await request(app.getHttpServer()).get(path).expect(401);
+
+    expect(mockOpportunitiesService[method]).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { path: '/opportunities', method: 'findAll' as const },
+    { path: '/opportunities/opp1', method: 'getDetails' as const },
+  ])(
+    'allows authenticated GET $path with a signed token and sends private Cache-Control',
+    async ({ path, method }) => {
+      const token = await jwtService.signAsync(
+        {
+          sub: 'student-1',
+          email: 'student@karazin.ua',
+          roles: ['MOODLE_STUDENT'],
+        },
+        { secret: process.env.AT_SECRET },
+      );
+
+      await request(app.getHttpServer())
+        .get(path)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200)
+        .expect(CACHE_CONTROL_HEADER, PRIVATE_CACHE_CONTROL);
+
+      expect(mockOpportunitiesService[method]).toHaveBeenCalledTimes(1);
+    },
+  );
 });
