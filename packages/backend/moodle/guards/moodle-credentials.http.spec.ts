@@ -205,29 +205,31 @@ describe('MoodleCredentialsGuard HTTP pipeline', () => {
       moodleId: '7777',
     });
 
-    const dbError = new Error('Database unreachable');
+    const findUniqueSpy = jest
+      .spyOn(mockPrismaService.user, 'findUnique')
+      .mockRejectedValue(new Error('Database unreachable'));
 
-    mockPrismaService.user.findUnique
-      .mockRejectedValueOnce(dbError)
-      .mockRejectedValueOnce(dbError);
+    try {
+      const token = await jwtService.signAsync(
+        {
+          sub: fallbackUser.id,
+          email: fallbackUser.email,
+          roles: fallbackUser.roles,
+        },
+        { secret: process.env.AT_SECRET },
+      );
 
-    const token = await jwtService.signAsync(
-      {
-        sub: fallbackUser.id,
-        email: fallbackUser.email,
-        roles: fallbackUser.roles,
-      },
-      { secret: process.env.AT_SECRET },
-    );
+      await request(app.getHttpServer())
+        .get('/moodle/courses')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
 
-    await request(app.getHttpServer())
-      .get('/moodle/courses')
-      .set('Authorization', `Bearer ${token}`)
-      .expect(200);
-
-    expect(mockMoodleCoursesService.getCourses).toHaveBeenCalledWith(
-      'fallback-moodle-token',
-      '7777',
-    );
+      expect(mockMoodleCoursesService.getCourses).toHaveBeenCalledWith(
+        'fallback-moodle-token',
+        '7777',
+      );
+    } finally {
+      findUniqueSpy.mockRestore();
+    }
   });
 });
