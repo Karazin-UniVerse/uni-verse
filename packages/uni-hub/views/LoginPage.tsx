@@ -138,11 +138,18 @@ const LoginPage: React.FC = () => {
   };
 
   const handleCancelLink = (): void => {
-    setIsLinkingMoodle(false);
-    setGoogleUserName('');
-    setLinkUsername('');
-    setLinkPassword('');
-    logout.mutate();
+    setError(null);
+    logout.mutate(undefined, {
+      onSuccess: () => {
+        setIsLinkingMoodle(false);
+        setGoogleUserName('');
+        setLinkUsername('');
+        setLinkPassword('');
+      },
+      onError: () => {
+        setError({ key: 'auth.logoutError' });
+      },
+    });
   };
 
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;

@@ -6,9 +6,27 @@ import {
   assertSessionGeneration,
   clearUserSessionStorage,
   getSessionGeneration,
+  hasSessionChanged,
   readSessionUser,
   saveSessionUser,
 } from './api.session';
+
+const CREDENTIAL_AND_LOGOUT_ENDPOINTS = [
+  `/auth/${AUTH_ROUTES.LOGIN}`,
+  `/auth/${AUTH_ROUTES.REGISTER}`,
+  `/auth/${AUTH_ROUTES.GOOGLE}`,
+  `/auth/${AUTH_ROUTES.LOGOUT}`,
+] as const;
+
+function matchesEndpointPrefix(endpoint: string, prefix: string): boolean {
+  return (
+    endpoint === prefix || endpoint.startsWith(`${prefix}?`) || endpoint.startsWith(`${prefix}/`)
+  );
+}
+
+function isCredentialOrLogoutEndpoint(endpoint: string): boolean {
+  return CREDENTIAL_AND_LOGOUT_ENDPOINTS.some((prefix) => matchesEndpointPrefix(endpoint, prefix));
+}
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
 const DOWNLOAD_REQUEST_TIMEOUT_MS = 20000;
@@ -225,11 +243,8 @@ function isRefreshCandidate(endpoint: string, options: RequestOptions): boolean 
   }
 
   const isAuthEndpoint =
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.REFRESH}`) ||
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.LOGIN}`) ||
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.REGISTER}`) ||
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.GOOGLE}`) ||
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.LOGOUT}`);
+    matchesEndpointPrefix(endpoint, `/auth/${AUTH_ROUTES.REFRESH}`) ||
+    isCredentialOrLogoutEndpoint(endpoint);
 
   if (isAuthEndpoint) {
     return false;
@@ -312,7 +327,7 @@ async function executeRequestWithRefresh<T>({
       return { kind: 'refresh' as const };
     }
 
-    if (endpoint === `/auth/${AUTH_ROUTES.LOGOUT}`) {
+    if (isCredentialOrLogoutEndpoint(endpoint)) {
       throw new Error(await buildHttpErrorMessage(initialResponse));
     }
 
@@ -386,7 +401,7 @@ async function executeRequest<T>(
           error.message.includes(`(HTTP ${RESPONSE_CODES.FORBIDDEN})`));
 
       if (
-        attemptGeneration !== getSessionGeneration() ||
+        hasSessionChanged(attemptGeneration) ||
         isUnauthorized ||
         options.signal?.aborted ||
         currentAttempt >= retries

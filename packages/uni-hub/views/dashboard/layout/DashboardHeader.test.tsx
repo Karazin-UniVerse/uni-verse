@@ -220,6 +220,9 @@ describe('DashboardHeader', () => {
       expect(logoutSpy).toHaveBeenCalledTimes(1);
     });
 
+    expect(
+      await screen.findByText('Не вдалося вийти з акаунта. Спробуйте ще раз.'),
+    ).toBeInTheDocument();
     expect(window.location.href).toBe(originalUrl);
     expect(window.localStorage.getItem('accessToken')).not.toBeNull();
     expect(window.localStorage.getItem('sessionUser')).not.toBeNull();

@@ -19,6 +19,7 @@ export const en = {
   'login.hidePassword': 'Hide password',
   'login.success': 'Signed in successfully',
   'login.googleError': 'Google sign-in error',
+  'auth.logoutError': 'Failed to sign out. Please try again.',
   'login.errors.corporateDomainRequired':
     'Sign in with a @student.karazin.ua\nor @karazin.ua email',
   'login.errors.moodleAlreadyLinked': 'This Moodle account is already linked to another user.',
