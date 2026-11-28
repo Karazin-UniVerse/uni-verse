@@ -205,7 +205,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('at-123')
         .mockResolvedValueOnce('rt-123');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-rt');
       mockUserService.updateUser.mockResolvedValue(sampleUser);
 
       const tokens = await authService.login(loginDto);
@@ -261,7 +260,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('at-123')
         .mockResolvedValueOnce('rt-123');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-rt');
       mockUserService.updateUser.mockResolvedValue(sampleUser);
 
       const tokens = await authService.login(loginDto);
@@ -288,7 +286,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('at-123')
         .mockResolvedValueOnce('rt-123');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-rt');
       mockUserService.updateUser.mockResolvedValue(sampleUser);
 
       const tokens = await authService.login(usernameLoginDto);
@@ -493,7 +490,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('google-at')
         .mockResolvedValueOnce('google-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-google-rt');
       mockUserService.updateUser.mockResolvedValue(sampleUser);
 
       const result = await authService.loginWithGoogle(googleDto);
@@ -530,7 +526,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('google-at')
         .mockResolvedValueOnce('google-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-google-rt');
       mockUserService.updateUser.mockResolvedValue(unlinkedUser);
 
       const result = await authService.loginWithGoogle(googleDto);
@@ -757,7 +752,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('lecturer-at')
         .mockResolvedValueOnce('lecturer-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-rt');
       mockUserService.updateUser.mockResolvedValue(lecturerUser);
 
       const result = await authService.loginWithGoogle(googleDto);
@@ -829,7 +823,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('updated-at')
         .mockResolvedValueOnce('updated-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-updated-rt');
 
       const result = await authService.linkMoodleAccount(
         sampleUser.id,
@@ -864,7 +857,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('relinked-at')
         .mockResolvedValueOnce('relinked-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-relinked-rt');
 
       const result = await authService.linkMoodleAccount(
         sampleUser.id,
@@ -1170,7 +1162,7 @@ describe('AuthService', () => {
       const revoked = await authService.logoutByRefreshToken('valid-rt');
 
       expect(revoked).toBe(false);
-      expect(bcrypt.compare).not.toHaveBeenCalled();
+      expect(mockUserService.replaceRefreshHash).not.toHaveBeenCalled();
     });
   });
 });
