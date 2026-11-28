@@ -402,9 +402,11 @@ export class AuthService {
       return false;
     }
 
-    await this.userService.updateUser(user.id, { refreshToken: null });
-
-    return true;
+    return this.userService.replaceRefreshHash(
+      user.id,
+      user.refreshToken,
+      null,
+    );
   }
 
   async refreshTokens(userId: string, rt: string) {

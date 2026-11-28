@@ -8,6 +8,7 @@ import {
   endSession,
   getSessionGeneration,
   getSessionUserSnapshot,
+  hasSessionChanged,
   readSessionUser,
   saveSessionUser,
   startSession,
@@ -124,9 +125,9 @@ describe('sessionUser helpers', () => {
     expect(firstSnapshot).toEqual(user);
     expect(secondSnapshot).toBe(firstSnapshot);
 
-    // Metadata writes preserve ownership
+    // Metadata writes preserve ownership within the current tab
     saveSessionUser({ ...user, name: 'Updated' });
-    expect(getSessionGeneration()).toBe(activeGeneration);
+    expect(hasSessionChanged(activeGeneration)).toBe(false);
     expect(listener).toHaveBeenCalledTimes(2);
 
     clearUserSessionStorage();
@@ -135,6 +136,26 @@ describe('sessionUser helpers', () => {
     expect(listener).toHaveBeenCalledTimes(3);
 
     unsubscribe();
+  });
+
+  it('detects cross-tab session writes while tolerating same-tab updates', () => {
+    const user = {
+      id: 'user-1',
+      email: 'student@karazin.ua',
+      name: 'Student',
+      roles: ['OPPORTUNITIES_USER'],
+      isLinked: true,
+    };
+
+    startSession(user);
+    const generation = getSessionGeneration();
+
+    saveSessionUser({ ...user, name: 'Same Tab Update' });
+    expect(hasSessionChanged(generation)).toBe(false);
+
+    // Another tab writing its own refresh revision invalidates older in-flight generations here
+    storage.sessionRevision = 'own:other-tab-id:1';
+    expect(hasSessionChanged(generation)).toBe(true);
   });
 
   it('returns null from readSessionUser on missing, invalid, or incomplete JSON', () => {
