@@ -19,12 +19,21 @@ export const USER_SESSION_STORAGE_KEYS = [
 ] as const;
 
 const SESSION_REVISION_KEY = 'sessionRevision';
+const TAB_REVISION_ID = crypto.getRandomValues(new Uint32Array(2)).join('-');
+const OWN_REFRESH_PREFIX = `own:${TAB_REVISION_ID}:`;
 let localGeneration = 0;
+let refreshRevisionSeq = 0;
 
 function advanceSessionGeneration(): void {
   localGeneration += 1;
   safeStorage.setItem(SESSION_REVISION_KEY, crypto.getRandomValues(new Uint32Array(4)).join('-'));
 }
+
+function advanceOwnSessionRefreshRevision(): void {
+  refreshRevisionSeq += 1;
+  safeStorage.setItem(SESSION_REVISION_KEY, `${OWN_REFRESH_PREFIX}${refreshRevisionSeq}`);
+}
+
 let cachedSessionUserRaw: string | null = null;
 let cachedSessionUser: SessionUser | null = null;
 const sessionUserListeners = new Set<() => void>();
@@ -39,8 +48,27 @@ export function getSessionGeneration(): string {
   return `${localGeneration}:${safeStorage.getItem(SESSION_REVISION_KEY) ?? ''}`;
 }
 
+export function hasSessionChanged(generation: string): boolean {
+  const separatorIndex = generation.indexOf(':');
+  const capturedLocalGeneration =
+    separatorIndex === -1 ? generation : generation.slice(0, separatorIndex);
+  const capturedStorageRevision = separatorIndex === -1 ? '' : generation.slice(separatorIndex + 1);
+
+  if (capturedLocalGeneration !== String(localGeneration)) {
+    return true;
+  }
+
+  const currentStorageRevision = safeStorage.getItem(SESSION_REVISION_KEY) ?? '';
+
+  if (currentStorageRevision === capturedStorageRevision) {
+    return false;
+  }
+
+  return !currentStorageRevision.startsWith(OWN_REFRESH_PREFIX);
+}
+
 export function assertSessionGeneration(generation: string, operation = 'request'): void {
-  if (generation !== getSessionGeneration()) {
+  if (hasSessionChanged(generation)) {
     throw new Error(`Session changed during ${operation}`);
   }
 }
@@ -116,7 +144,14 @@ export function saveSessionUser(user?: SessionUser | null): void {
     return;
   }
 
+  const previousUser = readSessionUser();
   const serialized = JSON.stringify(user);
+
+  if (previousUser && previousUser.id !== user.id) {
+    advanceSessionGeneration();
+  } else {
+    advanceOwnSessionRefreshRevision();
+  }
 
   safeStorage.setItem('sessionUser', serialized);
 

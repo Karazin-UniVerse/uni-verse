@@ -535,6 +535,20 @@ describe('UserService', () => {
       await expect(service.findById(created.id)).resolves.toMatchObject({
         refreshToken: 'hash-2',
       });
+
+      mockUserPrisma.updateMany.mockResolvedValueOnce({ count: 1 });
+      await expect(
+        service.replaceRefreshHash('user-1', 'hash-2', null),
+      ).resolves.toBe(true);
+      expect(mockUserPrisma.updateMany).toHaveBeenCalledWith({
+        where: { id: 'user-1', refreshToken: 'hash-2' },
+        data: { refreshToken: null },
+      });
+
+      mockUserPrisma.updateMany.mockRejectedValueOnce(offlineError);
+      await expect(
+        service.replaceRefreshHash(created.id, 'hash-2', null),
+      ).resolves.toBe(true);
     });
   });
 });
