@@ -6,11 +6,30 @@ import {
   assertSessionGeneration,
   clearUserSessionStorage,
   getSessionGeneration,
+  hasSessionChanged,
   readSessionUser,
   saveSessionUser,
 } from './api.session';
 
+const CREDENTIAL_AND_LOGOUT_ENDPOINTS = [
+  `/auth/${AUTH_ROUTES.LOGIN}`,
+  `/auth/${AUTH_ROUTES.REGISTER}`,
+  `/auth/${AUTH_ROUTES.GOOGLE}`,
+  `/auth/${AUTH_ROUTES.LOGOUT}`,
+] as const;
+
+function matchesEndpointPrefix(endpoint: string, prefix: string): boolean {
+  return (
+    endpoint === prefix || endpoint.startsWith(`${prefix}?`) || endpoint.startsWith(`${prefix}/`)
+  );
+}
+
+function isCredentialOrLogoutEndpoint(endpoint: string): boolean {
+  return CREDENTIAL_AND_LOGOUT_ENDPOINTS.some((prefix) => matchesEndpointPrefix(endpoint, prefix));
+}
+
 const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
+const DOWNLOAD_REQUEST_TIMEOUT_MS = 20000;
 const DEFAULT_RETRIES = 2;
 const RETRY_DELAY_FACTOR_MS = 500;
 
@@ -190,11 +209,8 @@ function isRefreshCandidate(endpoint: string, options: RequestOptions): boolean 
   }
 
   const isAuthEndpoint =
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.REFRESH}`) ||
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.LOGIN}`) ||
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.REGISTER}`) ||
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.GOOGLE}`) ||
-    endpoint.startsWith(`/auth/${AUTH_ROUTES.LOGOUT}`);
+    matchesEndpointPrefix(endpoint, `/auth/${AUTH_ROUTES.REFRESH}`) ||
+    isCredentialOrLogoutEndpoint(endpoint);
 
   if (isAuthEndpoint) {
     return false;
@@ -272,7 +288,7 @@ async function executeRequestWithRefresh<T>({
     initialResponse.status !== RESPONSE_CODES.UNAUTHORIZED ||
     !isRefreshCandidate(endpoint, requestOptions)
   ) {
-    if (endpoint === `/auth/${AUTH_ROUTES.LOGOUT}`) {
+    if (isCredentialOrLogoutEndpoint(endpoint)) {
       throw new Error(await buildHttpErrorMessage(initialResponse));
     }
 
@@ -340,7 +356,7 @@ async function executeRequest<T>(
           error.message.includes(`(HTTP ${RESPONSE_CODES.FORBIDDEN})`));
 
       if (
-        attemptGeneration !== getSessionGeneration() ||
+        hasSessionChanged(attemptGeneration) ||
         isUnauthorized ||
         options.signal?.aborted ||
         currentAttempt >= retries
@@ -372,8 +388,10 @@ export abstract class ApiClient {
     endpoint: string,
     requestOptions: RequestOptions = {},
   ): Promise<Blob> {
-    const { data } = await executeRequest<Blob>(endpoint, requestOptions, (response) =>
-      response.blob(),
+    const { data } = await executeRequest<Blob>(
+      endpoint,
+      { timeoutMs: DOWNLOAD_REQUEST_TIMEOUT_MS, ...requestOptions },
+      (response) => response.blob(),
     );
 
     return data;

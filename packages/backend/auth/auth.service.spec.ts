@@ -1049,7 +1049,7 @@ describe('AuthService', () => {
     it('propagates a persistence failure after verification', async () => {
       mockJwtService.verifyAsync.mockResolvedValue({ sub: sampleUser.id });
       mockUserService.findById.mockResolvedValue(sampleUser);
-      mockUserService.updateUser.mockRejectedValueOnce(
+      mockUserService.replaceRefreshHash.mockRejectedValueOnce(
         new Error('write failed'),
       );
 
@@ -1061,6 +1061,7 @@ describe('AuthService', () => {
     it('should revoke stored refresh token when cookie token matches DB hash', async () => {
       mockJwtService.verifyAsync.mockResolvedValue({ sub: sampleUser.id });
       mockUserService.findById.mockResolvedValue(sampleUser);
+      mockUserService.replaceRefreshHash.mockResolvedValueOnce(true);
 
       const revoked = await authService.logoutByRefreshToken('valid-rt');
 
@@ -1069,9 +1070,27 @@ describe('AuthService', () => {
         secret: 'valid-production-rt-secret',
         algorithms: [JWT_ALGORITHM],
       });
-      expect(mockUserService.updateUser).toHaveBeenCalledWith(sampleUser.id, {
-        refreshToken: null,
-      });
+      expect(mockUserService.replaceRefreshHash).toHaveBeenCalledWith(
+        sampleUser.id,
+        sampleUser.refreshToken,
+        null,
+      );
+      expect(mockUserService.updateUser).not.toHaveBeenCalled();
+    });
+
+    it('should return false when a concurrent login replaces the refresh hash before logout clears it', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: sampleUser.id });
+      mockUserService.findById.mockResolvedValue(sampleUser);
+      mockUserService.replaceRefreshHash.mockResolvedValueOnce(false);
+
+      const revoked = await authService.logoutByRefreshToken('valid-rt');
+
+      expect(revoked).toBe(false);
+      expect(mockUserService.replaceRefreshHash).toHaveBeenCalledWith(
+        sampleUser.id,
+        sampleUser.refreshToken,
+        null,
+      );
     });
 
     it('should return false without clearing DB hash when refresh token hash does not match', async () => {
@@ -1081,7 +1100,7 @@ describe('AuthService', () => {
       const revoked = await authService.logoutByRefreshToken('stale-rt');
 
       expect(revoked).toBe(false);
-      expect(mockUserService.updateUser).not.toHaveBeenCalled();
+      expect(mockUserService.replaceRefreshHash).not.toHaveBeenCalled();
     });
 
     it('should return false when refresh token verification throws', async () => {
