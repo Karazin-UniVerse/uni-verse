@@ -211,45 +211,76 @@ async function withInTabCookieQueue<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
+type StorageLeaseStatus = 'acquired' | 'busy' | 'unsupported';
+
+function tryAcquireStorageLease(owner: string): StorageLeaseStatus {
+  const current = readCookieLease();
+
+  if (current && current.expiresAt > Date.now()) {
+    return 'busy';
+  }
+
+  const wrote = safeStorage.setItem(
+    AUTH_COOKIE_LOCK_STORAGE_KEY,
+    JSON.stringify({ owner, expiresAt: Date.now() + AUTH_COOKIE_LOCK_TTL_MS }),
+  );
+
+  if (!wrote) {
+    return 'unsupported';
+  }
+
+  const verified = readCookieLease();
+
+  if (!verified) {
+    return 'unsupported';
+  }
+
+  if (verified.owner === owner) {
+    return 'acquired';
+  }
+
+  return 'busy';
+}
+
+async function waitForStorageLease(owner: string, deadline: number): Promise<boolean> {
+  if (Date.now() >= deadline) {
+    return false;
+  }
+
+  const status = tryAcquireStorageLease(owner);
+
+  if (status === 'acquired') {
+    return true;
+  }
+
+  if (status === 'unsupported') {
+    return false;
+  }
+
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, AUTH_COOKIE_LOCK_POLL_MS);
+  });
+
+  return waitForStorageLease(owner, deadline);
+}
+
 async function withStorageLeaseLock<T>(run: () => Promise<T>): Promise<T> {
   cookieLockSeq += 1;
   const owner = `${TAB_COOKIE_LOCK_OWNER_PREFIX}${cookieLockSeq}`;
   const deadline = Date.now() + AUTH_COOKIE_LOCK_TTL_MS;
+  const acquired = await waitForStorageLease(owner, deadline);
 
-  while (Date.now() < deadline) {
-    const current = readCookieLease();
-
-    if (!current || current.expiresAt <= Date.now()) {
-      const wrote = safeStorage.setItem(
-        AUTH_COOKIE_LOCK_STORAGE_KEY,
-        JSON.stringify({ owner, expiresAt: Date.now() + AUTH_COOKIE_LOCK_TTL_MS }),
-      );
-
-      if (!wrote) {
-        return run();
-      }
-
-      const verified = readCookieLease();
-
-      if (!verified) {
-        return run();
-      }
-
-      if (verified.owner === owner) {
-        try {
-          return await run();
-        } finally {
-          if (readCookieLease()?.owner === owner) {
-            safeStorage.removeItem(AUTH_COOKIE_LOCK_STORAGE_KEY);
-          }
-        }
-      }
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, AUTH_COOKIE_LOCK_POLL_MS));
+  if (!acquired) {
+    return run();
   }
 
-  return run();
+  try {
+    return await run();
+  } finally {
+    if (readCookieLease()?.owner === owner) {
+      safeStorage.removeItem(AUTH_COOKIE_LOCK_STORAGE_KEY);
+    }
+  }
 }
 
 async function withCrossTabAuthCookieLock<T>(run: () => Promise<T>): Promise<T> {

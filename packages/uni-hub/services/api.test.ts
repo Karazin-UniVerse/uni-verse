@@ -1216,6 +1216,80 @@ describe('UniHub API Service', () => {
       expect(mockStorage['universe:auth-cookie-lock']).toBeUndefined();
     });
 
+    it('takes over an expired localStorage lease lock immediately', async () => {
+      vi.stubGlobal('navigator', {});
+      mockStorage['universe:auth-cookie-lock'] = JSON.stringify({
+        owner: 'stale-tab-owner',
+        expiresAt: Date.now() - 10,
+      });
+
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ user: refreshedSessionUser }),
+      } as Response);
+
+      const response = await authApi.login('student@karazin.ua', 'Pass123!');
+
+      expect(response.data.user).toEqual(refreshedSessionUser);
+      expect(mockStorage['universe:auth-cookie-lock']).toBeUndefined();
+    });
+
+    it('falls back immediately when localStorage cannot persist or verify the lease lock', async () => {
+      vi.stubGlobal('navigator', {});
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ user: refreshedSessionUser }),
+      } as Response);
+
+      vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+        throw new Error('QuotaExceededError');
+      });
+
+      const writeFailResponse = await authApi.login('student@karazin.ua', 'Pass123!');
+
+      expect(writeFailResponse.data.user).toEqual(refreshedSessionUser);
+
+      vi.mocked(localStorage.setItem).mockImplementationOnce(() => undefined);
+
+      const unverifiedResponse = await authApi.login('student@karazin.ua', 'Pass123!');
+
+      expect(unverifiedResponse.data.user).toEqual(refreshedSessionUser);
+      expect(mockStorage['universe:auth-cookie-lock']).toBeUndefined();
+    });
+
+    it('runs after the storage lease TTL deadline without clearing another tab active lock', async () => {
+      vi.useFakeTimers();
+
+      try {
+        vi.stubGlobal('navigator', {});
+        const activeLockValue = JSON.stringify({
+          owner: 'active-other-tab',
+          expiresAt: Date.now() + 20_000,
+        });
+
+        mockStorage['universe:auth-cookie-lock'] = activeLockValue;
+
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          json: async () => ({ user: refreshedSessionUser }),
+        } as Response);
+
+        const loginPromise = authApi.login('student@karazin.ua', 'Pass123!');
+
+        await vi.advanceTimersByTimeAsync(15_050);
+
+        const response = await loginPromise;
+
+        expect(response.data.user).toEqual(refreshedSessionUser);
+        expect(mockStorage['universe:auth-cookie-lock']).toBe(activeLockValue);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('refreshes expired cookies before retrying linkMoodleAccount without deadlocking the cookie lock', async () => {
       vi.stubGlobal('navigator', {});
       saveSessionUser({ ...refreshedSessionUser, isLinked: false });
