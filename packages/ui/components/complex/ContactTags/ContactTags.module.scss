@@ -2,8 +2,10 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  min-width: 0;
-  padding: var(--space-4) var(--space-8);
+  min-inline-size: 0;
+  min-block-size: calc(1.25em + var(--space-4) * 2 + 2px);
+  padding-block: var(--space-4);
+  padding-inline: var(--space-8);
   background: var(--bg-hover);
   border: 1px solid var(--card-border);
   border-radius: var(--border-radius-medium);
@@ -16,13 +18,13 @@
   svg {
     display: block;
     flex: none;
-    width: 1cap;
-    height: 1cap;
+    width: 1.2cap;
+    height: 1.2cap;
   }
 }
 
 .contactText {
-  min-width: 0;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
   line-height: inherit;
   text-box: trim-both cap alphabetic;
