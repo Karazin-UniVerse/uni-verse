@@ -1,4 +1,3 @@
-import { Mail } from 'lucide-react';
 import { ContactIcon } from './ContactIcon';
 import type { ContactTagsProps } from './ContactTags.types';
 import styles from './ContactTags.module.scss';
@@ -15,7 +14,7 @@ export function ContactTags({
     <>
       {email && (
         <span className={styles.contactTag} title={emailLabel}>
-          <Mail aria-hidden="true" />
+          <ContactIcon value={email} />
           <span className={styles.contactText}>{email}</span>
         </span>
       )}
