@@ -85,5 +85,9 @@ describe('ContactTags', () => {
     expect(contactSpan).toHaveTextContent('+380671234567');
     expect(emailIcon).toHaveAttribute('aria-hidden', 'true');
     expect(contactIcon).toHaveAttribute('aria-hidden', 'true');
+    expect(emailIcon).not.toHaveAttribute('width', '12');
+    expect(emailIcon).not.toHaveAttribute('height', '12');
+    expect(contactIcon).not.toHaveAttribute('width', '12');
+    expect(contactIcon).not.toHaveAttribute('height', '12');
   });
 });
