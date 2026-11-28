@@ -68,6 +68,7 @@ ${readStep(name)}`,
           NEXT_PUBLIC_API_URL: 'https://backend.example',
           FRONTEND_URL: 'https://frontend.example',
           GOOGLE_CLIENT_ID: '',
+          CORS_ALLOWED_ORIGINS: '',
           GITHUB_SHA: sha,
           GITHUB_RUN_ID: '123456789',
           GITHUB_RUN_ATTEMPT: '2',
@@ -114,6 +115,75 @@ test('accepts a frontend origin without a trailing slash', () => {
   const result = runStep('Validate deployment configuration');
 
   assert.equal(result.status, 0, result.stderr);
+});
+
+test('rejects CORS_ALLOWED_ORIGINS containing the | delimiter', () => {
+  const result = runStep('Validate deployment configuration', {
+    CORS_ALLOWED_ORIGINS: 'http://localhost:3000|INJECTED=1',
+  });
+
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /CORS_ALLOWED_ORIGINS must not contain the \| character/);
+  assert.equal(result.state.calls.length, 0);
+});
+
+test('rejects slash-terminated and scheme-default-port entries in CORS_ALLOWED_ORIGINS', () => {
+  for (const origins of [
+    'http://localhost:3000/',
+    'http://localhost:3000, https://dev.example/',
+    'https://dev.example:443',
+    'http://localhost:3000, http://dev.example:80',
+  ]) {
+    const result = runStep('Validate deployment configuration', {
+      CORS_ALLOWED_ORIGINS: origins,
+    });
+
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /CORS_ALLOWED_ORIGINS entry must not/);
+    assert.equal(result.state.calls.length, 0);
+  }
+});
+
+test('accepts valid comma-separated CORS_ALLOWED_ORIGINS', () => {
+  const result = runStep('Validate deployment configuration', {
+    CORS_ALLOWED_ORIGINS: 'http://localhost:3000, https://localhost:3000',
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('passes CORS_ALLOWED_ORIGINS explicitly to Cloud Run even when empty so stale origins are cleared', () => {
+  const emptyResult = runStep('Update services and check availability', {
+    CORS_ALLOWED_ORIGINS: '',
+  });
+
+  assert.equal(emptyResult.status, 0, emptyResult.stderr);
+  const emptyBackendUpdate = emptyResult.state.calls.find(
+    (call) => call[0] === 'gcloud' && call[3] === 'update' && call[4] === backend,
+  );
+
+  assert.ok(emptyBackendUpdate);
+  assert.ok(
+    emptyBackendUpdate.includes(
+      '--update-env-vars=^|^FRONTEND_URL=https://frontend.example|CORS_ALLOWED_ORIGINS=',
+    ),
+  );
+
+  const populatedResult = runStep('Update services and check availability', {
+    CORS_ALLOWED_ORIGINS: 'http://localhost:3000,https://localhost:3000',
+  });
+
+  assert.equal(populatedResult.status, 0, populatedResult.stderr);
+  const populatedBackendUpdate = populatedResult.state.calls.find(
+    (call) => call[0] === 'gcloud' && call[3] === 'update' && call[4] === backend,
+  );
+
+  assert.ok(populatedBackendUpdate);
+  assert.ok(
+    populatedBackendUpdate.includes(
+      '--update-env-vars=^|^FRONTEND_URL=https://frontend.example|CORS_ALLOWED_ORIGINS=http://localhost:3000,https://localhost:3000',
+    ),
+  );
 });
 
 test('routes only to the revisions created by this job even when another writer creates a later revision', () => {
