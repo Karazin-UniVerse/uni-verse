@@ -897,12 +897,17 @@ describe('UniHub API Service', () => {
       saveSessionUser(userA);
       mockStorage.isLoggedIn = 'true';
 
+      let markFirstFetchStarted!: () => void;
+      const firstFetchStarted = new Promise<void>((resolve) => {
+        markFirstFetchStarted = resolve;
+      });
       let releaseStaleResponse!: () => void;
       const staleGate = new Promise<void>((resolve) => {
         releaseStaleResponse = resolve;
       });
 
       global.fetch = vi.fn().mockImplementation(async () => {
+        markFirstFetchStarted();
         await staleGate;
 
         return {
@@ -915,9 +920,11 @@ describe('UniHub API Service', () => {
 
       const staleRequest = moodleApi.getCourses();
 
-      // Another tab starts a session before storage events reach this tab.
+      await firstFetchStarted;
+
+      // Simulate another tab replacing the session in shared storage without touching this tab's localGeneration.
       mockStorage.sessionRevision = 'new-tab-revision';
-      saveSessionUser(userB);
+      mockStorage.sessionUser = JSON.stringify(userB);
       mockStorage.isLoggedIn = 'true';
       releaseStaleResponse();
 
@@ -1094,6 +1101,245 @@ describe('UniHub API Service', () => {
 
       await expect(client.fetchBlobWithTimeout(15)).rejects.toThrow('Request timed out after 15ms');
       expect(capturedSignal?.aborted).toBe(true);
+    });
+
+    it('serializes login and token refresh under one Web Lock so stale refresh aborts without calling /auth/refresh', async () => {
+      const userA = { ...refreshedSessionUser, id: 'user-a', email: 'a@karazin.ua' };
+      const userB = { ...refreshedSessionUser, id: 'user-b', email: 'b@karazin.ua' };
+
+      saveSessionUser(userA);
+      mockStorage.isLoggedIn = 'true';
+
+      const acquiredLockNames: string[] = [];
+      let activeLock: Promise<void> = Promise.resolve();
+
+      vi.stubGlobal('navigator', {
+        locks: {
+          request: async <T>(name: string, callback: () => Promise<T>): Promise<T> => {
+            acquiredLockNames.push(name);
+            const prev = activeLock;
+            let release!: () => void;
+
+            activeLock = new Promise<void>((resolve) => {
+              release = resolve;
+            });
+
+            await prev;
+
+            try {
+              return await callback();
+            } finally {
+              release();
+            }
+          },
+        },
+      });
+
+      let resolveLogin!: () => void;
+      const loginGate = new Promise<void>((resolve) => {
+        resolveLogin = resolve;
+      });
+      const callOrder: string[] = [];
+
+      global.fetch = vi.fn().mockImplementation(async (url: string) => {
+        callOrder.push(String(url));
+
+        if (String(url).includes('/auth/login')) {
+          await loginGate;
+
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ user: userB }),
+          } as Response;
+        }
+
+        if (String(url).includes('/moodle/courses')) {
+          return {
+            ok: false,
+            status: 401,
+            statusText: 'Unauthorized',
+            json: async () => ({ statusCode: 401, message: 'Unauthorized' }),
+          } as Response;
+        }
+
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ user: userA }),
+        } as Response;
+      });
+
+      const loginPromise = authApi.login('b@karazin.ua', 'Pass123!');
+      const staleCoursesPromise = moodleApi.getCourses();
+
+      await Promise.resolve();
+      await Promise.resolve();
+      resolveLogin();
+
+      await loginPromise;
+      await expect(staleCoursesPromise).rejects.toThrow('Session changed during token refresh');
+
+      expect(acquiredLockNames.every((name) => name === 'universe:auth-cookie')).toBe(true);
+      expect(callOrder.some((url) => url.includes('/auth/refresh'))).toBe(false);
+      expect(JSON.parse(mockStorage.sessionUser)).toEqual(userB);
+    });
+
+    it('falls back to a localStorage lease lock when navigator.locks is unavailable', async () => {
+      vi.stubGlobal('navigator', {});
+      mockStorage['universe:auth-cookie-lock'] = JSON.stringify({
+        owner: 'other-tab-owner',
+        expiresAt: Date.now() + 5000,
+      });
+
+      let loginResolved = false;
+
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({ user: refreshedSessionUser }),
+      } as Response);
+
+      const loginPromise = authApi.login('student@karazin.ua', 'Pass123!').then((res) => {
+        loginResolved = true;
+
+        return res;
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(loginResolved).toBe(false);
+
+      delete mockStorage['universe:auth-cookie-lock'];
+      await loginPromise;
+
+      expect(loginResolved).toBe(true);
+      expect(mockStorage['universe:auth-cookie-lock']).toBeUndefined();
+    });
+
+    it('refreshes expired cookies before retrying linkMoodleAccount without deadlocking the cookie lock', async () => {
+      vi.stubGlobal('navigator', {});
+      saveSessionUser({ ...refreshedSessionUser, isLinked: false });
+      mockStorage.isLoggedIn = 'true';
+
+      let linkAttempts = 0;
+
+      global.fetch = vi.fn().mockImplementation(async (url: string) => {
+        if (String(url).includes('/auth/refresh')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ user: { ...refreshedSessionUser, isLinked: false } }),
+          } as Response;
+        }
+
+        if (String(url).includes('/auth/moodle/link')) {
+          linkAttempts += 1;
+
+          if (linkAttempts === 1) {
+            return {
+              ok: false,
+              status: 401,
+              statusText: 'Unauthorized',
+              json: async () => ({ statusCode: 401, message: 'Unauthorized' }),
+            } as Response;
+          }
+
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              isLinked: true,
+              user: { ...refreshedSessionUser, isLinked: true },
+            }),
+          } as Response;
+        }
+
+        return { ok: true, status: 200, json: async () => ({}) } as Response;
+      });
+
+      const response = await authApi.linkMoodleAccount('student', 'secret');
+
+      expect(response.data.isLinked).toBe(true);
+      expect(linkAttempts).toBe(2);
+      expect(JSON.parse(mockStorage.sessionUser).isLinked).toBe(true);
+    });
+
+    it('aborts linkMoodleAccount before issuing POST when another tab switches sessions while waiting on the lock', async () => {
+      const userA = {
+        ...refreshedSessionUser,
+        id: 'user-a',
+        email: 'a@karazin.ua',
+        isLinked: false,
+      };
+      const userB = {
+        ...refreshedSessionUser,
+        id: 'user-b',
+        email: 'b@karazin.ua',
+        isLinked: false,
+      };
+
+      saveSessionUser(userA);
+      mockStorage.isLoggedIn = 'true';
+
+      let releaseLock!: () => void;
+      const lockGate = new Promise<void>((resolve) => {
+        releaseLock = resolve;
+      });
+      let activeLock: Promise<void> = Promise.resolve();
+
+      vi.stubGlobal('navigator', {
+        locks: {
+          request: async <T>(_name: string, callback: () => Promise<T>): Promise<T> => {
+            const prev = activeLock;
+            let release!: () => void;
+
+            activeLock = new Promise<void>((resolve) => {
+              release = resolve;
+            });
+
+            await prev;
+
+            try {
+              return await callback();
+            } finally {
+              release();
+            }
+          },
+        },
+      });
+
+      global.fetch = vi.fn().mockImplementation(async (url: string) => {
+        if (String(url).includes('/auth/login')) {
+          await lockGate;
+
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ user: userB }),
+          } as Response;
+        }
+
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ isLinked: true, user: { ...userB, isLinked: true } }),
+        } as Response;
+      });
+
+      const loginPromise = authApi.login('b@karazin.ua', 'Pass123!');
+      const linkPromise = authApi.linkMoodleAccount('studentA', 'secretA');
+
+      await Promise.resolve();
+      await Promise.resolve();
+      releaseLock();
+
+      await loginPromise;
+      await expect(linkPromise).rejects.toThrow('Session changed during request');
+
+      const calledUrls = vi.mocked(global.fetch).mock.calls.map((call) => String(call[0]));
+
+      expect(calledUrls.some((url) => url.includes('/auth/moodle/link'))).toBe(false);
+      expect(JSON.parse(mockStorage.sessionUser)).toEqual(userB);
     });
   });
 

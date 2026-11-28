@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { isLoggedIn } from '@core/utils/auth';
-import { readSessionUser } from '@uni-hub/services/api.session';
+import { clearUserSessionStorage, readSessionUser } from '@uni-hub/services/api.session';
 import { useGamificationStore } from '@uni-hub/store/useGamificationStore';
 
 export function useAuthProtection(userId: string | null): void {
@@ -10,6 +10,13 @@ export function useAuthProtection(userId: string | null): void {
   useEffect(() => {
     const verifySession = (): boolean => {
       const sessionUser = readSessionUser();
+
+      if (isLoggedIn() && !sessionUser) {
+        clearUserSessionStorage();
+        router.replace('/login');
+
+        return false;
+      }
 
       if (!isLoggedIn() || !sessionUser || !userId || sessionUser.id !== userId) {
         useGamificationStore.getState().setActiveUser(null);

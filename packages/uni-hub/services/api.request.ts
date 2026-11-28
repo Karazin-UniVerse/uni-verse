@@ -13,7 +13,13 @@ import {
   saveSessionUser,
 } from './api.session';
 
-const AUTH_REFRESH_LOCK_NAME = 'universe:auth-refresh';
+const AUTH_COOKIE_LOCK_NAME = 'universe:auth-cookie';
+const AUTH_COOKIE_LOCK_STORAGE_KEY = 'universe:auth-cookie-lock';
+const AUTH_COOKIE_LOCK_TTL_MS = 15000;
+const AUTH_COOKIE_LOCK_POLL_MS = 25;
+const TAB_COOKIE_LOCK_OWNER_PREFIX = `${crypto.getRandomValues(new Uint32Array(2)).join('-')}:`;
+let cookieLockSeq = 0;
+let inTabCookieQueue: Promise<void> = Promise.resolve();
 
 const CREDENTIAL_AND_LOGOUT_ENDPOINTS = [
   `/auth/${AUTH_ROUTES.LOGIN}`,
@@ -158,14 +164,104 @@ async function runWithAttemptTimeout<T>(
   }
 }
 
-async function withCrossTabRefreshLock<T>(run: () => Promise<T>): Promise<T> {
-  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+type StoredCookieLease = {
+  owner: string;
+  expiresAt: number;
+};
 
-  if (locks && typeof locks.request === 'function') {
-    return locks.request(AUTH_REFRESH_LOCK_NAME, run);
+function readCookieLease(): StoredCookieLease | null {
+  const raw = safeStorage.getItem(AUTH_COOKIE_LOCK_STORAGE_KEY);
+
+  if (!raw) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredCookieLease> | null;
+
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.owner !== 'string' ||
+      typeof parsed.expiresAt !== 'number'
+    ) {
+      return null;
+    }
+
+    return { owner: parsed.owner, expiresAt: parsed.expiresAt };
+  } catch {
+    return null;
+  }
+}
+
+async function withInTabCookieQueue<T>(run: () => Promise<T>): Promise<T> {
+  const previous = inTabCookieQueue;
+  let release!: () => void;
+
+  inTabCookieQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await previous;
+
+  try {
+    return await run();
+  } finally {
+    release();
+  }
+}
+
+async function withStorageLeaseLock<T>(run: () => Promise<T>): Promise<T> {
+  cookieLockSeq += 1;
+  const owner = `${TAB_COOKIE_LOCK_OWNER_PREFIX}${cookieLockSeq}`;
+  const deadline = Date.now() + AUTH_COOKIE_LOCK_TTL_MS;
+
+  while (Date.now() < deadline) {
+    const current = readCookieLease();
+
+    if (!current || current.expiresAt <= Date.now()) {
+      const wrote = safeStorage.setItem(
+        AUTH_COOKIE_LOCK_STORAGE_KEY,
+        JSON.stringify({ owner, expiresAt: Date.now() + AUTH_COOKIE_LOCK_TTL_MS }),
+      );
+
+      if (!wrote) {
+        return run();
+      }
+
+      const verified = readCookieLease();
+
+      if (!verified) {
+        return run();
+      }
+
+      if (verified.owner === owner) {
+        try {
+          return await run();
+        } finally {
+          if (readCookieLease()?.owner === owner) {
+            safeStorage.removeItem(AUTH_COOKIE_LOCK_STORAGE_KEY);
+          }
+        }
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, AUTH_COOKIE_LOCK_POLL_MS));
   }
 
   return run();
+}
+
+async function withCrossTabAuthCookieLock<T>(run: () => Promise<T>): Promise<T> {
+  return withInTabCookieQueue(async () => {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+
+    if (locks && typeof locks.request === 'function') {
+      return locks.request(AUTH_COOKIE_LOCK_NAME, run);
+    }
+
+    return withStorageLeaseLock(run);
+  });
 }
 
 async function executeAttempt({
@@ -199,7 +295,7 @@ async function refreshAccessToken(): Promise<void> {
 
   refreshPromise = (async () => {
     try {
-      await withCrossTabRefreshLock(async () => {
+      await withCrossTabAuthCookieLock(async () => {
         assertSessionBoundary(startGeneration, 'token refresh');
 
         if (hasExternalSameSessionRefresh(startGeneration)) {
@@ -480,12 +576,97 @@ async function executeRequest<T>(
   return attemptRequest(0);
 }
 
+type CookieMutationAttemptResult<T> =
+  { kind: 'ok'; data: T } | { kind: 'refresh'; attemptEpoch: number; attemptGeneration: string };
+
+async function executeSerializedCookieMutation<T>(
+  endpoint: string,
+  requestOptions: RequestOptions,
+  onSuccess: (data: T) => void,
+): Promise<{ data: T }> {
+  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, ...options } = requestOptions;
+  const url = `${API_BASE_URL}${endpoint}`;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+    ...(options.headers as Record<string, string>),
+  };
+
+  const requestBoundaryGeneration = getSessionGeneration();
+
+  const runAttempt = async (allowRefresh: boolean): Promise<CookieMutationAttemptResult<T>> =>
+    withCrossTabAuthCookieLock(async () => {
+      assertSessionBoundary(requestBoundaryGeneration);
+
+      const attemptEpoch = refreshEpoch;
+      const attemptGeneration = getSessionGeneration();
+
+      const outcome = await runWithAttemptTimeout(timeoutMs, options.signal, async (signal) => {
+        const response = await executeAttempt({ url, options, headers, signal });
+
+        if (response.ok) {
+          const data = (await response.json()) as T;
+
+          return { kind: 'ok' as const, data };
+        }
+
+        if (
+          allowRefresh &&
+          response.status === RESPONSE_CODES.UNAUTHORIZED &&
+          isRefreshCandidate(endpoint, requestOptions)
+        ) {
+          await response.body?.cancel().catch(() => undefined);
+
+          return { kind: 'refresh' as const, attemptEpoch, attemptGeneration };
+        }
+
+        return throwHttpError(response, attemptGeneration, signal);
+      });
+
+      if (outcome.kind === 'ok') {
+        assertSessionBoundary(requestBoundaryGeneration);
+        assertSessionGeneration(attemptGeneration);
+        onSuccess(outcome.data);
+      }
+
+      return outcome;
+    });
+
+  const firstOutcome = await runAttempt(true);
+
+  if (firstOutcome.kind === 'ok') {
+    return { data: firstOutcome.data };
+  }
+
+  await ensureFreshSessionForRetry(firstOutcome.attemptEpoch, firstOutcome.attemptGeneration);
+
+  const retryOutcome = await runAttempt(false);
+
+  if (retryOutcome.kind !== 'ok') {
+    throw new Error(`Request failed (HTTP ${RESPONSE_CODES.UNAUTHORIZED})`);
+  }
+
+  return { data: retryOutcome.data };
+}
+
 export abstract class ApiClient {
   protected request<T>(
     endpoint: string,
     requestOptions: RequestOptions = {},
   ): Promise<{ data: T }> {
     return executeRequest<T>(endpoint, requestOptions);
+  }
+
+  protected runWithAuthCookieLock<T>(operation: () => Promise<T>): Promise<T> {
+    return withCrossTabAuthCookieLock(operation);
+  }
+
+  protected requestSerializedCookieMutation<T>(
+    endpoint: string,
+    requestOptions: RequestOptions,
+    onSuccess: (data: T) => void,
+  ): Promise<{ data: T }> {
+    return executeSerializedCookieMutation<T>(endpoint, requestOptions, onSuccess);
   }
 
   protected async requestBlob(

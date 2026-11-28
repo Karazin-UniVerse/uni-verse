@@ -79,16 +79,52 @@ describe('getCorsConfig', () => {
     expect(isAllowedOrigin('null')).toBe(false);
   });
 
-  it('blocks localhost origins in production mode', () => {
+  it('blocks localhost origins in production mode unless explicitly configured', () => {
     const originalEnv = process.env.NODE_ENV;
+    const originalConfiguredOrigins = process.env.CORS_ALLOWED_ORIGINS;
 
     process.env.NODE_ENV = 'production';
+    delete process.env.CORS_ALLOWED_ORIGINS;
 
     try {
       expect(isAllowedOrigin('http://localhost:3000')).toBe(false);
+      expect(isAllowedOrigin('https://localhost:3000')).toBe(false);
       expect(isAllowedOrigin('https://universemvp.tech')).toBe(true);
+
+      process.env.CORS_ALLOWED_ORIGINS =
+        ' http://localhost:3000 , https://localhost:3000 ';
+
+      expect(isAllowedOrigin('http://localhost:3000')).toBe(true);
+      expect(isAllowedOrigin('https://localhost:3000')).toBe(true);
     } finally {
       process.env.NODE_ENV = originalEnv;
+
+      if (originalConfiguredOrigins === undefined) {
+        delete process.env.CORS_ALLOWED_ORIGINS;
+      } else {
+        process.env.CORS_ALLOWED_ORIGINS = originalConfiguredOrigins;
+      }
+    }
+  });
+
+  it('allows dev:https https://localhost:3000 outside production and rejects empty origins', () => {
+    const originalEnv = process.env.NODE_ENV;
+    const originalFrontendUrl = process.env.FRONTEND_URL;
+
+    process.env.NODE_ENV = 'development';
+    process.env.FRONTEND_URL = '';
+
+    try {
+      expect(isAllowedOrigin('https://localhost:3000')).toBe(true);
+      expect(isAllowedOrigin('')).toBe(false);
+    } finally {
+      process.env.NODE_ENV = originalEnv;
+
+      if (originalFrontendUrl === undefined) {
+        delete process.env.FRONTEND_URL;
+      } else {
+        process.env.FRONTEND_URL = originalFrontendUrl;
+      }
     }
   });
 });

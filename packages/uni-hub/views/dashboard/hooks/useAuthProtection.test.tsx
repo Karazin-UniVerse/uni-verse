@@ -46,14 +46,20 @@ describe('useAuthProtection', () => {
     expect(useGamificationStore.getState().activeUserId).toBeNull();
   });
 
-  it('redirects to /login and clears active user when sessionUser is missing', () => {
-    vi.mocked(safeStorage.getItem).mockReturnValue(null);
+  it('redirects to /login and clears active user and stale session storage when sessionUser is missing', () => {
+    localStorage.setItem('isLoggedIn', 'true');
+    localStorage.setItem('accessToken', 'legacy-jwt');
+    vi.mocked(safeStorage.getItem).mockImplementation((key) =>
+      key === 'sessionUser' ? null : localStorage.getItem(key),
+    );
     useGamificationStore.getState().setActiveUser('alice');
 
     renderHook(() => useAuthProtection('alice'));
 
     expect(replace).toHaveBeenCalledWith('/login');
     expect(useGamificationStore.getState().activeUserId).toBeNull();
+    expect(localStorage.getItem('isLoggedIn')).toBeNull();
+    expect(localStorage.getItem('accessToken')).toBeNull();
   });
 
   it('redirects to /login and clears active user when userId is null', () => {

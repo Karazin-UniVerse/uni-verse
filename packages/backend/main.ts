@@ -19,7 +19,7 @@ const SWAGGER_CONFIG = new DocumentBuilder()
   .setVersion('1.0')
   .addBearerAuth()
   .addCookieAuth('accessToken', undefined, 'accessToken')
-  .addCookieAuth('refreshToken')
+  .addCookieAuth('refreshToken', undefined, 'refreshToken')
   .build();
 
 async function bootstrap() {

@@ -38,6 +38,10 @@ Before deploying schema changes:
   preserve existing data. Verify again before proceeding.
 - Only when the schema matches, mark the baseline applied **once**:
   `pnpm --filter @universe/backend db:migrate:resolve-init`
+<<<<<<< HEAD
+=======
+
+>>>>>>> origin/fix/security-hardening-phase-2
 - Apply reviewed pending migrations in a controlled release step:
   `pnpm --filter @universe/backend db:migrate:deploy`
 
@@ -79,7 +83,8 @@ variables**, not secrets:
 | `GCP_DEPLOY_SERVICE_ACCOUNT`     | Deploy service account email printed in step 2                 |
 | `NEXT_PUBLIC_API_URL`            | `https://universe-backend-1038900190823.europe-west3.run.app`  |
 | `FRONTEND_URL`                   | `https://universe-frontend-1038900190823.europe-west3.run.app` |
-| `GOOGLE_CLIENT_ID`               | Optional web OAuth client ID; ask the Project coordinator      |
+| `GOOGLE_CLIENT_ID`               | Optional web OAuth client ID; ask the Project coordinator                                 |
+| `CORS_ALLOWED_ORIGINS`           | Optional comma-separated dev origins (e.g. `http://localhost:3000,https://localhost:3000`) |
 
 Although the Cloud Run services have separate `.run.app` origins, browser API
 requests target the portal's own same-origin `/api/*` prefix, which Next.js
@@ -87,9 +92,7 @@ rewrites (`packages/uni-hub/next.config.ts`) proxy server-side to
 `NEXT_PUBLIC_API_URL`. Because auth cookies (`accessToken`, `refreshToken`) are
 returned on the portal origin without a `Domain` attribute, browsers store them
 as first-party cookies using `SameSite=Lax; Secure; HttpOnly` in production
-(compatible with Safari ITP and strict third-party cookie blocking). Keep the
-exact `FRONTEND_URL` origin allowlist and `CsrfGuard` checks for
-cookie-authenticated requests.
+(compatible with Safari ITP and strict third-party cookie blocking). Keep the exact `FRONTEND_URL` (plus optional `CORS_ALLOWED_ORIGINS` on non-prod/remote-dev hosts) origin allowlist and `CsrfGuard` checks for cookie-authenticated requests.
 
 Use origins without trailing slashes for both URLs. `NEXT_PUBLIC_API_URL` must
 not end in `/api`: that is the backend Swagger route, not an API prefix, and
@@ -98,9 +101,10 @@ build (`Dockerfile.frontend`). The workflow rejects `FRONTEND_URL` with a
 trailing slash or an explicit scheme-default port (`:443` for https, `:80` for
 http) before building images, because the backend compares that value with the
 browser's slash-free, port-free Origin. CORS and the CSRF guard trust only
-`https://universemvp.tech` and `FRONTEND_URL` (plus `http://localhost:3000` and
-`http://localhost:3001` outside production), so a new frontend address must be
-set as `FRONTEND_URL` or added in `packages/backend/utils/cors.config.ts`.
+`https://universemvp.tech`, `FRONTEND_URL`, and `CORS_ALLOWED_ORIGINS` (plus
+`http://localhost:3000`, `https://localhost:3000`, and `http://localhost:3001`
+outside production), so a new frontend address must be configured via those
+variables or added in `packages/backend/utils/cors.config.ts`.
 
 `GCP_DEPLOY_ENABLED` is a **repository** variable under **Settings → Secrets and
 variables → Actions → Variables**, not an environment variable. Leave it unset
@@ -250,7 +254,7 @@ Runs beyond the 100-pending limit are canceled by GitHub.
 
 Existing Cloud Run env and secret references are preserved with
 `--update-env-vars`. CI changes only backend `FRONTEND_URL`, optional backend
-`GOOGLE_CLIENT_ID`, and frontend `NEXT_PUBLIC_API_URL`. It preserves existing
+`GOOGLE_CLIENT_ID` and `CORS_ALLOWED_ORIGINS`, and frontend `NEXT_PUBLIC_API_URL`. It preserves existing
 Google client configuration if the GitHub Client ID is empty. An empty ID still
 builds a frontend without the Google button; set the variable before deploying
 if Google login is required.
