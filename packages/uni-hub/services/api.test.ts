@@ -608,26 +608,54 @@ describe('UniHub API Service', () => {
     it('downloads Moodle attachments as blobs through the authenticated backend proxy', async () => {
       mockStorage.accessToken = 'jwt-access-token';
       const expectedBlob = new Blob(['pdf-content'], { type: 'application/pdf' });
+      const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
 
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        blob: async () => expectedBlob,
-      } as Response);
+      class TestTimeoutClient extends ApiClient {
+        fetchBlobWithTimeout(timeoutMs: number): Promise<Blob> {
+          return this.requestBlob('/moodle/files/download?url=test', { timeoutMs });
+        }
 
-      const fileUrl = 'https://moodle.test/webservice/pluginfile.php/12/task.pdf';
-      const result = await moodleApi.downloadFile(fileUrl);
+        fetchJson(): Promise<{ data: unknown }> {
+          return this.request('/moodle/courses');
+        }
+      }
 
-      expect(result).toBe(expectedBlob);
-      expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining(`/moodle/files/download?url=${encodeURIComponent(fileUrl)}`),
-        expect.objectContaining({
-          headers: expect.objectContaining({
-            Authorization: 'Bearer jwt-access-token',
+      try {
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          status: 200,
+          blob: async () => expectedBlob,
+          json: async () => ({}),
+        } as Response);
+
+        const fileUrl = 'https://moodle.test/webservice/pluginfile.php/12/task.pdf';
+        const result = await moodleApi.downloadFile(fileUrl);
+
+        expect(result).toBe(expectedBlob);
+        expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), 20000);
+        expect(global.fetch).toHaveBeenCalledWith(
+          expect.stringContaining(`/moodle/files/download?url=${encodeURIComponent(fileUrl)}`),
+          expect.objectContaining({
+            headers: expect.objectContaining({
+              Authorization: 'Bearer jwt-access-token',
+            }),
+            credentials: 'include',
           }),
-          credentials: 'include',
-        }),
-      );
+        );
+
+        timeoutSpy.mockClear();
+
+        const testClient = new TestTimeoutClient();
+
+        await testClient.fetchBlobWithTimeout(25000);
+        expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), 25000);
+
+        timeoutSpy.mockClear();
+        await testClient.fetchJson();
+        expect(timeoutSpy).toHaveBeenCalledWith(expect.any(Function), 10000);
+      } finally {
+        timeoutSpy.mockRestore();
+      }
     });
   });
 

@@ -211,9 +211,13 @@ export class MoodleFilesService {
     searchParams.delete('wstoken');
     searchParams.set('token', moodleToken);
 
+    const targetPathname = relativePathname.startsWith('/pluginfile.php/')
+      ? `/webservice${relativePathname}`
+      : relativePathname;
+
     return {
-      path: `${relativePathname}?${searchParams.toString()}`,
-      filename: extractSafeFilename(relativePathname),
+      path: `${targetPathname}?${searchParams.toString()}`,
+      filename: extractSafeFilename(targetPathname),
     };
   }
 
@@ -242,6 +246,7 @@ export class MoodleFilesService {
     }
 
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       throw new InternalServerErrorException('Download failed');
     }
 

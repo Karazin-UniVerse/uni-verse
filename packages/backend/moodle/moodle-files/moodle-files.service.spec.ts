@@ -403,7 +403,26 @@ describe('MoodleFilesService', () => {
       ).rejects.toThrow(PayloadTooLargeException);
     });
 
-    it('throws RequestTimeoutException on fetch timeout and InternalServerErrorException on network error or upstream failure', async () => {
+    it('rewrites legacy /pluginfile.php/ URLs to /webservice/pluginfile.php/ and cancels failed upstream bodies', async () => {
+      const streamCancelMock = jest.fn().mockResolvedValue(undefined);
+
+      fetchSpy.mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/pdf' }),
+        arrayBuffer: () => Promise.resolve(Uint8Array.from([7, 8]).buffer),
+      } as unknown as Response);
+
+      const downloaded = await service.downloadFile(
+        'secret-moodle-tok',
+        'https://moodle.test/pluginfile.php/42/legacy.pdf',
+      );
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        'https://moodle.test/webservice/pluginfile.php/42/legacy.pdf?token=secret-moodle-tok',
+        expect.objectContaining({ redirect: 'error' }),
+      );
+      expect(downloaded.filename).toBe('legacy.pdf');
+
       const timeoutError = new Error('Timed out');
 
       timeoutError.name = 'TimeoutError';
@@ -424,6 +443,20 @@ describe('MoodleFilesService', () => {
           'https://moodle.test/pluginfile.php/42/file.pdf',
         ),
       ).rejects.toThrow(InternalServerErrorException);
+
+      fetchSpy.mockResolvedValueOnce({
+        ok: false,
+        statusText: 'Forbidden',
+        body: { cancel: streamCancelMock },
+      } as unknown as Response);
+
+      await expect(
+        service.downloadFile(
+          'secret-moodle-tok',
+          'https://moodle.test/pluginfile.php/42/file.pdf',
+        ),
+      ).rejects.toThrow(InternalServerErrorException);
+      expect(streamCancelMock).toHaveBeenCalled();
 
       fetchSpy.mockResolvedValueOnce({
         ok: false,

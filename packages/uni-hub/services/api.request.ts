@@ -4,6 +4,7 @@ import { safeStorage, API_BASE_URL } from './api.storage';
 import { clearUserSessionStorage } from './api.session';
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 10000;
+const DOWNLOAD_REQUEST_TIMEOUT_MS = 20000;
 const DEFAULT_RETRIES = 2;
 const RETRY_DELAY_FACTOR_MS = 500;
 
@@ -362,8 +363,10 @@ export abstract class ApiClient {
     endpoint: string,
     requestOptions: RequestOptions = {},
   ): Promise<Blob> {
-    const { data } = await executeRequest<Blob>(endpoint, requestOptions, (response) =>
-      response.blob(),
+    const { data } = await executeRequest<Blob>(
+      endpoint,
+      { timeoutMs: DOWNLOAD_REQUEST_TIMEOUT_MS, ...requestOptions },
+      (response) => response.blob(),
     );
 
     return data;
