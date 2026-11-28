@@ -40,7 +40,7 @@ describe('MyApplicationCard paid pill', () => {
     localStorage.setItem('universe-lang', 'uk');
   });
 
-  it('keeps the full long payment text in the DOM (truncation is visual only)', () => {
+  it('shows the full long payment text', () => {
     render(
       withLanguage(
         <MyApplicationCard application={buildApplication(LONG_DETAILS)} onWithdraw={vi.fn()} />,
@@ -55,6 +55,7 @@ describe('MyApplicationCard paid pill', () => {
       withLanguage(<MyApplicationCard application={buildApplication(null)} onWithdraw={vi.fn()} />),
     );
 
+    expect(screen.getByText('Оплачувана')).toBeInTheDocument();
     expect(screen.queryByText(new RegExp(LONG_DETAILS, 'u'))).not.toBeInTheDocument();
   });
 });
