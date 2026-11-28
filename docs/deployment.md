@@ -109,6 +109,8 @@ be set as `FRONTEND_URL` or added in `packages/backend/utils/cors.config.ts`.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
+<!-- /coderabbit-ai-generated:v1 -->
+
 `GCP_DEPLOY_ENABLED` is a **repository** variable under **Settings → Secrets and
 variables → Actions → Variables**, not an environment variable. Leave it unset
 until bootstrap is complete. The caller evaluates it before entering the

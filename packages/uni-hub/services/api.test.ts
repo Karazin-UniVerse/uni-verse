@@ -116,6 +116,33 @@ describe('UniHub API Service', () => {
       expect(mockStorage.isMoodleLinked).toBeUndefined();
     });
 
+    it('treats 401 from /auth/logout as a completed sign-out while preserving rejection on 500', async () => {
+      mockStorage.sessionUser = JSON.stringify(sampleSessionUser);
+      mockStorage.isLoggedIn = 'true';
+
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        statusText: 'Internal Server Error',
+        json: async () => ({ message: 'Server error' }),
+      } as Response);
+
+      await expect(authApi.logout()).rejects.toThrow('Server error (HTTP 500)');
+      expect(mockStorage.isLoggedIn).toBe('true');
+      expect(mockStorage.sessionUser).toBeDefined();
+
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        json: async () => ({ message: 'Unauthorized' }),
+      } as Response);
+
+      await authApi.logout();
+      expect(mockStorage.sessionUser).toBeUndefined();
+      expect(mockStorage.isLoggedIn).toBeUndefined();
+    });
+
     it('loginWithGoogle should send POST to /auth/google with idToken and store sessionUser', async () => {
       const mockGoogleResponse = {
         isLinked: true,
@@ -211,13 +238,6 @@ describe('UniHub API Service', () => {
         expect(mockStorage.isMoodleLinked).toBeUndefined();
       },
     );
-
-    it('preserves local metadata when logout returns 401', async () => {
-      mockStorage.isLoggedIn = 'true';
-      global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 401 });
-      await expect(authApi.logout()).rejects.toThrow('401');
-      expect(mockStorage.isLoggedIn).toBe('true');
-    });
 
     it('linkMoodleAccount should send POST to /auth/moodle/link and store updated sessionUser', async () => {
       const mockLinkResponse = {
@@ -689,7 +709,7 @@ describe('UniHub API Service', () => {
 
       global.fetch = vi.fn().mockImplementation(async (url: string) => {
         if (url.endsWith('/auth/refresh')) {
-          mockStorage.sessionRevision = 'own:other-tab:1';
+          mockStorage.sessionRefreshRevision = 'own:other-tab:1';
           mockStorage.sessionUser = JSON.stringify(winnerUser);
 
           return {
@@ -708,6 +728,166 @@ describe('UniHub API Service', () => {
       );
       expect(mockStorage.isLoggedIn).toBe('true');
       expect(JSON.parse(mockStorage.sessionUser)).toEqual(winnerUser);
+    });
+
+    it('keeps a superseded refresh rejection from wiping a newer session even after local metadata saves', async () => {
+      const winnerUser = { ...refreshedSessionUser, name: 'Tab B Signed In' };
+
+      saveSessionUser(refreshedSessionUser);
+      mockStorage.isLoggedIn = 'true';
+
+      global.fetch = vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith('/auth/refresh')) {
+          mockStorage.sessionRevision = 'tab-b-new-session-boundary';
+          saveSessionUser(winnerUser);
+
+          return {
+            ok: false,
+            status: 401,
+            statusText: 'Unauthorized',
+            json: async () => ({ statusCode: 401, message: 'Unauthorized' }),
+          } as Response;
+        }
+
+        return { ok: false, status: 401, json: async () => ({ message: 'Unauthorized' }) };
+      });
+
+      await expect(moodleApi.getCourses()).rejects.toThrow(
+        /^Session changed during token refresh$/,
+      );
+      expect(mockStorage.isLoggedIn).toBe('true');
+      expect(JSON.parse(mockStorage.sessionUser)).toEqual(winnerUser);
+    });
+
+    it('reuses a cross-tab refresh completed while waiting on navigator.locks without issuing a duplicate /auth/refresh', async () => {
+      mockStorage.isLoggedIn = 'true';
+      mockStorage.sessionUser = JSON.stringify(refreshedSessionUser);
+      let coursesCallCount = 0;
+
+      const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis.navigator, 'locks');
+
+      Object.defineProperty(globalThis.navigator, 'locks', {
+        configurable: true,
+        value: {
+          request: vi.fn(async (_name: string, callback: () => Promise<unknown>) => {
+            mockStorage.sessionRefreshRevision = 'own:other-tab-winner:1';
+
+            return callback();
+          }),
+        },
+      });
+
+      try {
+        global.fetch = vi.fn().mockImplementation(async (url: string) => {
+          if (url.includes('/auth/refresh')) {
+            throw new Error('Unexpected duplicate refresh call');
+          }
+
+          coursesCallCount += 1;
+
+          if (coursesCallCount === 1) {
+            return {
+              ok: false,
+              status: 401,
+              statusText: 'Unauthorized',
+              json: async () => ({ statusCode: 401, message: 'Unauthorized' }),
+            } as Response;
+          }
+
+          return {
+            ok: true,
+            status: 200,
+            json: async () => [],
+          } as Response;
+        });
+
+        const result = await moodleApi.getCourses();
+
+        expect(result.data).toEqual([]);
+        expect(coursesCallCount).toBe(2);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+      } finally {
+        if (originalDescriptor) {
+          Object.defineProperty(globalThis.navigator, 'locks', originalDescriptor);
+        } else {
+          delete (globalThis.navigator as { locks?: unknown }).locks;
+        }
+      }
+    });
+
+    it('skips /auth/refresh for trailing 401 after external refresh and retries 500 or clears on post-refresh 401', async () => {
+      mockStorage.isLoggedIn = 'true';
+      mockStorage.sessionUser = JSON.stringify(refreshedSessionUser);
+      let coursesCallCount = 0;
+
+      global.fetch = vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('/auth/refresh')) {
+          throw new Error('Unexpected duplicate refresh call');
+        }
+
+        coursesCallCount += 1;
+
+        if (coursesCallCount === 1) {
+          // Simulate another tab refreshing before our trailing 401 is handled
+          mockStorage.sessionRefreshRevision = 'own:other-tab-winner:1';
+
+          return {
+            ok: false,
+            status: 401,
+            statusText: 'Unauthorized',
+            json: async () => ({ statusCode: 401, message: 'Unauthorized' }),
+          } as Response;
+        }
+
+        if (coursesCallCount === 2) {
+          return {
+            ok: false,
+            status: 500,
+            statusText: 'Internal Server Error',
+            json: async () => ({ message: 'Transient backend failure' }),
+          } as Response;
+        }
+
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [],
+        } as Response;
+      });
+
+      const result = await moodleApi.getCourses();
+
+      expect(result.data).toEqual([]);
+      expect(coursesCallCount).toBe(3);
+
+      resetRefreshPromiseForTests();
+      delete mockStorage.sessionRefreshRevision;
+      mockStorage.isLoggedIn = 'true';
+      mockStorage.sessionUser = JSON.stringify(refreshedSessionUser);
+      let revokedCallCount = 0;
+
+      global.fetch = vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('/auth/refresh')) {
+          throw new Error('Unexpected duplicate refresh call');
+        }
+
+        revokedCallCount += 1;
+
+        if (revokedCallCount === 1) {
+          mockStorage.sessionRefreshRevision = 'own:other-tab-winner:2';
+        }
+
+        return {
+          ok: false,
+          status: 401,
+          statusText: 'Unauthorized',
+          json: async () => ({ statusCode: 401, message: 'Revoked session' }),
+        } as Response;
+      });
+
+      await expect(moodleApi.getCourses()).rejects.toThrow('Revoked session (HTTP 401)');
+      expect(mockStorage.sessionUser).toBeUndefined();
+      expect(mockStorage.isLoggedIn).toBeUndefined();
     });
 
     it('does not wipe a newly logged-in user session when a stale 401 fails', async () => {
@@ -889,6 +1069,31 @@ describe('UniHub API Service', () => {
       } finally {
         timeoutSpy.mockRestore();
       }
+    });
+
+    it('keeps the download timeout active while reading a stalled blob body', async () => {
+      let capturedSignal: AbortSignal | undefined;
+
+      class TestSlowBodyClient extends ApiClient {
+        fetchBlobWithTimeout(timeoutMs: number): Promise<Blob> {
+          return this.requestBlob('/moodle/files/download?url=slow', { timeoutMs, retries: 0 });
+        }
+      }
+
+      global.fetch = vi.fn().mockImplementation(async (_url: string, init?: RequestInit) => {
+        capturedSignal = init?.signal as AbortSignal | undefined;
+
+        return {
+          ok: true,
+          status: 200,
+          blob: () => new Promise<Blob>(() => undefined),
+        } as unknown as Response;
+      });
+
+      const client = new TestSlowBodyClient();
+
+      await expect(client.fetchBlobWithTimeout(15)).rejects.toThrow('Request timed out after 15ms');
+      expect(capturedSignal?.aborted).toBe(true);
     });
   });
 

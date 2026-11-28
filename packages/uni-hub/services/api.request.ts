@@ -3,13 +3,17 @@ import { AUTH_ROUTES } from '@core/constants/routes';
 import type { AuthResponse } from '@core/types/auth';
 import { safeStorage, API_BASE_URL } from './api.storage';
 import {
+  assertSessionBoundary,
   assertSessionGeneration,
   clearUserSessionStorage,
   getSessionGeneration,
-  hasSessionChanged,
+  hasExternalSameSessionRefresh,
+  hasSessionBoundaryChanged,
   readSessionUser,
   saveSessionUser,
 } from './api.session';
+
+const AUTH_REFRESH_LOCK_NAME = 'universe:auth-refresh';
 
 const CREDENTIAL_AND_LOGOUT_ENDPOINTS = [
   `/auth/${AUTH_ROUTES.LOGIN}`,
@@ -96,42 +100,86 @@ type ExecuteAttemptParams = {
   url: string;
   options: RequestInit;
   headers: Record<string, string>;
-  timeoutMs: number;
+  signal: AbortSignal;
 };
+
+async function runWithAttemptTimeout<T>(
+  timeoutMs: number,
+  callerSignal: AbortSignal | null | undefined,
+  run: (attemptSignal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(
+    () =>
+      controller.abort(new DOMException(`Request timed out after ${timeoutMs}ms`, 'TimeoutError')),
+    timeoutMs,
+  );
+  const onCallerAbort = (): void => controller.abort(callerSignal?.reason);
+
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+
+  let onAbortRace: (() => void) | undefined;
+
+  const abortPromise = new Promise<never>((_resolve, reject) => {
+    const rejectAborted = (): void => {
+      reject(
+        controller.signal.reason ?? new DOMException('The operation was aborted', 'AbortError'),
+      );
+    };
+
+    if (controller.signal.aborted) {
+      rejectAborted();
+
+      return;
+    }
+
+    onAbortRace = rejectAborted;
+    controller.signal.addEventListener('abort', onAbortRace, { once: true });
+  });
+
+  try {
+    return await Promise.race([run(controller.signal), abortPromise]);
+  } finally {
+    clearTimeout(timeoutId);
+
+    if (onAbortRace) {
+      controller.signal.removeEventListener('abort', onAbortRace);
+    }
+
+    if (callerSignal) {
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    }
+  }
+}
+
+async function withCrossTabRefreshLock<T>(run: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+
+  if (locks && typeof locks.request === 'function') {
+    return locks.request(AUTH_REFRESH_LOCK_NAME, run);
+  }
+
+  return run();
+}
 
 async function executeAttempt({
   url,
   options,
   headers,
-  timeoutMs,
+  signal,
 }: ExecuteAttemptParams): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-  const onCallerAbort = () => controller.abort();
-
-  if (options.signal) {
-    if (options.signal.aborted) {
-      controller.abort();
-    } else {
-      options.signal.addEventListener('abort', onCallerAbort, { once: true });
-    }
-  }
-
-  try {
-    return await fetch(url, {
-      ...options,
-      headers,
-      credentials: 'include',
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timeoutId);
-
-    if (options.signal) {
-      options.signal.removeEventListener('abort', onCallerAbort);
-    }
-  }
+  return fetch(url, {
+    ...options,
+    headers,
+    credentials: 'include',
+    signal,
+  });
 }
 
 let refreshPromise: Promise<void> | null = null;
@@ -150,52 +198,68 @@ async function refreshAccessToken(): Promise<void> {
   const startGeneration = getSessionGeneration();
 
   refreshPromise = (async () => {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), DEFAULT_REQUEST_TIMEOUT_MS);
-
     try {
-      const url = `${API_BASE_URL}/auth/${AUTH_ROUTES.REFRESH}`;
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        credentials: 'include',
-        signal: controller.signal,
-      });
+      await withCrossTabRefreshLock(async () => {
+        assertSessionBoundary(startGeneration, 'token refresh');
 
-      if (!response.ok) {
-        const errorDetail = await buildHttpErrorMessage(response);
+        if (hasExternalSameSessionRefresh(startGeneration)) {
+          refreshEpoch += 1;
+
+          return;
+        }
+
+        const data = await runWithAttemptTimeout(
+          DEFAULT_REQUEST_TIMEOUT_MS,
+          undefined,
+          async (signal) => {
+            const url = `${API_BASE_URL}/auth/${AUTH_ROUTES.REFRESH}`;
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+              },
+              credentials: 'include',
+              signal,
+            });
+
+            if (!response.ok) {
+              const errorDetail = await buildHttpErrorMessage(response);
+
+              if (signal.aborted) {
+                throw signal.reason ?? new DOMException('The operation was aborted', 'AbortError');
+              }
+
+              assertSessionGeneration(startGeneration, 'token refresh');
+
+              if (
+                response.status === RESPONSE_CODES.UNAUTHORIZED ||
+                response.status === RESPONSE_CODES.FORBIDDEN
+              ) {
+                clearUserSessionStorage();
+              }
+
+              throw new Error(errorDetail);
+            }
+
+            return (await response.json()) as Partial<AuthResponse>;
+          },
+        );
 
         assertSessionGeneration(startGeneration, 'token refresh');
 
-        if (
-          response.status === RESPONSE_CODES.UNAUTHORIZED ||
-          response.status === RESPONSE_CODES.FORBIDDEN
-        ) {
+        if (!data.user) {
           clearUserSessionStorage();
+
+          throw new Error(
+            `Refresh response missing user session (HTTP ${RESPONSE_CODES.UNAUTHORIZED})`,
+          );
         }
 
-        throw new Error(errorDetail);
-      }
-
-      const data = (await response.json()) as Partial<AuthResponse>;
-
-      assertSessionGeneration(startGeneration, 'token refresh');
-
-      if (!data.user) {
-        clearUserSessionStorage();
-
-        throw new Error(
-          `Refresh response missing user session (HTTP ${RESPONSE_CODES.UNAUTHORIZED})`,
-        );
-      }
-
-      saveSessionUser(data.user);
-      refreshEpoch += 1;
+        saveSessionUser(data.user);
+        refreshEpoch += 1;
+      });
     } finally {
-      clearTimeout(timeoutId);
       refreshPromise = null;
     }
   })();
@@ -236,8 +300,16 @@ type ExecuteRequestParams<T> = {
   parseResponse?: (response: Response) => Promise<T>;
 };
 
-async function throwHttpError(response: Response, attemptGeneration: string): Promise<never> {
+async function throwHttpError(
+  response: Response,
+  attemptGeneration: string,
+  signal?: AbortSignal,
+): Promise<never> {
   const errorDetail = await buildHttpErrorMessage(response);
+
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException('The operation was aborted', 'AbortError');
+  }
 
   assertSessionGeneration(attemptGeneration);
 
@@ -252,13 +324,17 @@ async function ensureFreshSessionForRetry(
   attemptEpoch: number,
   attemptGeneration: string,
 ): Promise<void> {
-  assertSessionGeneration(attemptGeneration);
+  assertSessionBoundary(attemptGeneration);
 
   if (attemptEpoch === refreshEpoch) {
-    await refreshAccessToken();
+    if (hasExternalSameSessionRefresh(attemptGeneration)) {
+      refreshEpoch += 1;
+    } else {
+      await refreshAccessToken();
+    }
   }
 
-  assertSessionGeneration(attemptGeneration);
+  assertSessionBoundary(attemptGeneration);
 }
 
 async function executeRequestWithRefresh<T>({
@@ -275,40 +351,63 @@ async function executeRequestWithRefresh<T>({
   const parse =
     parseResponse ?? ((response: Response): Promise<T> => response.json() as Promise<T>);
 
-  assertSessionGeneration(attemptGeneration);
-  const initialResponse = await executeAttempt({ url, options, headers, timeoutMs });
+  assertSessionBoundary(attemptGeneration);
+  const initialOutcome = await runWithAttemptTimeout(timeoutMs, options.signal, async (signal) => {
+    const initialResponse = await executeAttempt({ url, options, headers, signal });
 
-  if (initialResponse.ok) {
-    const data = await parse(initialResponse);
+    if (initialResponse.ok) {
+      const data = await parse(initialResponse);
 
-    return { data };
-  }
+      return { kind: 'ok' as const, data };
+    }
 
-  if (
-    initialResponse.status !== RESPONSE_CODES.UNAUTHORIZED ||
-    !isRefreshCandidate(endpoint, requestOptions)
-  ) {
+    if (
+      initialResponse.status === RESPONSE_CODES.UNAUTHORIZED &&
+      isRefreshCandidate(endpoint, requestOptions)
+    ) {
+      await initialResponse.body?.cancel().catch(() => undefined);
+
+      return { kind: 'refresh' as const };
+    }
+
+    if (
+      matchesEndpointPrefix(endpoint, `/auth/${AUTH_ROUTES.LOGOUT}`) &&
+      initialResponse.status === RESPONSE_CODES.UNAUTHORIZED
+    ) {
+      await initialResponse.body?.cancel().catch(() => undefined);
+
+      return { kind: 'ok' as const, data: undefined as T };
+    }
+
     if (isCredentialOrLogoutEndpoint(endpoint)) {
       throw new Error(await buildHttpErrorMessage(initialResponse));
     }
 
-    return throwHttpError(initialResponse, attemptGeneration);
+    return throwHttpError(initialResponse, attemptGeneration, signal);
+  });
+
+  if (initialOutcome.kind === 'ok') {
+    return { data: initialOutcome.data };
   }
 
   await ensureFreshSessionForRetry(attemptEpoch, attemptGeneration);
 
-  const retryResponse = await executeAttempt({
-    url,
-    options,
-    headers,
-    timeoutMs,
+  const retryGeneration = getSessionGeneration();
+
+  const retryData = await runWithAttemptTimeout(timeoutMs, options.signal, async (signal) => {
+    const retryResponse = await executeAttempt({
+      url,
+      options,
+      headers,
+      signal,
+    });
+
+    if (!retryResponse.ok) {
+      return throwHttpError(retryResponse, retryGeneration, signal);
+    }
+
+    return parse(retryResponse);
   });
-
-  if (!retryResponse.ok) {
-    return throwHttpError(retryResponse, attemptGeneration);
-  }
-
-  const retryData = await parse(retryResponse);
 
   return { data: retryData };
 }
@@ -331,9 +430,11 @@ async function executeRequest<T>(
     ...(options.headers as Record<string, string>),
   });
 
-  const attemptGeneration = getSessionGeneration();
+  const requestBoundaryGeneration = getSessionGeneration();
 
   const attemptRequest = async (currentAttempt: number): Promise<{ data: T }> => {
+    const attemptGeneration = getSessionGeneration();
+
     try {
       const headers = buildAttemptHeaders();
 
@@ -354,9 +455,12 @@ async function executeRequest<T>(
           error.message.includes(`(HTTP ${RESPONSE_CODES.UNAUTHORIZED})`) ||
           error.message.includes(`HTTP error ${RESPONSE_CODES.FORBIDDEN}`) ||
           error.message.includes(`(HTTP ${RESPONSE_CODES.FORBIDDEN})`));
+      const isSessionChanged =
+        error instanceof Error && error.message.startsWith('Session changed during ');
 
       if (
-        hasSessionChanged(attemptGeneration) ||
+        hasSessionBoundaryChanged(requestBoundaryGeneration) ||
+        isSessionChanged ||
         isUnauthorized ||
         options.signal?.aborted ||
         currentAttempt >= retries
