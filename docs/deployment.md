@@ -91,18 +91,23 @@ variables**, not secrets:
 
 <!-- coderabbit-ai-generated-section:v1:f379733c49ba31bfa013b0321727ceb3a1735e1ab02f6f933ac081bd43d968ba -->
 
-The Cloud Run URLs above put the portal and API on separate sites. Credentialed
-requests therefore depend on production access and refresh cookies using
-`SameSite=None; Secure; HttpOnly`. Obtain security approval for this exception
-before deploying. Keep the exact frontend origin allowlist and the CSRF checks
-for cookie-authenticated requests. Reassess the exception if both services
-move to the same site.
+Although the Cloud Run services have separate `.run.app` origins, browser API
+requests target the portal's own same-origin `/api/*` prefix, which Next.js
+rewrites (`packages/uni-hub/next.config.ts`) proxy server-side to
+`NEXT_PUBLIC_API_URL`. Because auth cookies (`accessToken`, `refreshToken`) are
+returned on the portal origin without a `Domain` attribute, browsers store them
+as first-party cookies using `SameSite=Lax; Secure; HttpOnly` in production
+(compatible with Safari ITP and strict third-party cookie blocking). Keep the
+exact `FRONTEND_URL` origin allowlist and `CsrfGuard` checks for
+cookie-authenticated requests.
 
 Use origins without trailing slashes for both URLs. `NEXT_PUBLIC_API_URL` must
-not end in `/api`: that is the backend Swagger route, not an API prefix.
-The workflow rejects `FRONTEND_URL` with a trailing slash or an explicit
-scheme-default port (`:443` for https, `:80` for http) before building images,
-because the backend compares that value with the browser's slash-free, port-free Origin.
+not end in `/api`: that is the backend Swagger route, not an API prefix, and
+Next.js bakes `rewrites()` from `NEXT_PUBLIC_API_URL` during the frontend image
+build (`Dockerfile.frontend`). The workflow rejects `FRONTEND_URL` with a
+trailing slash or an explicit scheme-default port (`:443` for https, `:80` for
+http) before building images, because the backend compares that value with the
+browser's slash-free, port-free Origin.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
