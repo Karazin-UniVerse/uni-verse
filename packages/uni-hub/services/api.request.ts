@@ -242,19 +242,24 @@ function tryAcquireStorageLease(owner: string): StorageLeaseStatus {
   return 'busy';
 }
 
-async function waitForStorageLease(owner: string, deadline: number): Promise<boolean> {
+type StorageLeaseWaitResult = 'acquired' | 'unsupported' | 'timeout';
+
+async function waitForStorageLease(
+  owner: string,
+  deadline: number,
+): Promise<StorageLeaseWaitResult> {
   if (Date.now() >= deadline) {
-    return false;
+    return 'timeout';
   }
 
   const status = tryAcquireStorageLease(owner);
 
   if (status === 'acquired') {
-    return true;
+    return 'acquired';
   }
 
   if (status === 'unsupported') {
-    return false;
+    return 'unsupported';
   }
 
   await new Promise<void>((resolve) => {
@@ -268,9 +273,13 @@ async function withStorageLeaseLock<T>(run: () => Promise<T>): Promise<T> {
   cookieLockSeq += 1;
   const owner = `${TAB_COOKIE_LOCK_OWNER_PREFIX}${cookieLockSeq}`;
   const deadline = Date.now() + AUTH_COOKIE_LOCK_TTL_MS;
-  const acquired = await waitForStorageLease(owner, deadline);
+  const leaseResult = await waitForStorageLease(owner, deadline);
 
-  if (!acquired) {
+  if (leaseResult === 'timeout') {
+    throw new Error('Timed out waiting for cross-tab auth lock');
+  }
+
+  if (leaseResult === 'unsupported') {
     return run();
   }
 
@@ -560,6 +569,7 @@ async function executeRequest<T>(
   const requestBoundaryGeneration = getSessionGeneration();
 
   const attemptRequest = async (currentAttempt: number): Promise<{ data: T }> => {
+    assertSessionBoundary(requestBoundaryGeneration, 'request retry');
     const attemptGeneration = getSessionGeneration();
 
     try {

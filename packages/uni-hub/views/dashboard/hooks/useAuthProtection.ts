@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { isLoggedIn } from '@core/utils/auth';
 import { clearUserSessionStorage, readSessionUser } from '@uni-hub/services/api.session';
 import { useGamificationStore } from '@uni-hub/store/useGamificationStore';
 
 export function useAuthProtection(userId: string | null): void {
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const verifySession = (): boolean => {
@@ -13,6 +15,7 @@ export function useAuthProtection(userId: string | null): void {
 
       if (isLoggedIn() && !sessionUser) {
         clearUserSessionStorage();
+        queryClient.clear();
         router.replace('/login');
 
         return false;
@@ -20,6 +23,7 @@ export function useAuthProtection(userId: string | null): void {
 
       if (!isLoggedIn() || !sessionUser || !userId || sessionUser.id !== userId) {
         useGamificationStore.getState().setActiveUser(null);
+        queryClient.clear();
         router.replace('/login');
 
         return false;
@@ -41,5 +45,5 @@ export function useAuthProtection(userId: string | null): void {
     return () => {
       window.removeEventListener('storage', onStorage);
     };
-  }, [userId, router]);
+  }, [userId, router, queryClient]);
 }
