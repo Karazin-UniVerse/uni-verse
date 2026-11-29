@@ -9,6 +9,7 @@ import { AtStrategy } from '../../auth/strategies/at.strategy';
 import { PrismaService } from '../../prisma/prisma.service';
 import { UserService } from '../../user/user.service';
 import { MoodleCoursesService } from '../moodle-courses/moodle-courses.service';
+import { VALIDATION_PIPE_OPTIONS } from '../../constants/validation';
 
 interface MockUserRecord {
   id: string;
@@ -63,9 +64,7 @@ describe('MoodleCredentialsGuard HTTP pipeline', () => {
 
     app = moduleFixture.createNestApplication();
     app.use(cookieParser());
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
 
     await app.init();
 
@@ -206,27 +205,31 @@ describe('MoodleCredentialsGuard HTTP pipeline', () => {
       moodleId: '7777',
     });
 
-    mockPrismaService.user.findUnique.mockRejectedValueOnce(
-      new Error('Database unreachable'),
-    );
+    const findUniqueSpy = jest
+      .spyOn(mockPrismaService.user, 'findUnique')
+      .mockRejectedValue(new Error('Database unreachable'));
 
-    const token = await jwtService.signAsync(
-      {
-        sub: fallbackUser.id,
-        email: fallbackUser.email,
-        roles: fallbackUser.roles,
-      },
-      { secret: process.env.AT_SECRET },
-    );
+    try {
+      const token = await jwtService.signAsync(
+        {
+          sub: fallbackUser.id,
+          email: fallbackUser.email,
+          roles: fallbackUser.roles,
+        },
+        { secret: process.env.AT_SECRET },
+      );
 
-    await request(app.getHttpServer())
-      .get('/moodle/courses')
-      .set('Authorization', `Bearer ${token}`)
-      .expect(200);
+      await request(app.getHttpServer())
+        .get('/moodle/courses')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
 
-    expect(mockMoodleCoursesService.getCourses).toHaveBeenCalledWith(
-      'fallback-moodle-token',
-      '7777',
-    );
+      expect(mockMoodleCoursesService.getCourses).toHaveBeenCalledWith(
+        'fallback-moodle-token',
+        '7777',
+      );
+    } finally {
+      findUniqueSpy.mockRestore();
+    }
   });
 });

@@ -3,8 +3,10 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import morgan from 'morgan';
 import { AppModule } from './app.module';
+import { VALIDATION_PIPE_OPTIONS } from './constants/validation';
 import { configureBodyParsers } from './utils/body-parsers';
 import { getCorsConfig } from './utils/cors.config';
 
@@ -16,7 +18,8 @@ const SWAGGER_CONFIG = new DocumentBuilder()
   )
   .setVersion('1.0')
   .addBearerAuth()
-  .addCookieAuth('refreshToken')
+  .addCookieAuth('accessToken', undefined, 'accessToken')
+  .addCookieAuth('refreshToken', undefined, 'refreshToken')
   .build();
 
 async function bootstrap() {
@@ -24,10 +27,21 @@ async function bootstrap() {
     bodyParser: false,
   });
 
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  // First, so CORS preflights, parser errors and Swagger responses get the headers too.
+  // Local dev serves Swagger over plain HTTP, which upgrade-insecure-requests would break.
+  // No HSTS in dev: `dev:https` proxies these headers to https://localhost, and a cached HSTS would block plain http://localhost for a year.
+  app.use(
+    helmet({
+      strictTransportSecurity: isProduction,
+      contentSecurityPolicy: {
+        directives: { upgradeInsecureRequests: isProduction ? [] : null },
+      },
+    }),
+  );
   configureBodyParsers(app);
   app.enableCors(getCorsConfig());
-
-  const isProduction = process.env.NODE_ENV === 'production';
 
   if (!isProduction) {
     const document = SwaggerModule.createDocument(app, SWAGGER_CONFIG);
@@ -35,9 +49,9 @@ async function bootstrap() {
     SwaggerModule.setup('api', app, document);
   }
 
-  app.use(morgan('dev'));
+  app.use(morgan(isProduction ? 'combined' : 'dev'));
   app.use(cookieParser());
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
 
   const port = process.env.PORT ?? 3001;
 
