@@ -96,7 +96,7 @@ describe('ApplicantsModal component', () => {
     expect(screen.getByText('На розгляді')).toBeInTheDocument();
     expect(screen.getByText('Цікавлюсь backend розробкою.')).toBeInTheDocument();
 
-    expect(screen.getByRole('button', { name: 'Закрити' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Закрити' })).toHaveLength(2);
   });
 
   it.each([
@@ -237,26 +237,22 @@ describe('ApplicantsModal component', () => {
 
     renderApplicantsModal({ onClose });
 
-    const closeBtn = screen.getByRole('button', { name: 'Закрити' });
+    const footer = screen.getByRole('dialog').querySelector<HTMLElement>(`.${styles.modalFooter}`);
 
-    await user.click(closeBtn);
+    expect(footer).not.toBeNull();
+
+    await user.click(within(footer as HTMLElement).getByRole('button', { name: 'Закрити' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('should call onClose when clicking header close button', async () => {
+  it('should call onClose when clicking the labelled header close button', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
 
-    const { container } = renderApplicantsModal({ onClose });
+    renderApplicantsModal({ onClose });
 
-    const headerCloseBtn = container.querySelector('button[class*="closeBtn"]');
-
-    expect(headerCloseBtn).not.toBeNull();
-
-    if (headerCloseBtn) {
-      await user.click(headerCloseBtn);
-    }
+    await user.click(screen.getByTitle('Закрити'));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -265,6 +261,34 @@ describe('ApplicantsModal component', () => {
     renderApplicantsModal({ open: false });
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('should drop a pending confirmation when the parent closes the list without onClose', async () => {
+    const user = userEvent.setup();
+    const onUpdateStatus = vi.fn();
+    const props: ApplicantsModalProps = {
+      open: true,
+      onClose: vi.fn(),
+      applications: mockApplications,
+      loading: false,
+      isError: false,
+      onRetry: vi.fn(),
+      onUpdateStatus,
+    };
+    const { rerender } = render(withLanguage(<ApplicantsModal {...props} />));
+
+    await user.click(screen.getAllByRole('button', { name: 'Прийняти' })[0]);
+
+    expect(screen.getByRole('dialog', { name: 'Прийняти кандидата' })).toBeInTheDocument();
+
+    rerender(withLanguage(<ApplicantsModal {...props} open={false} />));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    rerender(withLanguage(<ApplicantsModal {...props} open />));
+
+    expect(screen.queryByRole('dialog', { name: 'Прийняти кандидата' })).not.toBeInTheDocument();
+    expect(onUpdateStatus).not.toHaveBeenCalled();
   });
 
   it('should render fallback values when applicant name and motivation are missing', () => {

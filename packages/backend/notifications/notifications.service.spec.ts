@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationsService } from './notifications.service';
+import type { Prisma } from '@universe/database';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotFoundException } from '@nestjs/common';
 
@@ -93,7 +94,10 @@ describe('NotificationsService', () => {
       const dto = { userId: '1', title: 'Test', message: 'Test Msg' };
       const tx = { notification: { create: jest.fn() } };
 
-      await service.createNotification(dto, tx as any);
+      await service.createNotification(
+        dto,
+        tx as unknown as Prisma.TransactionClient,
+      );
 
       expect(tx.notification.create).toHaveBeenCalledWith({ data: dto });
       expect(prismaService.notification.create).not.toHaveBeenCalled();

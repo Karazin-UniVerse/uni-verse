@@ -37,6 +37,11 @@ export const ApplicantsModal: React.FC<ApplicantsModalProps> = ({
   const { formatMessage } = useLanguage();
   const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
 
+  // The parent can close the list without onClose (deep link, navigation); drop a pending confirmation with it.
+  if (!open && pendingDecision) {
+    setPendingDecision(null);
+  }
+
   const handleChangeStatus = (
     application: OpportunityApplication,
     status: OpportunityAppStatus,
@@ -92,6 +97,7 @@ export const ApplicantsModal: React.FC<ApplicantsModalProps> = ({
         open={open}
         onClose={onClose}
         closeOnClickOutside={pendingDecision === null}
+        closeLabel={formatMessage('modal.close')}
         title={formatMessage('opportunities.applicantsModal.title', {
           count: applications.length,
         })}

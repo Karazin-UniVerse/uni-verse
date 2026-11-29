@@ -1966,7 +1966,9 @@ describe('OpportunitiesService', () => {
         .mockResolvedValue(statusApp('SUBMITTED'));
       jest
         .spyOn(prisma, '$transaction')
-        .mockImplementation(async (callback: any) => callback(tx));
+        .mockImplementation(async (callback) =>
+          callback(tx as unknown as Prisma.TransactionClient),
+        );
 
       await service.updateApplicationStatus({
         userId: 'user-1',
@@ -2604,7 +2606,9 @@ describe('OpportunitiesService', () => {
         .mockResolvedValue(publishedOpportunity);
       jest
         .spyOn(prisma, '$transaction')
-        .mockImplementation(async (callback: any) => callback(tx));
+        .mockImplementation(async (callback) =>
+          callback(tx as unknown as Prisma.TransactionClient),
+        );
 
       await service.apply('candidate', publishedOpportunity.id, {
         applicantName: 'Candidate',
@@ -2805,7 +2809,9 @@ describe('OpportunitiesService', () => {
         .mockResolvedValue(withdrawApp('ACCEPTED'));
       jest
         .spyOn(prisma, '$transaction')
-        .mockImplementation(async (callback: any) => callback(tx));
+        .mockImplementation(async (callback) =>
+          callback(tx as unknown as Prisma.TransactionClient),
+        );
 
       await service.withdrawApplication('user-1', 'app-1');
 
