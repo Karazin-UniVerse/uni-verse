@@ -40,7 +40,7 @@ opportunities/
 
 - Validate input with `class-validator` and describe it with `@nestjs/swagger` (`@ApiProperty`, `@ApiPropertyOptional`), as in `opportunities/dto/`.
 - Import enums from `@universe/database`; import contracts shared with the frontend from `@universe/core/types` instead of redeclaring them.
-- `main.ts` registers one global `ValidationPipe({ whitelist: true, transform: true })`. Unknown fields are stripped silently, not rejected. Do not repeat the pipe per route and do not change the global options inside an unrelated PR.
+- `main.ts` registers one global `ValidationPipe(VALIDATION_PIPE_OPTIONS)` from `constants/validation.ts` (`whitelist`, `forbidNonWhitelisted`, `transform`). A field the DTO does not declare is rejected with 400, so every accepted field needs a `class-validator` decorator. Tests that build their own pipe use the same constant. Do not repeat the pipe per route and do not change the global options inside an unrelated PR.
 - For new code, return a response type from `@universe/core/types` or a mapped object, not a raw Prisma entity, so internal columns cannot leak. Existing `opportunities` endpoints return Prisma entities; mention that in the PR description instead of rewriting them.
 
 ## Errors

@@ -3,22 +3,25 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { UserService } from '../user/user.service';
-import { GetCreds } from '../utils/get-creds';
-import { randomBytes } from 'node:crypto';
+import { Role, type User } from '@universe/database';
+import type { SessionUser } from '@universe/core/types/auth';
 import * as bcrypt from 'bcrypt';
 import { OAuth2Client } from 'google-auth-library';
-import { Role } from '@universe/database';
 import { AUTH_ERROR } from '@universe/core/constants/auth';
-import { RegisterDto, LoginDto, GoogleAuthDto, LinkMoodleDto } from './dto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { UserService } from '../user/user.service';
+import { BCRYPT_SALT_ROUNDS, JWT_ALGORITHM } from '../constants/auth';
+import { GetCreds } from '../utils/get-creds';
+import { GoogleAuthDto, LinkMoodleDto, LoginDto, RegisterDto } from './dto';
 import {
-  normalizeEmail,
   buildEmailWithDomain,
-  isPrismaUniqueConstraintError,
-  isAllowedCorporateDomain,
   extractGoogleUserName,
+  isAllowedCorporateDomain,
+  isPrismaUniqueConstraintError,
+  normalizeEmail,
 } from './utils/auth.utils';
 
 export type GetTokensParams = {
@@ -27,6 +30,21 @@ export type GetTokensParams = {
   roles?: string[];
 };
 
+// Not bcrypt: it reads only the first 72 bytes, which all refresh JWTs of one user share, so a rotated token still matched.
+function hashRefreshToken(refreshToken: string): string {
+  return createHash('sha256').update(refreshToken).digest('hex');
+}
+
+function isRefreshTokenMatch(
+  refreshToken: string,
+  storedHash: string,
+): boolean {
+  const actual = Buffer.from(hashRefreshToken(refreshToken), 'hex');
+  const expected = Buffer.from(storedHash, 'hex');
+
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -34,6 +52,26 @@ export class AuthService {
     private readonly getCreds: GetCreds,
     private readonly jwtService: JwtService,
   ) {}
+
+  private toSessionUser(user: User): SessionUser {
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      roles: user.roles,
+      isLinked: Boolean(user.token && user.moodleId),
+    };
+  }
+
+  async getSessionUser(userId: string): Promise<SessionUser> {
+    const user = await this.userService.findById(userId);
+
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    return this.toSessionUser(user);
+  }
 
   async register(dto: RegisterDto) {
     const normalizedEmail = normalizeEmail(dto.email);
@@ -56,7 +94,7 @@ export class AuthService {
       }
     })();
 
-    const passwordHash = await this.hashData(dto.password);
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_SALT_ROUNDS);
 
     const user = await (async () => {
       try {
@@ -88,7 +126,10 @@ export class AuthService {
 
     await this.updateRtHash(user.id, tokens.refresh_token);
 
-    return tokens;
+    return {
+      ...tokens,
+      user: this.toSessionUser(user),
+    };
   }
 
   async login(dto: LoginDto) {
@@ -117,7 +158,7 @@ export class AuthService {
         (await this.userService.findByEmail(emailToUse));
 
       if (!existing) {
-        const hash = await bcrypt.hash(dto.password, 10);
+        const hash = await bcrypt.hash(dto.password, BCRYPT_SALT_ROUNDS);
 
         return await this.userService.createUser({
           email: emailToUse,
@@ -127,12 +168,10 @@ export class AuthService {
         });
       }
 
-      await this.userService.updateUser(existing.id, {
+      return await this.userService.updateUser(existing.id, {
         token: moodleToken,
         moodleId: moodleId,
       });
-
-      return existing;
     })();
 
     const tokens = await this.getTokens({
@@ -143,7 +182,10 @@ export class AuthService {
 
     await this.updateRtHash(user.id, tokens.refresh_token);
 
-    return tokens;
+    return {
+      ...tokens,
+      user: this.toSessionUser(user),
+    };
   }
 
   async loginWithGoogle(dto: GoogleAuthDto) {
@@ -164,6 +206,7 @@ export class AuthService {
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token,
       isLinked,
+      user: this.toSessionUser(user),
     };
   }
 
@@ -221,7 +264,7 @@ export class AuthService {
 
     const randomPassword = await bcrypt.hash(
       randomBytes(32).toString('hex'),
-      10,
+      BCRYPT_SALT_ROUNDS,
     );
 
     try {
@@ -293,6 +336,7 @@ export class AuthService {
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token,
       isLinked: true,
+      user: this.toSessionUser(updatedUser),
     };
   }
 
@@ -312,12 +356,18 @@ export class AuthService {
       email: user.email,
       roles,
     });
-    const refreshTokenHash = await this.hashData(tokens.refresh_token);
 
     await this.userService.updateUser(userId, {
       token: null,
       moodleId: null,
-      refreshToken: refreshTokenHash,
+      refreshToken: hashRefreshToken(tokens.refresh_token),
+      roles,
+    });
+
+    const unlinkedSessionUser = this.toSessionUser({
+      ...user,
+      token: null,
+      moodleId: null,
       roles,
     });
 
@@ -325,11 +375,51 @@ export class AuthService {
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token,
       isLinked: false,
+      user: unlinkedSessionUser,
     };
   }
 
   async logout(userId: string) {
     await this.userService.updateUser(userId, { refreshToken: null });
+  }
+
+  async logoutByRefreshToken(refreshToken: string): Promise<boolean> {
+    const rtSecret = process.env.RT_SECRET;
+
+    if (!rtSecret || rtSecret === 'your-refresh-token-secret-key') {
+      return false;
+    }
+
+    let payload: { sub?: string };
+
+    try {
+      payload = await this.jwtService.verifyAsync<{ sub?: string }>(
+        refreshToken,
+        { secret: rtSecret, algorithms: [JWT_ALGORITHM] },
+      );
+    } catch {
+      return false;
+    }
+
+    if (!payload?.sub) {
+      return false;
+    }
+
+    const user = await this.userService.findById(payload.sub);
+
+    if (!user?.refreshToken) {
+      return false;
+    }
+
+    if (!isRefreshTokenMatch(refreshToken, user.refreshToken)) {
+      return false;
+    }
+
+    return this.userService.replaceRefreshHash(
+      user.id,
+      user.refreshToken,
+      null,
+    );
   }
 
   async refreshTokens(userId: string, rt: string) {
@@ -339,9 +429,7 @@ export class AuthService {
       throw new ForbiddenException('Access Denied');
     }
 
-    const rtMatches = await bcrypt.compare(rt, user.refreshToken);
-
-    if (!rtMatches) {
+    if (!isRefreshTokenMatch(rt, user.refreshToken)) {
       throw new ForbiddenException('Access Denied');
     }
 
@@ -351,19 +439,28 @@ export class AuthService {
       roles: user.roles,
     });
 
-    await this.updateRtHash(user.id, tokens.refresh_token);
+    await this.updateRtHash(user.id, tokens.refresh_token, user.refreshToken);
 
-    return tokens;
+    return {
+      ...tokens,
+      user: this.toSessionUser(user),
+    };
   }
 
-  async updateRtHash(userId: string, rt: string) {
-    const hash = await this.hashData(rt);
+  async updateRtHash(userId: string, rt: string, expectedHash?: string) {
+    const hash = hashRefreshToken(rt);
+
+    if (expectedHash !== undefined) {
+      if (
+        !(await this.userService.replaceRefreshHash(userId, expectedHash, hash))
+      ) {
+        throw new ForbiddenException('Access Denied');
+      }
+
+      return;
+    }
 
     await this.userService.updateUser(userId, { refreshToken: hash });
-  }
-
-  hashData(data: string) {
-    return bcrypt.hash(data, 10);
   }
 
   async getTokens({ userId, email, roles }: GetTokensParams) {
@@ -394,6 +491,7 @@ export class AuthService {
         },
         {
           secret: atSecret,
+          algorithm: JWT_ALGORITHM,
           expiresIn: 60 * 15,
         },
       ),
@@ -401,9 +499,11 @@ export class AuthService {
         {
           sub: userId,
           email,
+          jti: randomBytes(16).toString('hex'),
         },
         {
           secret: rtSecret,
+          algorithm: JWT_ALGORITHM,
           expiresIn: 60 * 60 * 24 * 7,
         },
       ),
