@@ -21,6 +21,7 @@ export const uk = {
   'login.errors.corporateDomainRequired':
     'Увійдіть із корпоративної пошти під доменом @student.karazin.ua або @karazin.ua',
   'login.errors.moodleAlreadyLinked': 'Цей акаунт Moodle вже прив’язаний до іншого користувача.',
+  'login.errors.tooManyAttempts': 'Забагато спроб входу. Зачекайте хвилину й спробуйте ще раз.',
   'login.linkMoodleTitle': "Прив'язка акаунта Moodle",
   'login.linkMoodleHint':
     'Щоб завантажити ваші курси, розклад та оцінки, введіть логін і пароль від Moodle. Це необхідно зробити лише один раз — надалі вхід виконуватиметься через Google в один клік.',

@@ -4,7 +4,7 @@ import { trimTrailingSlashes } from './utils/url';
 const apiBaseUrl = trimTrailingSlashes(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001');
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
   transpilePackages: ['@universe/ui', '@universe/core'],
   async rewrites() {
     return [

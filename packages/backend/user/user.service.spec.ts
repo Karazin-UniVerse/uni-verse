@@ -274,6 +274,24 @@ describe('UserService', () => {
         }),
       ).rejects.toThrow(BadRequestException);
     });
+
+    it('should surface database errors in production instead of creating an in-memory user', async () => {
+      const originalNodeEnv = process.env.NODE_ENV;
+      const connectionError = new Error('Connection lost');
+
+      process.env.NODE_ENV = 'production';
+      mockUserPrisma.create.mockRejectedValue(connectionError);
+      mockUserPrisma.findUnique.mockRejectedValue(connectionError);
+
+      try {
+        await expect(
+          service.createUser({ email: 'ghost@karazin.ua' }),
+        ).rejects.toBe(connectionError);
+        await expect(service.findById('any-id')).rejects.toBe(connectionError);
+      } finally {
+        process.env.NODE_ENV = originalNodeEnv;
+      }
+    });
   });
 
   describe('deleteUser', () => {
@@ -549,6 +567,31 @@ describe('UserService', () => {
       await expect(
         service.replaceRefreshHash(created.id, 'hash-2', null),
       ).resolves.toBe(true);
+    });
+
+    it('rethrows database errors in production even when a matching user exists in memory', async () => {
+      const originalNodeEnv = process.env.NODE_ENV;
+      const offlineError = new Error('Connection lost');
+
+      mockUserPrisma.create.mockRejectedValueOnce(offlineError);
+
+      const created = await service.createUser({
+        email: 'prod-rt@karazin.ua',
+      });
+
+      mockUserPrisma.update.mockRejectedValueOnce(offlineError);
+      await service.updateUser(created.id, { refreshToken: 'hash-1' });
+
+      process.env.NODE_ENV = 'production';
+      mockUserPrisma.updateMany.mockRejectedValueOnce(offlineError);
+
+      try {
+        await expect(
+          service.replaceRefreshHash(created.id, 'hash-1', 'hash-2'),
+        ).rejects.toBe(offlineError);
+      } finally {
+        process.env.NODE_ENV = originalNodeEnv;
+      }
     });
   });
 });

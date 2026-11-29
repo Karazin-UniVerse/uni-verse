@@ -38,7 +38,6 @@ Before deploying schema changes:
   preserve existing data. Verify again before proceeding.
 - Only when the schema matches, mark the baseline applied **once**:
   `pnpm --filter @universe/backend db:migrate:resolve-init`
-
 - Apply reviewed pending migrations in a controlled release step:
   `pnpm --filter @universe/backend db:migrate:deploy`
 
@@ -80,7 +79,7 @@ variables**, not secrets:
 | `GCP_DEPLOY_SERVICE_ACCOUNT`     | Deploy service account email printed in step 2                 |
 | `NEXT_PUBLIC_API_URL`            | `https://universe-backend-1038900190823.europe-west3.run.app`  |
 | `FRONTEND_URL`                   | `https://universe-frontend-1038900190823.europe-west3.run.app` |
-| `GOOGLE_CLIENT_ID`               | Optional web OAuth client ID; ask the Project coordinator      |
+| `GOOGLE_CLIENT_ID`               | Optional web OAuth client ID; ask the Project coordinator                                 |
 | `CORS_ALLOWED_ORIGINS`           | Optional comma-separated dev origins (e.g. `http://localhost:3000,https://localhost:3000`) |
 
 Although the Cloud Run services have separate `.run.app` origins, browser API
@@ -97,7 +96,11 @@ Next.js bakes `rewrites()` from `NEXT_PUBLIC_API_URL` during the frontend image
 build (`Dockerfile.frontend`). The workflow rejects `FRONTEND_URL` with a
 trailing slash or an explicit scheme-default port (`:443` for https, `:80` for
 http) before building images, because the backend compares that value with the
-browser's slash-free, port-free Origin.
+browser's slash-free, port-free Origin. CORS and the CSRF guard trust only
+`https://universemvp.tech`, `FRONTEND_URL`, and `CORS_ALLOWED_ORIGINS` (plus
+`http://localhost:3000`, `https://localhost:3000`, and `http://localhost:3001`
+outside production), so a new frontend address must be configured via those
+variables or added in `packages/backend/utils/cors.config.ts`.
 
 `GCP_DEPLOY_ENABLED` is a **repository** variable under **Settings → Secrets and
 variables → Actions → Variables**, not an environment variable. Leave it unset
