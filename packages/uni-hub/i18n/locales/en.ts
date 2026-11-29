@@ -23,6 +23,7 @@ export const en = {
   'login.errors.corporateDomainRequired':
     'Sign in with a @student.karazin.ua\nor @karazin.ua email',
   'login.errors.moodleAlreadyLinked': 'This Moodle account is already linked to another user.',
+  'login.errors.tooManyAttempts': 'Too many sign-in attempts. Wait a minute and try again.',
   'login.linkMoodleTitle': 'Link Moodle Account',
   'login.linkMoodleHint':
     'To load your courses, schedule, and grades, enter your Moodle username and password. You only need to do this once — future logins will use Google in one click.',

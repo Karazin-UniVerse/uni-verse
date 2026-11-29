@@ -186,6 +186,22 @@ describe('resolveAuthError & formatAuthError', () => {
     expect(formatAuthError(linkedState, formatUk)).toBe(uk['login.errors.moodleAlreadyLinked']);
   });
 
+  it('maps rate-limit errors (HTTP 429) to a translated key instead of the raw server message', () => {
+    const throttledState = resolveAuthError(
+      new Error('ThrottlerException: Too Many Requests (HTTP 429)'),
+      'login.linkMoodleError',
+    );
+    const bareThrottledState = resolveAuthError(
+      new Error('HTTP error 429: Too Many Requests'),
+      'login.googleError',
+    );
+
+    expect(throttledState).toEqual({ key: 'login.errors.tooManyAttempts' });
+    expect(bareThrottledState).toEqual({ key: 'login.errors.tooManyAttempts' });
+    expect(formatAuthError(throttledState, formatEn)).toBe(en['login.errors.tooManyAttempts']);
+    expect(formatAuthError(throttledState, formatUk)).toBe(uk['login.errors.tooManyAttempts']);
+  });
+
   it('uses fallbackKey for bare transport errors and strips HTTP suffix on other errors', () => {
     const bareTransportState = resolveAuthError(
       new Error('HTTP error 500: Internal Server Error'),
