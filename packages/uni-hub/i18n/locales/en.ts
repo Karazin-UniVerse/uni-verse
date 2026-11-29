@@ -20,7 +20,7 @@ export const en = {
   'login.success': 'Signed in successfully',
   'login.googleError': 'Google sign-in error',
   'login.errors.corporateDomainRequired':
-    'Sign in with corporative email under domain @student.karazin.ua\nor @karazin.ua',
+    'Sign in with your corporate email on the @student.karazin.ua\nor @karazin.ua domain',
   'login.errors.moodleAlreadyLinked': 'This Moodle account is already linked to another user.',
   'login.linkMoodleTitle': 'Link Moodle Account',
   'login.linkMoodleHint':

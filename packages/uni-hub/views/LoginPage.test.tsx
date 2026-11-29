@@ -202,7 +202,7 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     await waitFor(() => {
       expect(
         screen.getByText(
-          'Sign in with corporative email under domain @student.karazin.ua or @in.uaemail',
+          'Sign in with your corporate email on the @student.karazin.ua\nor @karazin.ua domain',
         ),
       ).toBeInTheDocument();
     });
