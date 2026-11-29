@@ -201,7 +201,9 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
 
     await waitFor(() => {
       expect(
-        screen.getByText('Sign in with a @student.karazin.ua or @karazin.ua email'),
+        screen.getByText(
+          'Sign in with corporative email under domain @student.karazin.ua or @in.uaemail',
+        ),
       ).toBeInTheDocument();
     });
   });
