@@ -1,43 +1,46 @@
 import { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 
-export const getCorsConfig = (): CorsOptions => {
+const NON_PRODUCTION_LOCAL_ORIGINS = [
+  'http://localhost:3000',
+  'https://localhost:3000',
+  'http://localhost:3001',
+] as const;
+
+function parseConfiguredOrigins(rawOrigins: string | undefined): string[] {
+  if (!rawOrigins) {
+    return [];
+  }
+
+  return rawOrigins
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+export function isAllowedOrigin(origin: string): boolean {
+  if (!origin) {
+    return false;
+  }
+
+  const isProduction = process.env.NODE_ENV === 'production';
   const allowedOrigins = [
     process.env.FRONTEND_URL,
-    'http://localhost:3000',
-    'http://localhost:3001',
+    ...parseConfiguredOrigins(process.env.CORS_ALLOWED_ORIGINS),
+    ...(!isProduction ? NON_PRODUCTION_LOCAL_ORIGINS : []),
     'https://universemvp.tech',
-    'http://universemvp.tech',
-  ].filter(Boolean) as string[];
+  ];
 
+  return allowedOrigins.includes(origin);
+}
+
+export const getCorsConfig = (): CorsOptions => {
   return {
     origin: (
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
     ) => {
-      if (!origin) {
+      if (!origin || isAllowedOrigin(origin)) {
         return callback(null, true);
-      }
-
-      try {
-        const parsed = new URL(origin);
-        const host = parsed.hostname;
-        const isLocal = host === 'localhost' || host === '127.0.0.1';
-        const isSecure = parsed.protocol === 'https:';
-
-        if (
-          (isLocal &&
-            (parsed.protocol === 'http:' || parsed.protocol === 'https:')) ||
-          (isSecure &&
-            (host === 'universemvp.tech' ||
-              host.endsWith('.universemvp.tech') ||
-              host === 'karazin.ua' ||
-              host.endsWith('.karazin.ua'))) ||
-          allowedOrigins.includes(origin)
-        ) {
-          return callback(null, true);
-        }
-      } catch {
-        // Ignore invalid URL
       }
 
       return callback(null, false);

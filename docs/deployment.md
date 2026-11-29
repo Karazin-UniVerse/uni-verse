@@ -25,11 +25,24 @@ Deployment is disabled until the repository variable `GCP_DEPLOY_ENABLED` is
 
 ### Existing data and startup behavior
 
-The backend Dockerfile runs `pnpm db:push` on every container start. CI does not
-change this behavior, pass database credentials to the build, or set
-`PRISMA_ACCEPT_DATA_LOSS`. Ensure that variable is absent or `false` in the
-existing service. Take a database backup and review Prisma schema changes before
-merging them. Deployments are **not** database backups or a migration system.
+The backend Dockerfile runs `node dist/main` without automatic `prisma db push`
+on container start. Schema history is tracked via Prisma migrations under
+`packages/backend/prisma/migrations/` (`00000000000000_init` baseline).
+
+Before deploying schema changes:
+
+- Take a database backup and review new Prisma migration SQL.
+- For an existing pre-migrations database, compare its tables, columns, types,
+  defaults, indexes, and constraints with the baseline migration SQL. If anything
+  differs, stop and reconcile the differences through reviewed changes that
+  preserve existing data. Verify again before proceeding.
+- Only when the schema matches, mark the baseline applied **once**:
+  `pnpm --filter @universe/backend db:migrate:resolve-init`
+- Apply reviewed pending migrations in a controlled release step:
+  `pnpm --filter @universe/backend db:migrate:deploy`
+
+CI does not apply schema changes automatically or pass database credentials to
+the build. Deployments are **not** database backups.
 
 Backend and frontend updates are sequential, not an atomic pair, so changes must
 remain compatible across revisions. New revisions are created with no traffic;
@@ -66,13 +79,28 @@ variables**, not secrets:
 | `GCP_DEPLOY_SERVICE_ACCOUNT`     | Deploy service account email printed in step 2                 |
 | `NEXT_PUBLIC_API_URL`            | `https://universe-backend-1038900190823.europe-west3.run.app`  |
 | `FRONTEND_URL`                   | `https://universe-frontend-1038900190823.europe-west3.run.app` |
-| `GOOGLE_CLIENT_ID`               | Optional web OAuth client ID; ask the Project coordinator      |
+| `GOOGLE_CLIENT_ID`               | Optional web OAuth client ID; ask the Project coordinator                                 |
+| `CORS_ALLOWED_ORIGINS`           | Optional comma-separated dev origins (e.g. `http://localhost:3000,https://localhost:3000`) |
+
+Although the Cloud Run services have separate `.run.app` origins, browser API
+requests target the portal's own same-origin `/api/*` prefix, which Next.js
+rewrites (`packages/uni-hub/next.config.ts`) proxy server-side to
+`NEXT_PUBLIC_API_URL`. Because auth cookies (`accessToken`, `refreshToken`) are
+returned on the portal origin without a `Domain` attribute, browsers store them
+as first-party cookies using `SameSite=Lax; Secure; HttpOnly` in production
+(compatible with Safari ITP and strict third-party cookie blocking). Keep the exact `FRONTEND_URL` (plus optional `CORS_ALLOWED_ORIGINS` on non-prod/remote-dev hosts) origin allowlist and `CsrfGuard` checks for cookie-authenticated requests.
 
 Use origins without trailing slashes for both URLs. `NEXT_PUBLIC_API_URL` must
-not end in `/api`: that is the backend Swagger route, not an API prefix.
-The workflow rejects `FRONTEND_URL` with a trailing slash or an explicit
-scheme-default port (`:443` for https, `:80` for http) before building images,
-because the backend compares that value with the browser's slash-free, port-free Origin.
+not end in `/api`: that is the backend Swagger route, not an API prefix, and
+Next.js bakes `rewrites()` from `NEXT_PUBLIC_API_URL` during the frontend image
+build (`Dockerfile.frontend`). The workflow rejects `FRONTEND_URL` with a
+trailing slash or an explicit scheme-default port (`:443` for https, `:80` for
+http) before building images, because the backend compares that value with the
+browser's slash-free, port-free Origin. CORS and the CSRF guard trust only
+`https://universemvp.tech`, `FRONTEND_URL`, and `CORS_ALLOWED_ORIGINS` (plus
+`http://localhost:3000`, `https://localhost:3000`, and `http://localhost:3001`
+outside production), so a new frontend address must be configured via those
+variables or added in `packages/backend/utils/cors.config.ts`.
 
 `GCP_DEPLOY_ENABLED` is a **repository** variable under **Settings → Secrets and
 variables → Actions → Variables**, not an environment variable. Leave it unset
@@ -207,8 +235,8 @@ Wait several minutes for IAM propagation. No service account JSON key,
    always skips deployment, even for a branch in this repository.
 4. Confirm both services and image digests in the deployment job summary.
 5. Test login and a real database-backed flow separately. The workflow's HTTP
-   probes check only frontend/Swagger availability, not database correctness,
-   Google login, or CORS behavior.
+   probes check only frontend and backend root endpoint availability, not
+   database correctness, Google login, or CORS behavior.
 
 Images use the checked-out commit SHA as their tag; Cloud Run receives immutable
 image digests. Deployment concurrency prevents overlapping deployments. Immediately
@@ -222,7 +250,7 @@ Runs beyond the 100-pending limit are canceled by GitHub.
 
 Existing Cloud Run env and secret references are preserved with
 `--update-env-vars`. CI changes only backend `FRONTEND_URL`, optional backend
-`GOOGLE_CLIENT_ID`, and frontend `NEXT_PUBLIC_API_URL`. It preserves existing
+`GOOGLE_CLIENT_ID` and `CORS_ALLOWED_ORIGINS`, and frontend `NEXT_PUBLIC_API_URL`. It preserves existing
 Google client configuration if the GitHub Client ID is empty. An empty ID still
 builds a frontend without the Google button; set the variable before deploying
 if Google login is required.
@@ -254,8 +282,8 @@ apply; Google login does not allow personal Gmail accounts.
   service account of each service, not just the deploy account.
 - **`403` on the availability probe:** an administrator must configure public
   invocation separately. CI deliberately lacks `run.services.setIamPolicy`.
-- **New revision fails at startup:** read Cloud Run logs, including Prisma
-  output. Do not enable `PRISMA_ACCEPT_DATA_LOSS` to force a deployment through.
+- **New revision fails at startup:** read Cloud Run logs for startup or
+  database connection errors. Keep `db push` out of container startup commands.
 - **Old revision still serves traffic:** CI explicitly routes traffic to the
   named revision created by the job after each successful update. A later manual rollback is
   overwritten by the next enabled deployment.

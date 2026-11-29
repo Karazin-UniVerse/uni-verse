@@ -1,19 +1,29 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { isLoggedIn } from '@core/utils/auth';
-import { safeStorage } from '@uni-hub/services/api.storage';
+import { clearUserSessionStorage, readSessionUser } from '@uni-hub/services/api.session';
 import { useGamificationStore } from '@uni-hub/store/useGamificationStore';
-import { parseJwt } from '@uni-hub/utils/jwt';
 
 export function useAuthProtection(userId: string | null): void {
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const verifySession = (): boolean => {
-      const token = safeStorage.getItem('accessToken');
+      const sessionUser = readSessionUser();
 
-      if (!isLoggedIn() || !token || !userId || parseJwt(token)?.sub !== userId) {
+      if (isLoggedIn() && !sessionUser) {
+        clearUserSessionStorage();
+        queryClient.clear();
+        router.replace('/login');
+
+        return false;
+      }
+
+      if (!isLoggedIn() || !sessionUser || !userId || sessionUser.id !== userId) {
         useGamificationStore.getState().setActiveUser(null);
+        queryClient.clear();
         router.replace('/login');
 
         return false;
@@ -25,7 +35,7 @@ export function useAuthProtection(userId: string | null): void {
     verifySession();
 
     const onStorage = (event: StorageEvent): void => {
-      if (!event.key || event.key === 'accessToken' || event.key === 'isLoggedIn') {
+      if (!event.key || event.key === 'sessionUser' || event.key === 'isLoggedIn') {
         verifySession();
       }
     };
@@ -35,5 +45,5 @@ export function useAuthProtection(userId: string | null): void {
     return () => {
       window.removeEventListener('storage', onStorage);
     };
-  }, [userId, router]);
+  }, [userId, router, queryClient]);
 }

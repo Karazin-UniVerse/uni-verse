@@ -1,4 +1,5 @@
 import { AUTH_ERROR } from '@core/constants/auth';
+import { RESPONSE_CODES } from '@core/constants/response-codes';
 import type { FormatMessage } from '@uni-hub/i18n/LanguageContext';
 import { en, uk, type TranslationKey } from '@uni-hub/i18n/translations';
 import { getErrorMessage } from '@uni-hub/services/api';
@@ -19,10 +20,27 @@ const AUTH_ERROR_KEY_MAP: Record<string, TranslationKey> = {
 
 export type AuthErrorState = { readonly key: TranslationKey } | { readonly message: string } | null;
 
+// Matched by status, not text: the throttler's English message would otherwise reach the UI untranslated.
+function isTooManyRequests(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  const status = RESPONSE_CODES.TOO_MANY_REQUESTS;
+
+  return (
+    error.message.endsWith(`(HTTP ${status})`) || error.message.startsWith(`HTTP error ${status}`)
+  );
+}
+
 /**
  * Resolves an auth error into a translation-key state when possible so UI errors track language switches.
  */
 export function resolveAuthError(error: unknown, fallbackKey: TranslationKey): AuthErrorState {
+  if (isTooManyRequests(error)) {
+    return { key: 'login.errors.tooManyAttempts' };
+  }
+
   const rawMessage = getErrorMessage(error, '');
 
   if (!rawMessage) {
