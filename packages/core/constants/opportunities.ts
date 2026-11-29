@@ -65,6 +65,7 @@ export const MAX_APPLICATION_REAPPLIES = 3 as const;
 export const OPPORTUNITY_ERROR = {
   ALREADY_APPLIED: 'opportunities.errors.alreadyApplied',
   CHANGES_REQUIRED: 'opportunities.errors.changesRequired',
+  LIFECYCLE_CONFLICT: 'opportunities.errors.lifecycleConflict',
   REAPPLY_LIMIT_REACHED: 'opportunities.errors.reapplyLimitReached',
   INVALID_STATUS_TRANSITION: 'opportunities.errors.invalidStatusTransition',
 } as const;

@@ -230,10 +230,14 @@ export class OpportunitiesService {
   private async notifyModerators(
     opportunityId: string,
     opportunityTitle: string,
+    ownerId: string,
   ): Promise<void> {
     try {
       const moderators = await this.prisma.user.findMany({
-        where: { roles: { has: Role.OPPORTUNITIES_MODERATOR } },
+        where: {
+          roles: { has: Role.OPPORTUNITIES_MODERATOR },
+          id: { not: ownerId },
+        },
         select: { id: true },
       });
 
@@ -455,7 +459,11 @@ export class OpportunitiesService {
       });
     } catch (error) {
       if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
-        throw new ConflictException(OPPORTUNITY_ERROR.CHANGES_REQUIRED);
+        throw new ConflictException(
+          dto.lifecycleState === undefined
+            ? OPPORTUNITY_ERROR.CHANGES_REQUIRED
+            : OPPORTUNITY_ERROR.LIFECYCLE_CONFLICT,
+        );
       }
 
       throw error;
@@ -465,7 +473,7 @@ export class OpportunitiesService {
       opportunity.status === OpportunityStatus.PUBLISHED &&
       hasContentChanges
     ) {
-      await this.notifyModerators(id, updated.title);
+      await this.notifyModerators(id, updated.title, opportunity.ownerId);
     }
 
     const { shouldNotify, hasLifecycleChanged } = getSubscriberUpdateMeta({
@@ -584,13 +592,17 @@ export class OpportunitiesService {
       throw error;
     }
 
-    await this.notifyModerators(id, updatedOpportunity.title);
+    await this.notifyModerators(
+      id,
+      updatedOpportunity.title,
+      opportunity.ownerId,
+    );
 
     return updatedOpportunity;
   }
 
   /**
-   * Update the lifecycle state of an opportunity (e.g., ACTIVE, CLOSED).
+   * Update the lifecycle state of an opportunity.
    */
   async changeLifecycleState(
     userId: string,
@@ -624,9 +636,7 @@ export class OpportunitiesService {
       });
     } catch (error) {
       if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
-        throw new ConflictException(
-          'Opportunity was modified. Reload and retry.',
-        );
+        throw new ConflictException(OPPORTUNITY_ERROR.LIFECYCLE_CONFLICT);
       }
 
       throw error;

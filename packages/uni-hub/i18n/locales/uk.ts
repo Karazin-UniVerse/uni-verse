@@ -17,8 +17,11 @@ export const uk = {
   'login.hidePassword': 'Сховати пароль',
   'login.success': 'Вхід виконано успішно',
   'login.googleError': 'Помилка входу через Google',
-  'login.errors.corporateDomainRequired': 'Увійдіть з поштою @student.karazin.ua або @karazin.ua',
+  'auth.logoutError': 'Не вдалося вийти з акаунта. Спробуйте ще раз.',
+  'login.errors.corporateDomainRequired':
+    'Увійдіть із корпоративної пошти під доменом @student.karazin.ua або @karazin.ua',
   'login.errors.moodleAlreadyLinked': 'Цей акаунт Moodle вже прив’язаний до іншого користувача.',
+  'login.errors.tooManyAttempts': 'Забагато спроб входу. Зачекайте хвилину й спробуйте ще раз.',
   'login.linkMoodleTitle': "Прив'язка акаунта Moodle",
   'login.linkMoodleHint':
     'Щоб завантажити ваші курси, розклад та оцінки, введіть логін і пароль від Moodle. Це необхідно зробити лише один раз — надалі вхід виконуватиметься через Google в один клік.',
@@ -262,6 +265,7 @@ export const uk = {
   'assignmentDetail.description': 'Опис',
   'assignmentDetail.attachedFiles': 'Прикріплені файли',
   'assignmentDetail.download': 'Завантажити',
+  'assignmentDetail.downloadError': 'Не вдалося завантажити файл',
   'assignmentDetail.submissionStatus': 'Статус здачі',
   'assignmentDetail.status': 'Статус',
   'assignmentDetail.grade': 'Оцінка',
@@ -439,14 +443,15 @@ export const uk = {
   'opportunities.contactHint': 'Пошту з вашого профілю буде показано автоматично.',
   'opportunities.errors.changesRequired':
     'Перед повторним надсиланням змініть назву, опис, контакти або умови оплати можливості.',
+  'opportunities.errors.lifecycleConflict':
+    'Можливість було змінено. Оновіть сторінку та спробуйте ще раз.',
   'opportunities.errors.alreadyApplied': 'Ви вже подали заявку на цю можливість.',
   'opportunities.errors.reapplyLimitReached':
     'Ви вже подавали відгук на цю можливість повторно максимальну кількість разів ({limit}).',
   'opportunities.errors.invalidStatusTransition':
     'Статус цього відгуку вже змінено, оновіть список.',
   'opportunities.tabs.favorites': 'Обрані',
-  'opportunities.favorites.add': 'Додати до обраного',
-  'opportunities.favorites.remove': 'Видалити з обраного',
+  'opportunities.favorites.toggle': 'Зберегти в обране',
   'opportunities.favorites.empty': 'Ви ще не додали жодної можливості до обраного.',
   'opportunities.favorites.loadError': 'Не вдалося завантажити обрані можливості.',
   'opportunities.filteredEmpty': 'Можливостей за обраними фільтрами не знайдено.',
@@ -496,6 +501,8 @@ export const uk = {
   'opportunities.toast.rejected': 'Можливість відхилено',
   'opportunities.toast.requiresChanges': 'Можливість повернуто на доопрацювання автору',
   'opportunities.toast.moderateError': 'Помилка модерації',
+  'opportunities.toast.favoriteAdded': 'Додано до обраного. Ви отримуватимете оновлення.',
+  'opportunities.toast.favoriteRemoved': 'Видалено з обраного.',
   'common.error.load': 'Не вдалося завантажити дані',
   'common.error.retry': 'Спробувати знову',
   'opportunities.card.defaultOwner': 'Каразінський університет',
@@ -702,8 +709,11 @@ export const uk = {
     'Можливість «{opportunityTitle}» надіслано на перевірку.',
   'notifications.opportunityUpdated.title': 'Оновлення обраної можливості',
   'notifications.opportunityUpdated.message': 'Можливість «{opportunityTitle}» оновлено.',
-  'notifications.opportunityUpdated.messageWithLifecycle':
-    'Можливість «{opportunityTitle}» оновлено: {lifecycleState}.',
+  'notifications.opportunityLifecycle.START': 'Можливість «{opportunityTitle}» розпочалась',
+  'notifications.opportunityLifecycle.ACTIVE': 'Можливість «{opportunityTitle}» тепер активна',
+  'notifications.opportunityLifecycle.PAUSED': 'Можливість «{opportunityTitle}» призупинена',
+  'notifications.opportunityLifecycle.COMPLETED': 'Можливість «{opportunityTitle}» завершена',
+  'notifications.opportunityLifecycle.CANCELLED': 'Можливість «{opportunityTitle}» скасована',
   'notifications.opportunityModerated.title': 'Результат модерації можливості',
   'notifications.opportunityModerated.message': 'Можливість «{opportunityTitle}» {action}.',
   'notifications.opportunityModerated.messageWithComment':

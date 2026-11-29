@@ -142,6 +142,21 @@ describe('OpportunitiesService', () => {
     jest.restoreAllMocks();
   });
 
+  const mockModeratorLookup = (moderatorIds: string[]): void => {
+    jest.spyOn(prisma.user, 'findMany').mockImplementation(((
+      args: Prisma.UserFindManyArgs,
+    ) => {
+      const excludedId = (args.where?.id as Prisma.StringFilter | undefined)
+        ?.not;
+
+      return Promise.resolve(
+        moderatorIds
+          .filter((moderatorId) => moderatorId !== excludedId)
+          .map((moderatorId) => ({ id: moderatorId })),
+      );
+    }) as unknown as typeof prisma.user.findMany);
+  };
+
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
@@ -401,6 +416,26 @@ describe('OpportunitiesService', () => {
   });
 
   describe('update', () => {
+    it('returns the lifecycle conflict message for a stale update that changes the lifecycle state', async () => {
+      jest.spyOn(service, 'findOne').mockResolvedValue({
+        ...publishedOpportunity,
+        owner: { id: 'owner', name: 'Organizer', email: 'owner@example.com' },
+        tags: [],
+      });
+      jest
+        .spyOn(prisma.opportunity, 'update')
+        .mockRejectedValue({ code: 'P2025' });
+
+      await expect(
+        service.update('owner', publishedOpportunity.id, {
+          lifecycleState: 'PAUSED',
+        }),
+      ).rejects.toMatchObject({
+        constructor: ConflictException,
+        message: OPPORTUNITY_ERROR.LIFECYCLE_CONFLICT,
+      });
+    });
+
     it.each(Object.values(OpportunityStatus))(
       'should reject a stale owner edit from %s without bypassing moderation',
       async (status) => {
@@ -422,9 +457,10 @@ describe('OpportunitiesService', () => {
             title: 'Unreviewed title',
             tags: [OpportunityTag.IT],
           }),
-        ).rejects.toThrow(
-          new ConflictException(OPPORTUNITY_ERROR.CHANGES_REQUIRED),
-        );
+        ).rejects.toMatchObject({
+          constructor: ConflictException,
+          message: OPPORTUNITY_ERROR.CHANGES_REQUIRED,
+        });
         expect(prisma.opportunity.update).toHaveBeenCalledWith(
           expect.objectContaining({
             where: {
@@ -507,6 +543,31 @@ describe('OpportunitiesService', () => {
           userId: 'mod-1',
           type: 'OPPORTUNITY_READY_FOR_REVIEW',
           link: '/opportunities/1',
+        }),
+      );
+    });
+
+    it('does not send READY_FOR_REVIEW to an owner who is also a moderator after editing a published opportunity', async () => {
+      jest.spyOn(prisma.opportunity, 'findUnique').mockResolvedValue({
+        ...publishedOpportunity,
+        title: 'old',
+      });
+      jest.spyOn(prisma.opportunity, 'update').mockResolvedValue({
+        ...publishedOpportunity,
+        title: 'new',
+        status: 'READY_FOR_REVIEW',
+      });
+      mockModeratorLookup(['owner', 'other-moderator']);
+
+      await service.update('owner', publishedOpportunity.id, {
+        title: 'new',
+      });
+
+      expect(notificationsService.createNotification).toHaveBeenCalledTimes(1);
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'other-moderator',
+          type: 'OPPORTUNITY_READY_FOR_REVIEW',
         }),
       );
     });
@@ -694,6 +755,39 @@ describe('OpportunitiesService', () => {
   });
 
   describe('moderate', () => {
+    it.each(Object.values(OPPORTUNITY_MODERATE_ACTION))(
+      'notifies an owner who is also a moderator when another moderator applies %s',
+      async (action) => {
+        jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({
+          roles: [Role.OPPORTUNITIES_MODERATOR],
+        } as Awaited<ReturnType<typeof prisma.user.findUnique>>);
+        jest.spyOn(prisma.opportunity, 'findUnique').mockResolvedValue({
+          ...publishedOpportunity,
+          status: OpportunityStatus.READY_FOR_REVIEW,
+        });
+        jest
+          .spyOn(prisma.opportunity, 'update')
+          .mockResolvedValue(publishedOpportunity);
+
+        await service.moderate('other-moderator', publishedOpportunity.id, {
+          action,
+          comment: 'Moderator comment',
+        });
+
+        expect(notificationsService.createNotification).toHaveBeenCalledWith({
+          userId: publishedOpportunity.ownerId,
+          type: NOTIFICATION_TYPE.OPPORTUNITY_MODERATED,
+          title: 'notifications.opportunityModerated.title',
+          message: JSON.stringify({
+            opportunityTitle: publishedOpportunity.title,
+            action,
+            comment: 'Moderator comment',
+          }),
+          link: `/opportunities/${publishedOpportunity.id}`,
+        });
+      },
+    );
+
     it.each([
       OPPORTUNITY_MODERATE_ACTION.REJECT,
       OPPORTUNITY_MODERATE_ACTION.REQUIRE_CHANGES,
@@ -1537,7 +1631,10 @@ describe('OpportunitiesService', () => {
         data: { status: 'READY_FOR_REVIEW', moderationComment: null },
       });
       expect(prisma.user.findMany).toHaveBeenCalledWith({
-        where: { roles: { has: Role.OPPORTUNITIES_MODERATOR } },
+        where: {
+          roles: { has: Role.OPPORTUNITIES_MODERATOR },
+          id: { not: 'user-1' },
+        },
         select: { id: true },
       });
       expect(notificationsService.createNotification).toHaveBeenCalledTimes(2);
@@ -1566,6 +1663,32 @@ describe('OpportunitiesService', () => {
         service.changeStatus('user-1', '1', 'READY_FOR_REVIEW'),
       ).rejects.toThrow('Status DB error');
     });
+
+    it('does not send READY_FOR_REVIEW to an owner who is also a moderator', async () => {
+      jest.spyOn(prisma.opportunity, 'findUnique').mockResolvedValue({
+        ...publishedOpportunity,
+        status: 'DRAFT',
+      });
+      jest.spyOn(prisma.opportunity, 'update').mockResolvedValue({
+        ...publishedOpportunity,
+        status: 'READY_FOR_REVIEW',
+      });
+      mockModeratorLookup(['owner', 'other-moderator']);
+
+      await service.changeStatus(
+        'owner',
+        publishedOpportunity.id,
+        'READY_FOR_REVIEW',
+      );
+
+      expect(notificationsService.createNotification).toHaveBeenCalledTimes(1);
+      expect(notificationsService.createNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'other-moderator',
+          type: 'OPPORTUNITY_READY_FOR_REVIEW',
+        }),
+      );
+    });
   });
 
   describe('changeLifecycleState', () => {
@@ -1575,10 +1698,10 @@ describe('OpportunitiesService', () => {
         id: '1',
         status: 'PUBLISHED',
         ownerId: 'other',
-      } as any);
+      });
 
       await expect(
-        service.changeLifecycleState('user-1', '1', 'ACTIVE' as any),
+        service.changeLifecycleState('user-1', '1', 'ACTIVE'),
       ).rejects.toThrow(ForbiddenException);
     });
 
@@ -1588,12 +1711,12 @@ describe('OpportunitiesService', () => {
         id: '1',
         status: 'PUBLISHED',
         ownerId: 'user-1',
-      } as any);
+      });
       jest.spyOn(prisma.opportunity, 'update').mockResolvedValue({
         ...publishedOpportunity,
         id: '1',
         lifecycleState: 'PAUSED',
-      } as any);
+      });
 
       const result = await service.changeLifecycleState(
         'user-1',
@@ -1620,12 +1743,12 @@ describe('OpportunitiesService', () => {
         id: '1',
         status: 'PUBLISHED',
         ownerId: 'user-1',
-      } as any);
+      });
       jest.spyOn(prisma.opportunity, 'update').mockResolvedValue({
         ...publishedOpportunity,
         id: '1',
         lifecycleState: 'ACTIVE',
-      } as any);
+      });
 
       const result = await service.changeLifecycleState(
         'user-1',
@@ -1658,7 +1781,10 @@ describe('OpportunitiesService', () => {
 
       await expect(
         service.changeLifecycleState('user-1', '1', 'PAUSED'),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toMatchObject({
+        constructor: ConflictException,
+        message: OPPORTUNITY_ERROR.LIFECYCLE_CONFLICT,
+      });
     });
 
     it('rethrows unexpected database errors during lifecycle change', async () => {
