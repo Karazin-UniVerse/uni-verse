@@ -1,29 +1,14 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
-import {
-  IsInt,
-  IsNotEmpty,
-  IsString,
-  Matches,
-  Max,
-  Min,
-} from 'class-validator';
-import {
-  ACADEMIC_YEAR_PATTERN,
-  SEMESTERS_PER_YEAR,
-} from '@universe/core/constants/timetable';
+import { ApiProperty, OmitType } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsInt, Max, Min } from 'class-validator';
+import { SEMESTERS_PER_YEAR } from '@universe/core/constants/timetable';
 import type { GetSemesterCalendarQueryRequest } from '@universe/core/types/timetable';
+import { SemesterScopeDto } from './semester-scope.dto';
 
-export class GetSemesterCalendarQueryDto implements GetSemesterCalendarQueryRequest {
-  @ApiProperty({ description: 'Academic year (e.g. 2026/2027)' })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @IsNotEmpty()
-  @Matches(ACADEMIC_YEAR_PATTERN)
-  academicYear: string;
-
+export class GetSemesterCalendarQueryDto
+  extends OmitType(SemesterScopeDto, ['semester'] as const)
+  implements GetSemesterCalendarQueryRequest
+{
   @ApiProperty({
     description: 'Semester number (1 or 2)',
     minimum: 1,
