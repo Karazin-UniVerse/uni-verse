@@ -111,4 +111,22 @@ describe('UNA Select Component', () => {
 
     expect(select).toHaveClass('custom-select-test');
   });
+
+  it('should forward the disabled attribute when disabled is true', () => {
+    const handleChange = vi.fn();
+
+    render(
+      <Select
+        value="ua"
+        onChange={handleChange}
+        options={defaultOptions}
+        disabled
+        aria-label="Disabled selector"
+      />,
+    );
+
+    const select = screen.getByRole('combobox', { name: /disabled selector/i });
+
+    expect(select).toBeDisabled();
+  });
 });
