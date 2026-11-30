@@ -1,9 +1,44 @@
 import { getPrismaErrorCode, getPrismaErrorName } from '../utils/prisma-error';
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { User, Role } from '@universe/database';
+import * as bcrypt from 'bcrypt';
+import { BCRYPT_SALT_ROUNDS } from '../constants/auth';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateUserDto, UpdateUserDto } from './user-dto';
+import { CreateUserDto, SelfUpdateUserDto, UpdateUserDto } from './user-dto';
 import { randomUUID } from 'node:crypto';
+
+function assertPairedMoodleCredentials(
+  token: string | null | undefined,
+  moodleId: string | null | undefined,
+): void {
+  if (token === undefined && moodleId === undefined) {
+    return;
+  }
+
+  const hasToken = Boolean(token?.trim());
+  const hasMoodleId = Boolean(moodleId?.trim());
+
+  if (
+    token === undefined ||
+    moodleId === undefined ||
+    hasToken !== hasMoodleId
+  ) {
+    throw new BadRequestException(
+      'Moodle token and moodleId must be set or cleared together',
+    );
+  }
+}
+
+// The in-memory store only serves offline demos and tests; in production a database failure must surface instead of creating ghost users.
+function rethrowInProduction(error: unknown): void {
+  if (process.env.NODE_ENV === 'production') {
+    throw error;
+  }
+}
 
 @Injectable()
 export class UserService {
@@ -27,7 +62,9 @@ export class UserService {
   async getAllUsers(): Promise<User[]> {
     try {
       return await this.prisma.user.findMany();
-    } catch {
+    } catch (error: unknown) {
+      rethrowInProduction(error);
+
       return Array.from(this.inMemoryUsers.values());
     }
   }
@@ -35,7 +72,9 @@ export class UserService {
   async findByEmail(email: string): Promise<User | null> {
     try {
       return await this.prisma.user.findUnique({ where: { email } });
-    } catch {
+    } catch (error: unknown) {
+      rethrowInProduction(error);
+
       return this.findInMemoryBy('email', email);
     }
   }
@@ -43,7 +82,9 @@ export class UserService {
   async findByMoodleId(moodleId: string): Promise<User | null> {
     try {
       return await this.prisma.user.findFirst({ where: { moodleId } });
-    } catch {
+    } catch (error: unknown) {
+      rethrowInProduction(error);
+
       return this.findInMemoryBy('moodleId', moodleId);
     }
   }
@@ -51,12 +92,16 @@ export class UserService {
   async findById(id: string): Promise<User | null> {
     try {
       return await this.prisma.user.findUnique({ where: { id } });
-    } catch {
+    } catch (error: unknown) {
+      rethrowInProduction(error);
+
       return this.inMemoryUsers.get(id) ?? null;
     }
   }
 
   async createUser(createUserDto: CreateUserDto): Promise<User> {
+    assertPairedMoodleCredentials(createUserDto.token, createUserDto.moodleId);
+
     try {
       return await this.prisma.user.create({
         data: {
@@ -71,6 +116,8 @@ export class UserService {
       if (code === 'P2002' || name === 'PrismaClientValidationError') {
         throw err;
       }
+
+      rethrowInProduction(err);
 
       // Fallback: When Prisma/PostgreSQL is disconnected (offline demo/testing),
       // store user in-memory with generated UUID and current timestamp.
@@ -96,7 +143,9 @@ export class UserService {
   async deleteUser(id: string): Promise<User> {
     try {
       return await this.prisma.user.delete({ where: { id } });
-    } catch {
+    } catch (error: unknown) {
+      rethrowInProduction(error);
+
       const existing = this.inMemoryUsers.get(id);
 
       if (!existing) {
@@ -109,12 +158,49 @@ export class UserService {
     }
   }
 
+  async replaceRefreshHash(
+    id: string,
+    expected: string,
+    next: string | null,
+  ): Promise<boolean> {
+    try {
+      const result = await this.prisma.user.updateMany({
+        where: { id, refreshToken: expected },
+        data: { refreshToken: next },
+      });
+
+      return result.count === 1;
+    } catch (error: unknown) {
+      rethrowInProduction(error);
+
+      const user = this.inMemoryUsers.get(id);
+
+      if (!user) {
+        throw error;
+      }
+
+      if (user.refreshToken !== expected) {
+        return false;
+      }
+
+      this.inMemoryUsers.set(id, {
+        ...user,
+        refreshToken: next,
+        updatedAt: new Date(),
+      });
+
+      return true;
+    }
+  }
+
   async updateUser(
     id: string,
     updateUserDto: Partial<
       UpdateUserDto & { refreshToken?: string | null; roles?: Role[] }
     >,
   ): Promise<User> {
+    assertPairedMoodleCredentials(updateUserDto.token, updateUserDto.moodleId);
+
     try {
       return await this.prisma.user.update({
         where: { id },
@@ -124,6 +210,8 @@ export class UserService {
       if (getPrismaErrorCode(err) === 'P2025') {
         throw err;
       }
+
+      rethrowInProduction(err);
 
       const existing = this.inMemoryUsers.get(id);
 
@@ -141,6 +229,31 @@ export class UserService {
 
       return updated;
     }
+  }
+
+  async updateOwnProfile(
+    currentUserId: string,
+    targetUserId: string,
+    dto: SelfUpdateUserDto,
+  ): Promise<User> {
+    if (!currentUserId || currentUserId !== targetUserId) {
+      throw new ForbiddenException('You can only update your own profile');
+    }
+
+    const updatePayload: SelfUpdateUserDto = {};
+
+    if (dto.name !== undefined) {
+      updatePayload.name = dto.name;
+    }
+
+    if (dto.password) {
+      updatePayload.password = await bcrypt.hash(
+        dto.password,
+        BCRYPT_SALT_ROUNDS,
+      );
+    }
+
+    return this.updateUser(targetUserId, updatePayload);
   }
 
   async getUserTokenFromDB(email: string): Promise<string | null> {
