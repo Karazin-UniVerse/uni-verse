@@ -1,0 +1,404 @@
+import { isDeepStrictEqual } from 'node:util';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma, RescheduleRequestStatus, Role } from '@universe/database';
+import { DEFAULT_RESCHEDULE_PAGE_SIZE } from '@universe/core/constants/timetable';
+import type {
+  ListRescheduleRequestsQuery,
+  RescheduleProposalInput,
+  RescheduleRequestPage,
+  RescheduleRequestResponse,
+} from '@universe/core/types/timetable';
+import { PRISMA_ERROR_CODE } from '../constants/prisma';
+import { PrismaService } from '../prisma/prisma.service';
+import { getPrismaErrorCode } from '../utils/prisma-error';
+import { TimetableReschedulingService } from './timetable-rescheduling.service';
+import { toIsoDateString } from './timetable.helpers';
+import {
+  lockTimetableWrites,
+  runSerializableTransaction,
+} from './timetable-write-lock';
+
+const REQUEST_INCLUDE = {
+  requester: { select: { name: true } },
+  event: {
+    select: {
+      disciplineTitleSnapshot: true,
+      teachingAssignment: { select: { disciplineTitle: true } },
+    },
+  },
+  occurrences: { orderBy: [{ oldDate: 'asc' }, { eventId: 'asc' }] },
+} satisfies Prisma.TimetableRescheduleRequestInclude;
+
+type RequestRecord = Prisma.TimetableRescheduleRequestGetPayload<{
+  include: typeof REQUEST_INCLUDE;
+}>;
+
+function toResponse(record: RequestRecord): RescheduleRequestResponse {
+  return {
+    id: record.id,
+    eventId: record.eventId,
+    newDate: toIsoDateString(record.newDate),
+    newPair: record.newPair,
+    scope: record.scope,
+    reason: record.reason,
+    status: record.status,
+    requesterName: record.requester.name ?? '',
+    disciplineTitle:
+      record.event.disciplineTitleSnapshot ??
+      record.event.teachingAssignment.disciplineTitle,
+    createdAt: record.createdAt.toISOString(),
+    decidedAt: record.decidedAt?.toISOString() ?? null,
+    decisionExplanation: record.decisionExplanation,
+    changes: record.occurrences.map((entry) => ({
+      eventId: entry.eventId,
+      oldDate: toIsoDateString(entry.oldDate),
+      oldPair: entry.oldPair,
+      newDate: toIsoDateString(entry.newDate),
+      newPair: entry.newPair,
+    })),
+  };
+}
+
+async function sourceContext(
+  tx: Prisma.TransactionClient,
+  eventIds: string[],
+): Promise<Map<string, Prisma.InputJsonValue>> {
+  const events = await tx.timetableEvent.findMany({
+    where: { id: { in: eventIds } },
+    select: {
+      id: true,
+      date: true,
+      pair: true,
+      pairSpan: true,
+      isCancelled: true,
+      timetableVersionId: true,
+      teachingAssignmentId: true,
+      teacherIdSnapshot: true,
+      teachingTypeSnapshot: true,
+      timetableVersion: {
+        select: {
+          status: true,
+          semesterCalendarId: true,
+          automaticMakeupDates: true,
+          semesterCalendar: {
+            select: {
+              id: true,
+              startDate: true,
+              teachingWeeks: true,
+              excludedDates: true,
+              makeupSaturdays: true,
+            },
+          },
+        },
+      },
+      teachingAssignment: {
+        select: {
+          teacherId: true,
+          teachingType: true,
+          groupId: true,
+          subgroupId: true,
+          streamId: true,
+          isSaturdayOnly: true,
+          hasLateSlotAuthorization: true,
+          subgroup: { select: { academicGroupId: true } },
+          stream: {
+            select: {
+              groups: { select: { id: true }, orderBy: { id: 'asc' } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  return new Map(
+    events.map((event) => [
+      event.id,
+      JSON.parse(JSON.stringify(event)) as Prisma.InputJsonValue,
+    ]),
+  );
+}
+
+@Injectable()
+export class TimetableRescheduleRequestsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rescheduling: TimetableReschedulingService,
+  ) {}
+
+  async create(
+    userId: string,
+    input: RescheduleProposalInput,
+  ): Promise<RescheduleRequestResponse> {
+    try {
+      return await runSerializableTransaction(
+        this.prisma,
+        async (tx) => {
+          const proposal = await this.rescheduling.buildProposal({
+            tx,
+            input,
+            actorId: userId,
+            mode: 'INSTRUCTOR',
+          });
+          const context = await sourceContext(
+            tx,
+            proposal.changes.map((change) => change.eventId),
+          );
+          const occurrencesCreate = proposal.changes.map((change) => {
+            const eventContext = context.get(change.eventId);
+
+            if (!eventContext) {
+              throw new NotFoundException('Timetable event not found');
+            }
+
+            return {
+              ...change,
+              oldDate: new Date(change.oldDate),
+              newDate: new Date(change.newDate),
+              sourceContext: eventContext,
+            };
+          });
+          const record = await tx.timetableRescheduleRequest.create({
+            data: {
+              ...input,
+              newDate: new Date(input.newDate),
+              requesterId: userId,
+              occurrences: { create: occurrencesCreate },
+            },
+            include: REQUEST_INCLUDE,
+          });
+
+          return toResponse(record);
+        },
+        {
+          conflictMessage:
+            'Timetable changed concurrently; retry submitting request',
+        },
+      );
+    } catch (error) {
+      if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.FOREIGN_KEY) {
+        throw new BadRequestException(
+          'Referenced timetable event does not exist',
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  async listMine(
+    userId: string,
+    query: ListRescheduleRequestsQuery,
+  ): Promise<RescheduleRequestPage> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { roles: true },
+    });
+
+    if (!user?.roles.includes(Role.INSTRUCTOR)) {
+      throw new ForbiddenException('Instructor role required');
+    }
+
+    return this.list(
+      {
+        requesterId: userId,
+        ...(query.status ? { status: query.status } : {}),
+      },
+      query,
+    );
+  }
+
+  async listForReview(
+    query: ListRescheduleRequestsQuery,
+  ): Promise<RescheduleRequestPage> {
+    return this.list(query.status ? { status: query.status } : {}, query);
+  }
+
+  private async list(
+    where: Prisma.TimetableRescheduleRequestWhereInput,
+    query: ListRescheduleRequestsQuery,
+  ): Promise<RescheduleRequestPage> {
+    const page = query.page ?? 1;
+    const pageSize = query.pageSize ?? DEFAULT_RESCHEDULE_PAGE_SIZE;
+    const [records, total] = await this.prisma.$transaction([
+      this.prisma.timetableRescheduleRequest.findMany({
+        where,
+        include: REQUEST_INCLUDE,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.prisma.timetableRescheduleRequest.count({ where }),
+    ]);
+
+    return { items: records.map(toResponse), total, page, pageSize };
+  }
+
+  async approve(
+    requestId: string,
+    reviewerId: string,
+  ): Promise<RescheduleRequestResponse> {
+    return runSerializableTransaction(
+      this.prisma,
+      async (tx) => {
+        await this.assertAdminActor(tx, reviewerId);
+        await lockTimetableWrites(tx);
+
+        const request = await this.lockPendingRequest(tx, requestId);
+        const original = toResponse(request);
+        const context = await sourceContext(
+          tx,
+          original.changes.map((change) => change.eventId),
+        );
+
+        if (
+          request.occurrences.some(
+            (entry) =>
+              !isDeepStrictEqual(
+                context.get(entry.eventId),
+                entry.sourceContext,
+              ),
+          )
+        ) {
+          throw new ConflictException(
+            'Source events changed; submit a new request',
+          );
+        }
+
+        const proposal = await this.rebuildProposalForApproval({
+          tx,
+          original,
+          requesterId: request.requesterId,
+        });
+
+        if (!isDeepStrictEqual(proposal.changes, original.changes)) {
+          throw new ConflictException('Series changed; submit a new request');
+        }
+
+        await this.rescheduling.apply({
+          tx,
+          proposal,
+          actorId: reviewerId,
+          reason: request.reason,
+          requestId,
+        });
+
+        const updated = await tx.timetableRescheduleRequest.update({
+          where: { id: requestId },
+          data: {
+            status: RescheduleRequestStatus.APPROVED,
+            reviewerId,
+            decidedAt: new Date(),
+            decisionExplanation: null,
+          },
+          include: REQUEST_INCLUDE,
+        });
+
+        return toResponse(updated);
+      },
+      { conflictMessage: 'Timetable changed concurrently; retry the decision' },
+    );
+  }
+
+  async reject(
+    requestId: string,
+    reviewerId: string,
+    explanation: string,
+  ): Promise<RescheduleRequestResponse> {
+    return runSerializableTransaction(
+      this.prisma,
+      async (tx) => {
+        await this.assertAdminActor(tx, reviewerId);
+        await this.lockPendingRequest(tx, requestId);
+
+        const updated = await tx.timetableRescheduleRequest.update({
+          where: { id: requestId },
+          data: {
+            status: RescheduleRequestStatus.REJECTED,
+            reviewerId,
+            decidedAt: new Date(),
+            decisionExplanation: explanation,
+          },
+          include: REQUEST_INCLUDE,
+        });
+
+        return toResponse(updated);
+      },
+      { conflictMessage: 'Timetable changed concurrently; retry the decision' },
+    );
+  }
+
+  private async assertAdminActor(
+    tx: Prisma.TransactionClient,
+    reviewerId: string,
+  ): Promise<void> {
+    const actor = await tx.user.findUnique({
+      where: { id: reviewerId },
+      select: { roles: true },
+    });
+
+    if (!actor?.roles.includes(Role.ADMIN)) {
+      throw new ForbiddenException('Administrator role required');
+    }
+  }
+
+  private async lockPendingRequest(
+    tx: Prisma.TransactionClient,
+    requestId: string,
+  ): Promise<RequestRecord> {
+    await tx.$queryRaw`SELECT "id" FROM "TimetableRescheduleRequest" WHERE "id" = ${requestId} FOR UPDATE`;
+
+    const request = await tx.timetableRescheduleRequest.findUnique({
+      where: { id: requestId },
+      include: REQUEST_INCLUDE,
+    });
+
+    if (!request) {
+      throw new NotFoundException('Rescheduling request not found');
+    }
+
+    if (request.status !== RescheduleRequestStatus.PENDING) {
+      throw new ConflictException('Request already decided');
+    }
+
+    return request;
+  }
+
+  private async rebuildProposalForApproval({
+    tx,
+    original,
+    requesterId,
+  }: {
+    tx: Prisma.TransactionClient;
+    original: RescheduleRequestResponse;
+    requesterId: string;
+  }): Promise<
+    Awaited<ReturnType<TimetableReschedulingService['buildProposal']>>
+  > {
+    try {
+      return await this.rescheduling.buildProposal({
+        tx,
+        input: original,
+        actorId: requesterId,
+        mode: 'INSTRUCTOR',
+      });
+    } catch (proposalError) {
+      if (
+        proposalError instanceof BadRequestException ||
+        proposalError instanceof ForbiddenException
+      ) {
+        throw new ConflictException(
+          'Rescheduling request can no longer be applied',
+        );
+      }
+
+      throw proposalError;
+    }
+  }
+}
