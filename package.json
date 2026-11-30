@@ -51,7 +51,7 @@
     "husky": "^9.1.7",
     "knip": "6.48.0",
     "lint-staged": "^17.6.2",
-    "oxlint": "^1.94.0",
+    "oxlint": "^1.95.0",
     "prettier": "^3.10.1",
     "puppeteer-core": "^25.18.1",
     "react": "^19.3.1",
