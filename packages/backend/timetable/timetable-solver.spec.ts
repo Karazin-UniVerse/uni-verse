@@ -1,0 +1,158 @@
+import { EventEmitter } from 'node:events';
+import { HttpException, HttpStatus } from '@nestjs/common';
+import type {
+  GenerateTimetableParams,
+  GenerateTimetableResult,
+} from '@universe/core/types/timetable';
+
+class MockWorker extends EventEmitter {
+  terminate = jest.fn<Promise<number>, []>().mockResolvedValue(0);
+}
+
+const createdWorkers: MockWorker[] = [];
+const workerConstructorMock = jest.fn(() => {
+  const worker = new MockWorker();
+
+  createdWorkers.push(worker);
+
+  return worker;
+});
+
+jest.mock('node:worker_threads', () => ({
+  Worker: workerConstructorMock,
+}));
+
+import { TimetableSolverService } from './timetable-solver';
+
+describe('TimetableSolverService', () => {
+  let service: TimetableSolverService;
+
+  const sampleParams: GenerateTimetableParams = {
+    demands: [],
+    calendar: {
+      startDate: '2026-09-07',
+      teachingWeeks: 16,
+      excludedDates: [],
+      makeupSaturdays: [],
+    },
+    options: { timeoutMs: 1000 },
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    createdWorkers.length = 0;
+    service = new TimetableSolverService();
+  });
+
+  afterEach(async () => {
+    jest.useRealTimers();
+    await service.onModuleDestroy();
+  });
+
+  it('resolves when the worker posts a result and terminates cleanly', async () => {
+    const expected: GenerateTimetableResult = {
+      ok: true,
+      candidates: [],
+      diagnostics: { statesExplored: 1, timeMs: 2 },
+    };
+
+    const runPromise = service.run(sampleParams, false);
+    const worker = createdWorkers[0];
+
+    worker.emit('message', expected);
+
+    await expect(runPromise).resolves.toEqual(expected);
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+    expect(() =>
+      worker.emit('error', new Error('late teardown')),
+    ).not.toThrow();
+  });
+
+  it('rejects when the worker emits an error event', async () => {
+    const runPromise = service.run(sampleParams, false);
+    const worker = createdWorkers[0];
+
+    worker.emit('error', new Error('Worker crashed'));
+
+    await expect(runPromise).rejects.toThrow('Worker crashed');
+  });
+
+  it('rejects when the worker exits before posting a result', async () => {
+    const runPromise = service.run(sampleParams, false);
+    const worker = createdWorkers[0];
+
+    worker.emit('exit', 1);
+
+    await expect(runPromise).rejects.toThrow(
+      'Timetable worker exited before returning a result (code 1)',
+    );
+  });
+
+  it('times out, terminates the worker, and absorbs late error events', async () => {
+    jest.useFakeTimers();
+
+    const runPromise = service.run(sampleParams, true);
+    const worker = createdWorkers[0];
+
+    worker.terminate.mockRejectedValueOnce(new Error('terminate failed'));
+    jest.advanceTimersByTime(6000);
+
+    await expect(runPromise).rejects.toThrow('Timetable worker timed out');
+    expect(worker.terminate).toHaveBeenCalledTimes(1);
+    expect(() => worker.emit('error', new Error('late error'))).not.toThrow();
+  });
+
+  it('enforces the max 2 concurrent workers limit', async () => {
+    const first = service.run(sampleParams, false);
+    const second = service.run(sampleParams, false);
+
+    await expect(service.run(sampleParams, false)).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+    });
+
+    try {
+      await service.run(sampleParams, false);
+    } catch (error) {
+      expect(error).toBeInstanceOf(HttpException);
+    }
+
+    const okResult: GenerateTimetableResult = {
+      ok: true,
+      candidates: [],
+      diagnostics: { statesExplored: 0, timeMs: 0 },
+    };
+
+    createdWorkers[0].emit('message', okResult);
+    createdWorkers[1].emit('message', okResult);
+    await Promise.all([first, second]);
+  });
+
+  it('terminates all active workers on module destroy', async () => {
+    const first = service.run(sampleParams, false);
+    const second = service.run(sampleParams, false);
+
+    // Attach catch handlers because onModuleDestroy terminates without resolving promises.
+    void first.catch(() => undefined);
+    void second.catch(() => undefined);
+
+    expect(createdWorkers).toHaveLength(2);
+
+    await service.onModuleDestroy();
+
+    expect(createdWorkers[0].terminate).toHaveBeenCalledTimes(1);
+    expect(createdWorkers[1].terminate).toHaveBeenCalledTimes(1);
+    expect(() =>
+      createdWorkers[0].emit('error', new Error('after destroy')),
+    ).not.toThrow();
+
+    // Capacity is freed after destroy.
+    const third = service.run(sampleParams, false);
+
+    createdWorkers[2].emit('message', {
+      ok: true,
+      candidates: [],
+      diagnostics: { statesExplored: 0, timeMs: 0 },
+    });
+    await expect(third).resolves.toMatchObject({ ok: true });
+  });
+});
