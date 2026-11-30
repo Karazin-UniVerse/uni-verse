@@ -1,0 +1,513 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  Prisma,
+  Role,
+  TimetableStatus,
+  type TeachingAssignment,
+} from '@universe/database';
+import { MS_PER_DAY } from '@universe/core/constants/timetable';
+import type {
+  ArchiveTeachingAssignmentResponse,
+  TeachingAssignmentResponse,
+} from '@universe/core/types/timetable';
+import { getPairInstants } from '@universe/core/utils/timetable-calendar';
+import { checkTimetableConflicts } from '@universe/core/utils/timetable-conflicts';
+import { PRISMA_ERROR_CODE } from '../constants/prisma';
+import { PrismaService } from '../prisma/prisma.service';
+import { getPrismaErrorCode } from '../utils/prisma-error';
+import type {
+  CreateTeachingAssignmentDto,
+  UpdateTeachingAssignmentDto,
+} from './dto';
+import {
+  EVENT_ASSIGNMENT_INCLUDE,
+  loadConfirmedUnavailability,
+  parseMakeupSaturdayDates,
+  resolveSubgroupTarget,
+  TEACHING_ASSIGNMENT_INCLUDE,
+  toIsoDateString,
+  toScheduledEvent,
+  toTeachingAssignmentResponse,
+} from './timetable.helpers';
+import {
+  lockTimetableWrites,
+  runSerializableTransaction,
+} from './timetable-write-lock';
+
+const MISSING_REFERENCE_MESSAGE = 'Referenced record does not exist';
+
+type ResolvedTargets = {
+  groupId: string | null;
+  subgroupId: string | null;
+  streamId: string | null;
+};
+
+function rethrowMissingReference(error: unknown): never {
+  if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.FOREIGN_KEY) {
+    throw new BadRequestException(MISSING_REFERENCE_MESSAGE);
+  }
+
+  throw error;
+}
+
+function assertExclusiveParticipants(
+  groupId: string | null | undefined,
+  subgroupId: string | null | undefined,
+  streamId: string | null | undefined,
+): void {
+  if (streamId && (groupId || subgroupId)) {
+    throw new BadRequestException(
+      'Stream assignments cannot specify groupId or subgroupId',
+    );
+  }
+}
+
+async function resolveUpdateTargets(
+  tx: Prisma.TransactionClient,
+  existing: TeachingAssignment,
+  dto: UpdateTeachingAssignmentDto,
+): Promise<ResolvedTargets> {
+  const hasStreamInput = dto.streamId !== undefined && dto.streamId !== null;
+  const hasGroupInput =
+    (dto.groupId !== undefined && dto.groupId !== null) ||
+    (dto.subgroupId !== undefined && dto.subgroupId !== null);
+
+  assertExclusiveParticipants(dto.groupId, dto.subgroupId, dto.streamId);
+
+  let nextGroupId =
+    dto.groupId !== undefined ? dto.groupId || null : existing.groupId;
+  let nextSubgroupId =
+    dto.subgroupId !== undefined ? dto.subgroupId || null : existing.subgroupId;
+  let nextStreamId =
+    dto.streamId !== undefined ? dto.streamId || null : existing.streamId;
+
+  if (hasStreamInput) {
+    nextGroupId = null;
+    nextSubgroupId = null;
+  } else if (hasGroupInput) {
+    nextStreamId = null;
+  }
+
+  nextGroupId = await resolveSubgroupTarget({
+    db: tx,
+    subgroupId: nextSubgroupId,
+    groupId: nextGroupId,
+  });
+
+  if (!nextGroupId && !nextSubgroupId && !nextStreamId) {
+    throw new BadRequestException(
+      'Teaching assignment must specify at least one of groupId, subgroupId, or streamId',
+    );
+  }
+
+  return {
+    groupId: nextGroupId,
+    subgroupId: nextSubgroupId,
+    streamId: nextStreamId,
+  };
+}
+
+function buildAssignmentUpdateData(
+  dto: UpdateTeachingAssignmentDto,
+  targets: ResolvedTargets,
+): Prisma.TeachingAssignmentUncheckedUpdateInput {
+  const data: Prisma.TeachingAssignmentUncheckedUpdateInput = {
+    groupId: targets.groupId,
+    subgroupId: targets.subgroupId,
+    streamId: targets.streamId,
+  };
+
+  if (dto.curriculumPlanId !== undefined) {
+    data.curriculumPlanId = dto.curriculumPlanId;
+  }
+
+  if (dto.disciplineTitle !== undefined) {
+    data.disciplineTitle = dto.disciplineTitle.trim();
+  }
+
+  if (dto.teachingType !== undefined) {
+    data.teachingType = dto.teachingType;
+  }
+
+  if (dto.academicHours !== undefined) {
+    data.academicHours = dto.academicHours;
+  }
+
+  if (dto.teacherId !== undefined) {
+    data.teacherId = dto.teacherId;
+  }
+
+  if (dto.isSaturdayOnly !== undefined) {
+    data.isSaturdayOnly = dto.isSaturdayOnly;
+  }
+
+  if (dto.hasLateSlotAuthorization !== undefined) {
+    data.hasLateSlotAuthorization = dto.hasLateSlotAuthorization;
+  }
+
+  if (dto.meetingUrl !== undefined) {
+    data.meetingUrl = dto.meetingUrl || null;
+  }
+
+  return data;
+}
+
+@Injectable()
+export class TimetableAssignmentsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async createTeachingAssignment(
+    dto: CreateTeachingAssignmentDto,
+  ): Promise<TeachingAssignmentResponse> {
+    if (!dto.groupId && !dto.subgroupId && !dto.streamId) {
+      throw new BadRequestException(
+        'Teaching assignment must specify at least one of groupId, subgroupId, or streamId',
+      );
+    }
+
+    assertExclusiveParticipants(dto.groupId, dto.subgroupId, dto.streamId);
+
+    const plan = await this.prisma.curriculumPlan.findUnique({
+      where: { id: dto.curriculumPlanId },
+      select: { id: true, isArchived: true },
+    });
+
+    if (!plan) {
+      throw new BadRequestException(MISSING_REFERENCE_MESSAGE);
+    }
+
+    if (plan.isArchived) {
+      throw new ConflictException(
+        'Cannot add assignments to an archived curriculum plan',
+      );
+    }
+
+    const resolvedGroupId = await resolveSubgroupTarget({
+      db: this.prisma,
+      subgroupId: dto.subgroupId,
+      groupId: dto.groupId,
+    });
+
+    const created = await this.prisma.teachingAssignment
+      .create({
+        data: {
+          curriculumPlanId: dto.curriculumPlanId,
+          disciplineTitle: dto.disciplineTitle.trim(),
+          teachingType: dto.teachingType,
+          academicHours: dto.academicHours,
+          teacherId: dto.teacherId ?? null,
+          groupId: resolvedGroupId,
+          subgroupId: dto.subgroupId ?? null,
+          streamId: dto.streamId ?? null,
+          isSaturdayOnly: dto.isSaturdayOnly ?? false,
+          hasLateSlotAuthorization: dto.hasLateSlotAuthorization ?? false,
+          meetingUrl: dto.meetingUrl ?? null,
+        },
+        include: TEACHING_ASSIGNMENT_INCLUDE,
+      })
+      .catch(rethrowMissingReference);
+
+    return toTeachingAssignmentResponse(created);
+  }
+
+  async updateTeachingAssignment(
+    id: string,
+    dto: UpdateTeachingAssignmentDto,
+  ): Promise<TeachingAssignmentResponse> {
+    return runSerializableTransaction(
+      this.prisma,
+      async (tx) => {
+        await lockTimetableWrites(tx);
+
+        const existing = await tx.teachingAssignment.findUnique({
+          where: { id, deletedAt: null },
+        });
+
+        if (!existing) {
+          throw new NotFoundException(
+            `Teaching assignment with ID '${id}' not found`,
+          );
+        }
+
+        const targets = await resolveUpdateTargets(tx, existing, dto);
+
+        await this.assertPublishedLayoutUnchanged({
+          tx,
+          assignmentId: id,
+          existing,
+          targets,
+          dto,
+        });
+
+        if (
+          dto.teacherId !== undefined &&
+          dto.teacherId !== existing.teacherId
+        ) {
+          await this.reassignTeacherEvents(tx, id, dto.teacherId);
+        }
+
+        const nextTitle = dto.disciplineTitle?.trim();
+
+        if (nextTitle !== undefined && nextTitle !== existing.disciplineTitle) {
+          await tx.timetableEvent.updateMany({
+            where: {
+              teachingAssignmentId: id,
+              isCancelled: false,
+              timetableVersion: {
+                status: {
+                  in: [TimetableStatus.PUBLISHED, TimetableStatus.DRAFT],
+                },
+              },
+            },
+            data: { disciplineTitleSnapshot: nextTitle },
+          });
+        }
+
+        const updated = await tx.teachingAssignment
+          .update({
+            where: { id },
+            data: buildAssignmentUpdateData(dto, targets),
+            include: TEACHING_ASSIGNMENT_INCLUDE,
+          })
+          .catch(rethrowMissingReference);
+
+        return toTeachingAssignmentResponse(updated);
+      },
+      {
+        conflictMessage:
+          'Timetable changed concurrently; retry updating the assignment',
+      },
+    );
+  }
+
+  private async assertPublishedLayoutUnchanged({
+    tx,
+    assignmentId,
+    existing,
+    targets,
+    dto,
+  }: {
+    tx: Prisma.TransactionClient;
+    assignmentId: string;
+    existing: TeachingAssignment;
+    targets: ResolvedTargets;
+    dto: UpdateTeachingAssignmentDto;
+  }): Promise<void> {
+    const layoutKeys = [
+      'curriculumPlanId',
+      'teachingType',
+      'academicHours',
+      'isSaturdayOnly',
+      'hasLateSlotAuthorization',
+    ] as const;
+
+    const changesPublishedLayout =
+      layoutKeys.some(
+        (key) => dto[key] !== undefined && dto[key] !== existing[key],
+      ) ||
+      targets.groupId !== existing.groupId ||
+      targets.subgroupId !== existing.subgroupId ||
+      targets.streamId !== existing.streamId;
+
+    if (!changesPublishedLayout) {
+      return;
+    }
+
+    const publishedCount = await tx.timetableEvent.count({
+      where: {
+        teachingAssignmentId: assignmentId,
+        isCancelled: false,
+        timetableVersion: { status: TimetableStatus.PUBLISHED },
+      },
+    });
+
+    if (publishedCount > 0) {
+      throw new ConflictException(
+        'Assignment already has published classes; only the teacher, title and meeting link can change',
+      );
+    }
+  }
+
+  private async reassignTeacherEvents(
+    tx: Prisma.TransactionClient,
+    assignmentId: string,
+    teacherId: string | null,
+  ): Promise<void> {
+    const now = new Date();
+    const records = await tx.timetableEvent.findMany({
+      where: {
+        isCancelled: false,
+        // Only upcoming classes can be reassigned; the extra day absorbs timezone offsets.
+        date: { gte: new Date(now.getTime() - MS_PER_DAY) },
+        OR: [
+          { timetableVersion: { status: TimetableStatus.PUBLISHED } },
+          {
+            timetableVersion: {
+              status: TimetableStatus.DRAFT,
+              events: { some: { teachingAssignmentId: assignmentId } },
+            },
+          },
+        ],
+      },
+      include: {
+        ...EVENT_ASSIGNMENT_INCLUDE,
+        timetableVersion: { include: { semesterCalendar: true } },
+      },
+    });
+    const affected = records.filter((event) => {
+      if (event.teachingAssignmentId !== assignmentId) {
+        return false;
+      }
+
+      const instants = getPairInstants(toIsoDateString(event.date), event.pair);
+
+      return instants.ok && instants.start > now;
+    });
+
+    if (affected.length === 0) {
+      return;
+    }
+
+    const changedIds = new Set(affected.map((event) => event.id));
+    const unavailability = await loadConfirmedUnavailability(tx);
+    const makeupCache = new Map<string, Set<string>>();
+    const versions = new Map(
+      affected.map((event) => [event.timetableVersionId, event]),
+    );
+
+    for (const [versionId, representative] of versions) {
+      const occupancy = records.filter((event) => {
+        if (event.timetableVersionId === versionId) {
+          return true;
+        }
+
+        if (event.timetableVersion.status !== TimetableStatus.PUBLISHED) {
+          return false;
+        }
+
+        return (
+          representative.timetableVersion.status ===
+            TimetableStatus.PUBLISHED ||
+          event.timetableVersion.semesterCalendarId !==
+            representative.timetableVersion.semesterCalendarId ||
+          event.teachingAssignment.curriculumPlanId !==
+            representative.teachingAssignment.curriculumPlanId
+        );
+      });
+      const events = occupancy.map((event) => {
+        let makeupDates = makeupCache.get(event.timetableVersionId);
+
+        if (!makeupDates) {
+          makeupDates = parseMakeupSaturdayDates(
+            event.timetableVersion.semesterCalendar,
+            event.timetableVersion.automaticMakeupDates,
+          );
+          makeupCache.set(event.timetableVersionId, makeupDates);
+        }
+
+        const scheduled = toScheduledEvent(event, makeupDates);
+
+        return changedIds.has(event.id)
+          ? { ...scheduled, teacherId: teacherId ?? undefined }
+          : scheduled;
+      });
+      const report = checkTimetableConflicts({ events, unavailability });
+
+      if (
+        report.hardConflicts.some((conflict) =>
+          conflict.eventIds.some((eventId) => changedIds.has(eventId)),
+        )
+      ) {
+        throw new ConflictException(
+          'Replacing the teacher creates timetable conflicts',
+        );
+      }
+    }
+
+    await tx.timetableEvent.updateMany({
+      where: { id: { in: [...changedIds] } },
+      data: { teacherIdSnapshot: teacherId },
+    });
+  }
+
+  async deleteTeachingAssignment(
+    id: string,
+  ): Promise<ArchiveTeachingAssignmentResponse> {
+    const result = await this.prisma.teachingAssignment.updateMany({
+      where: { id, deletedAt: null },
+      data: { deletedAt: new Date() },
+    });
+
+    return { count: result.count };
+  }
+
+  async listTeachingAssignments(
+    planId: string,
+  ): Promise<TeachingAssignmentResponse[]> {
+    const assignments = await this.prisma.teachingAssignment.findMany({
+      where: { curriculumPlanId: planId, deletedAt: null },
+      include: TEACHING_ASSIGNMENT_INCLUDE,
+      orderBy: { disciplineTitle: 'asc' },
+    });
+
+    return assignments.map(toTeachingAssignmentResponse);
+  }
+
+  async listTeacherAssignments(
+    teacherId: string,
+  ): Promise<TeachingAssignmentResponse[]> {
+    const assignments = await this.prisma.teachingAssignment.findMany({
+      where: { teacherId, deletedAt: null },
+      include: TEACHING_ASSIGNMENT_INCLUDE,
+      orderBy: { disciplineTitle: 'asc' },
+    });
+
+    return assignments.map(toTeachingAssignmentResponse);
+  }
+
+  async updateMeetingUrl({
+    assignmentId,
+    meetingUrl,
+    userId,
+    roles = [],
+  }: {
+    assignmentId: string;
+    meetingUrl: string | null | undefined;
+    userId: string;
+    roles?: string[];
+  }): Promise<TeachingAssignmentResponse> {
+    const assignment = await this.prisma.teachingAssignment.findUnique({
+      where: { id: assignmentId, deletedAt: null },
+    });
+
+    if (!assignment) {
+      throw new NotFoundException(
+        `Teaching assignment with ID '${assignmentId}' not found`,
+      );
+    }
+
+    const isAdmin = roles.includes(Role.ADMIN);
+    const isAssignedInstructor =
+      roles.includes(Role.INSTRUCTOR) && assignment.teacherId === userId;
+
+    if (!isAdmin && !isAssignedInstructor) {
+      throw new ForbiddenException(
+        'You are not authorized to update meeting URL for this assignment',
+      );
+    }
+
+    const updated = await this.prisma.teachingAssignment.update({
+      where: { id: assignmentId },
+      data: { meetingUrl: meetingUrl || null },
+      include: TEACHING_ASSIGNMENT_INCLUDE,
+    });
+
+    return toTeachingAssignmentResponse(updated);
+  }
+}
