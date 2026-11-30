@@ -13,16 +13,18 @@ interface MobileBottomNavProps {
   activeKey: NavKey;
   onSelectKey: (key: NavKey) => void;
   soundEnabled: boolean;
+  roles?: readonly string[];
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   activeKey,
   onSelectKey,
   soundEnabled,
+  roles = [],
 }) => {
   const { formatMessage } = useLanguage();
   const flags = useFeatures();
-  const visibleNavItems = getVisibleNavItems(flags, true);
+  const visibleNavItems = getVisibleNavItems(flags, true, roles);
 
   return (
     <nav className={styles.container} aria-label="Мобільна навігація">
