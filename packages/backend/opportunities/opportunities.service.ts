@@ -64,6 +64,12 @@ const OPPORTUNITY_INCLUDE = {
   owner: { select: { id: true, name: true, email: true } },
 } satisfies Prisma.OpportunityInclude;
 
+const EDITABLE_OPPORTUNITY_STATUSES: ReadonlySet<OpportunityStatus> = new Set([
+  OpportunityStatus.DRAFT,
+  OpportunityStatus.REQUIRES_CHANGES,
+  OpportunityStatus.PUBLISHED,
+]);
+
 export type OpportunityWithOwner = Prisma.OpportunityGetPayload<{
   include: typeof OPPORTUNITY_INCLUDE;
 }> & {
@@ -429,6 +435,12 @@ export class OpportunitiesService {
     if (opportunity.ownerId !== userId) {
       throw new ForbiddenException(
         'You can only update your own opportunities',
+      );
+    }
+
+    if (!EDITABLE_OPPORTUNITY_STATUSES.has(opportunity.status)) {
+      throw new BadRequestException(
+        'Only opportunities in DRAFT, REQUIRES_CHANGES, or PUBLISHED status can be edited',
       );
     }
 
