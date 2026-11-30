@@ -5,20 +5,19 @@ import {
   IsInt,
   IsNotEmpty,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
   ValidateIf,
 } from 'class-validator';
-import {
-  ACADEMIC_YEAR_PATTERN,
-  MAX_STUDY_SEMESTER,
-  SEMESTERS_PER_YEAR,
-} from '@universe/core/constants/timetable';
+import { MAX_STUDY_SEMESTER } from '@universe/core/constants/timetable';
 import type { CreateCurriculumPlanRequest } from '@universe/core/types/timetable';
+import { SemesterScopeDto } from './semester-scope.dto';
 
-export class CreateCurriculumPlanDto implements CreateCurriculumPlanRequest {
+export class CreateCurriculumPlanDto
+  extends SemesterScopeDto
+  implements CreateCurriculumPlanRequest
+{
   @ApiProperty({ description: 'Faculty name', maxLength: 200 })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -36,25 +35,6 @@ export class CreateCurriculumPlanDto implements CreateCurriculumPlanRequest {
   @IsNotEmpty()
   @MaxLength(200)
   title: string;
-
-  @ApiProperty({ description: 'Academic year, e.g. 2026/2027' })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @IsNotEmpty()
-  @Matches(ACADEMIC_YEAR_PATTERN)
-  academicYear: string;
-
-  @ApiProperty({
-    description: 'Semester number (1 or 2)',
-    minimum: 1,
-    maximum: SEMESTERS_PER_YEAR,
-  })
-  @IsInt()
-  @Min(1)
-  @Max(SEMESTERS_PER_YEAR)
-  semester: number;
 
   @ApiPropertyOptional({
     description:
