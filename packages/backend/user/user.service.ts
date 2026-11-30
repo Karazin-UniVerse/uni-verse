@@ -3,10 +3,13 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { User, Role } from '@universe/database';
+import type { SetAcademicMembershipRequest } from '@universe/core/types/timetable';
 import * as bcrypt from 'bcrypt';
 import { BCRYPT_SALT_ROUNDS } from '../constants/auth';
+import { PRISMA_ERROR_CODE } from '../constants/prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto, SelfUpdateUserDto, UpdateUserDto } from './user-dto';
 import { randomUUID } from 'node:crypto';
@@ -130,6 +133,8 @@ export class UserService {
         token: createUserDto.token ?? null,
         moodleId: createUserDto.moodleId ?? null,
         refreshToken: null,
+        academicGroupId: null,
+        academicSubgroupId: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -137,6 +142,39 @@ export class UserService {
       this.inMemoryUsers.set(newUser.id, newUser);
 
       return newUser;
+    }
+  }
+
+  async setAcademicMembership(
+    id: string,
+    { academicGroupId, academicSubgroupId }: SetAcademicMembershipRequest,
+  ): Promise<void> {
+    if (academicSubgroupId && !academicGroupId) {
+      throw new BadRequestException('A subgroup requires an academic group');
+    }
+
+    try {
+      await this.prisma.user.update({
+        where: { id },
+        data: {
+          academicGroup: academicGroupId
+            ? { connect: { id: academicGroupId } }
+            : { disconnect: true },
+          academicSubgroup:
+            academicSubgroupId && academicGroupId
+              ? { connect: { id: academicSubgroupId, academicGroupId } }
+              : { disconnect: true },
+        },
+        select: { id: true },
+      });
+    } catch (error) {
+      if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
+        throw new NotFoundException(
+          'User, group or subgroup in that group not found',
+        );
+      }
+
+      throw error;
     }
   }
 
