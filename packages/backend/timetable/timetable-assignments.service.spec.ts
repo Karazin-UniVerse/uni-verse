@@ -4,7 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { Role, TeachingType } from '@universe/database';
+import { Role, TeachingType, TimetableStatus } from '@universe/database';
 import type { PrismaService } from '../prisma/prisma.service';
 import { TimetableAssignmentsService } from './timetable-assignments.service';
 import {
@@ -193,6 +193,13 @@ describe('TimetableAssignmentsService', () => {
       await expect(service.createTeachingAssignment(validDto)).rejects.toThrow(
         new BadRequestException('Referenced record does not exist'),
       );
+
+      const dbFailure = new Error('Connection reset');
+
+      mockPrisma.teachingAssignment.create.mockRejectedValueOnce(dbFailure);
+      await expect(service.createTeachingAssignment(validDto)).rejects.toBe(
+        dbFailure,
+      );
     });
   });
 
@@ -212,6 +219,17 @@ describe('TimetableAssignmentsService', () => {
       meetingUrl: null,
       deletedAt: null,
     };
+
+    const buildUpdatedRecord = (
+      overrides: Record<string, unknown> = {},
+    ): Record<string, unknown> => ({
+      ...existing,
+      teacher: null,
+      group: null,
+      subgroup: null,
+      stream: null,
+      ...overrides,
+    });
 
     it('filters deletedAt: null and throws NotFoundException for archived assignments', async () => {
       mockPrisma.teachingAssignment.findUnique.mockResolvedValue(null);
@@ -238,6 +256,258 @@ describe('TimetableAssignmentsService', () => {
       await expect(
         service.updateTeachingAssignment('assign-1', {
           disciplineTitle: 'New',
+        }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('rejects clearing all targets and switches cleanly between group and stream targets', async () => {
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValue(existing);
+
+      await expect(
+        service.updateTeachingAssignment('assign-1', {
+          groupId: null,
+          subgroupId: null,
+          streamId: null,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      mockPrisma.teachingAssignment.update.mockResolvedValueOnce(
+        buildUpdatedRecord({ groupId: null, streamId: 'stream-1' }),
+      );
+
+      const switchedToStream = await service.updateTeachingAssignment(
+        'assign-1',
+        { streamId: 'stream-1' },
+      );
+
+      expect(switchedToStream.streamId).toBe('stream-1');
+      expect(switchedToStream.groupId).toBeNull();
+
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValueOnce({
+        ...existing,
+        groupId: null,
+        streamId: 'stream-1',
+      });
+      mockPrisma.teachingAssignment.update.mockResolvedValueOnce(
+        buildUpdatedRecord({ groupId: 'group-2', streamId: null }),
+      );
+
+      const switchedToGroup = await service.updateTeachingAssignment(
+        'assign-1',
+        { groupId: 'group-2' },
+      );
+
+      expect(switchedToGroup.groupId).toBe('group-2');
+      expect(switchedToGroup.streamId).toBeNull();
+    });
+
+    it('updates all mutable fields and syncs disciplineTitleSnapshot for active events', async () => {
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValue(existing);
+      mockPrisma.teachingAssignment.update.mockResolvedValueOnce(
+        buildUpdatedRecord({
+          curriculumPlanId: 'plan-2',
+          disciplineTitle: 'Advanced Calculus',
+          teachingType: TeachingType.PRACTICAL,
+          academicHours: 48,
+          isSaturdayOnly: true,
+          hasLateSlotAuthorization: true,
+          meetingUrl: null,
+        }),
+      );
+
+      const updated = await service.updateTeachingAssignment('assign-1', {
+        curriculumPlanId: 'plan-2',
+        disciplineTitle: '  Advanced Calculus  ',
+        teachingType: TeachingType.PRACTICAL,
+        academicHours: 48,
+        isSaturdayOnly: true,
+        hasLateSlotAuthorization: true,
+        meetingUrl: '',
+      });
+
+      expect(updated.disciplineTitle).toBe('Advanced Calculus');
+      expect(mockPrisma.timetableEvent.updateMany).toHaveBeenCalledWith({
+        where: {
+          teachingAssignmentId: 'assign-1',
+          isCancelled: false,
+          timetableVersion: {
+            status: {
+              in: [TimetableStatus.PUBLISHED, TimetableStatus.DRAFT],
+            },
+          },
+        },
+        data: { disciplineTitleSnapshot: 'Advanced Calculus' },
+      });
+      expect(mockPrisma.teachingAssignment.update).toHaveBeenCalledWith({
+        where: { id: 'assign-1' },
+        data: {
+          groupId: 'group-1',
+          subgroupId: null,
+          streamId: null,
+          curriculumPlanId: 'plan-2',
+          disciplineTitle: 'Advanced Calculus',
+          teachingType: TeachingType.PRACTICAL,
+          academicHours: 48,
+          isSaturdayOnly: true,
+          hasLateSlotAuthorization: true,
+          meetingUrl: null,
+        },
+        include: TEACHING_ASSIGNMENT_INCLUDE,
+      });
+    });
+
+    it('reassigns upcoming teacher events across versions when conflict-free and blocks conflicts', async () => {
+      const futureDate = new Date('2099-10-05T00:00:00.000Z');
+      const pastDate = new Date('2020-01-06T00:00:00.000Z');
+      const makeEvent = (
+        id: string,
+        overrides: Record<string, unknown> = {},
+      ): Record<string, unknown> => ({
+        id,
+        teachingAssignmentId: 'assign-1',
+        timetableVersionId: 'ver-pub-1',
+        date: futureDate,
+        pair: 1,
+        pairSpan: 1,
+        teachingTypeSnapshot: TeachingType.LECTURE,
+        disciplineTitleSnapshot: 'Calculus',
+        teacherIdSnapshot: 'teacher-1',
+        teachingAssignment: {
+          curriculumPlanId: 'plan-1',
+          teachingType: TeachingType.LECTURE,
+          disciplineTitle: 'Calculus',
+          groupId: 'group-1',
+          subgroupId: null,
+          streamId: null,
+          hasLateSlotAuthorization: false,
+          isSaturdayOnly: false,
+          curriculumPlan: { studySemester: 1 },
+          group: null,
+          subgroup: null,
+          stream: null,
+        },
+        timetableVersion: {
+          id: 'ver-pub-1',
+          status: TimetableStatus.PUBLISHED,
+          semesterCalendarId: 'cal-1',
+          automaticMakeupDates: [],
+          semesterCalendar: { makeupSaturdays: [] },
+        },
+        ...overrides,
+      });
+
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValue(existing);
+      mockPrisma.teachingAssignment.update.mockResolvedValue(
+        buildUpdatedRecord({ teacherId: 'teacher-2' }),
+      );
+
+      // 1. No upcoming events -> returns early without updating event snapshots
+      mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
+        makeEvent('evt-past', { date: pastDate }),
+        makeEvent('evt-other', { teachingAssignmentId: 'assign-other' }),
+      ]);
+
+      await service.updateTeachingAssignment('assign-1', {
+        teacherId: 'teacher-2',
+      });
+      expect(mockPrisma.timetableEvent.updateMany).not.toHaveBeenCalled();
+
+      // 2. Upcoming events across draft + published versions with no conflicts -> updates snapshots
+      mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
+        makeEvent('evt-future-1'),
+        makeEvent('evt-future-2', { pair: 2 }),
+        makeEvent('evt-draft-1', {
+          timetableVersionId: 'ver-draft-1',
+          pair: 3,
+          timetableVersion: {
+            id: 'ver-draft-1',
+            status: TimetableStatus.DRAFT,
+            semesterCalendarId: 'cal-1',
+            automaticMakeupDates: [],
+            semesterCalendar: { makeupSaturdays: [] },
+          },
+        }),
+        makeEvent('evt-other-plan', {
+          teachingAssignmentId: 'assign-2',
+          timetableVersionId: 'ver-pub-2',
+          pair: 4,
+          teacherIdSnapshot: 'teacher-2',
+          teachingAssignment: {
+            curriculumPlanId: 'plan-2',
+            teachingType: TeachingType.LECTURE,
+            disciplineTitle: 'Physics',
+            groupId: 'group-2',
+            subgroupId: null,
+            streamId: null,
+            hasLateSlotAuthorization: false,
+            isSaturdayOnly: false,
+            curriculumPlan: { studySemester: 1 },
+            group: null,
+            subgroup: null,
+            stream: null,
+          },
+          timetableVersion: {
+            id: 'ver-pub-2',
+            status: TimetableStatus.PUBLISHED,
+            semesterCalendarId: 'cal-2',
+            automaticMakeupDates: [],
+            semesterCalendar: { makeupSaturdays: [] },
+          },
+        }),
+      ]);
+
+      await service.updateTeachingAssignment('assign-1', {
+        teacherId: 'teacher-2',
+      });
+
+      expect(mockPrisma.timetableEvent.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: {
+            in: expect.arrayContaining([
+              'evt-future-1',
+              'evt-future-2',
+              'evt-draft-1',
+            ]),
+          },
+        },
+        data: { teacherIdSnapshot: 'teacher-2' },
+      });
+
+      // 3. Replacement teacher already booked at the same slot -> ConflictException
+      mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
+        makeEvent('evt-conflict-target', { pair: 1 }),
+        makeEvent('evt-existing-booking', {
+          teachingAssignmentId: 'assign-other',
+          timetableVersionId: 'ver-pub-2',
+          pair: 1,
+          teacherIdSnapshot: 'teacher-2',
+          teachingAssignment: {
+            curriculumPlanId: 'plan-2',
+            teachingType: TeachingType.LECTURE,
+            disciplineTitle: 'Physics',
+            groupId: 'group-2',
+            subgroupId: null,
+            streamId: null,
+            hasLateSlotAuthorization: false,
+            isSaturdayOnly: false,
+            curriculumPlan: { studySemester: 1 },
+            group: null,
+            subgroup: null,
+            stream: null,
+          },
+          timetableVersion: {
+            id: 'ver-pub-2',
+            status: TimetableStatus.PUBLISHED,
+            semesterCalendarId: 'cal-2',
+            automaticMakeupDates: [],
+            semesterCalendar: { makeupSaturdays: [] },
+          },
+        }),
+      ]);
+
+      await expect(
+        service.updateTeachingAssignment('assign-1', {
+          teacherId: 'teacher-2',
         }),
       ).rejects.toThrow(ConflictException);
     });
