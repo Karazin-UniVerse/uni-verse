@@ -1,21 +1,35 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   addDays,
   startOfWeek,
   isSameDay,
-  getTypeTone,
+  indexScheduleEvents,
+  getMonthGridDays,
+  getPairNumber,
+  getEventPairs,
+  getWeekDays,
+  groupDayEvents,
+  formatKyivIsoDate,
   formatScheduleDate,
   formatScheduleTime,
-  generateDummyEvents,
+  getScheduleTypeLabelKey,
   generateICSContent,
   exportToICS,
-  escapeICSText,
-  KARAZIN_PAIRS,
 } from './helpers';
 
 import type { ScheduleEvent } from './ScheduleView.types';
 
 describe('schedule helpers', () => {
+  const originalTimeZone = process.env.TZ;
+
+  afterEach(() => {
+    if (originalTimeZone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = originalTimeZone;
+    }
+  });
+
   describe('addDays', () => {
     it('adds positive days correctly', () => {
       const baseDate = new Date(2026, 0, 15);
@@ -106,14 +120,89 @@ describe('schedule helpers', () => {
     });
   });
 
-  describe('getTypeTone', () => {
-    it('maps event types to corresponding tones', () => {
-      expect(getTypeTone('lecture')).toBe('info');
-      expect(getTypeTone('lab')).toBe('warning');
-      expect(getTypeTone('practice')).toBe('success');
-      expect(getTypeTone('exam')).toBe('danger');
-      expect(getTypeTone('other')).toBe('default');
-      expect(getTypeTone('unknown-type')).toBe('default');
+  describe('calendar grids', () => {
+    it('lists Monday to Saturday of the week', () => {
+      const days = getWeekDays(new Date(2026, 10, 13));
+
+      expect(days.map((day) => day.getDate())).toEqual([9, 10, 11, 12, 13, 14]);
+    });
+
+    it('covers the month with six teaching weeks starting on Monday', () => {
+      const days = getMonthGridDays(new Date(2026, 10, 13));
+
+      expect(days).toHaveLength(36);
+      expect(days[0]).toEqual(new Date(2026, 9, 26));
+      expect(days.at(-1)).toEqual(new Date(2026, 11, 5));
+    });
+  });
+
+  it('indexes events in chronological order by the university date across midnight', () => {
+    process.env.TZ = 'Pacific/Honolulu';
+    const early: ScheduleEvent = {
+      id: 'early',
+      title: 'Math',
+      type: 'lecture',
+      start: new Date('2027-01-03T22:30Z'),
+      end: new Date('2027-01-03T23:50Z'),
+      location: '',
+    };
+    const late = { ...early, id: 'late', start: new Date('2027-01-04T10:00Z') };
+
+    const index = indexScheduleEvents([late, early]);
+
+    expect(index.get('2027-01-04')).toEqual([early, late]);
+    expect(index.has('2027-01-03')).toBe(false);
+  });
+
+  describe('getPairNumber', () => {
+    it('should use the Kyiv bell schedule when the browser is in Berlin', () => {
+      process.env.TZ = 'Europe/Berlin';
+
+      const eventStart = new Date('2027-01-04T10:00:00Z');
+
+      expect(getPairNumber(eventStart)).toBe(3);
+    });
+
+    it('should map a Kyiv start time to its bell-schedule pair', () => {
+      expect(getPairNumber(new Date('2026-11-13T06:30:00Z'))).toBe(1);
+      expect(getPairNumber(new Date('2026-11-13T10:00:00Z'))).toBe(3);
+      expect(getPairNumber(new Date('2026-11-13T09:45:00Z'))).toBe(3);
+      expect(getPairNumber(new Date('2026-11-13T19:00:00Z'))).toBe(7);
+    });
+  });
+
+  describe('groupDayEvents', () => {
+    it('merges classes of one discipline and keeps the earliest start', () => {
+      const base = { end: new Date(2026, 10, 13, 9, 50), location: '' };
+      const groups = groupDayEvents([
+        {
+          ...base,
+          id: 'b',
+          title: 'Чисельні методи',
+          start: new Date(2026, 10, 13, 10, 10),
+          type: 'practice',
+        },
+        {
+          ...base,
+          id: 'a',
+          title: 'Чисельні методи',
+          start: new Date(2026, 10, 13, 8, 30),
+          type: 'lecture',
+        },
+        {
+          ...base,
+          id: 'c',
+          title: 'Філософія',
+          start: new Date(2026, 10, 13, 9, 0),
+          type: 'seminar',
+        },
+      ]);
+
+      expect(groups.map(({ title, types }) => [title, types])).toEqual([
+        ['Чисельні методи', ['practice', 'lecture']],
+        ['Філософія', ['seminar']],
+      ]);
+      expect(groups[0].start).toEqual(new Date(2026, 10, 13, 8, 30));
     });
   });
 
@@ -126,90 +215,40 @@ describe('schedule helpers', () => {
       expect(typeof formatted).toBe('string');
     });
 
-    it('formats time to 2-digit hours and minutes', () => {
-      const date = new Date(2026, 0, 15, 14, 5);
-      const formatted = formatScheduleTime(date, 'en-US');
+    it('formats time in Europe/Kyiv regardless of browser timezone', () => {
+      process.env.TZ = 'America/New_York';
+      const date = new Date('2026-01-15T12:05:00Z');
+      const formatted = formatScheduleTime(date, 'uk-UA');
 
-      expect(formatted).toMatch(/02:05|2:05|14:05/);
+      expect(formatted).toBe('14:05');
     });
   });
 
-  describe('KARAZIN_PAIRS', () => {
-    it('has matching numeric start/end times for each pair label (80 minutes duration)', () => {
-      KARAZIN_PAIRS.forEach((pair) => {
-        const startTotalMin = pair.startHour * 60 + pair.startMin;
-        const endTotalMin = pair.endHour * 60 + pair.endMin;
+  describe('getEventPairs, formatKyivIsoDate, and getScheduleTypeLabelKey', () => {
+    it('returns all occupied pairs for multi-pair events', () => {
+      const twoPairExam: ScheduleEvent = {
+        id: 'exam-1',
+        title: 'Algorithms Exam',
+        type: 'exam',
+        start: new Date('2026-01-15T06:30:00Z'),
+        end: new Date('2026-01-15T09:30:00Z'),
+        location: 'Room 101',
+        pairSpan: 2,
+      };
 
-        expect(endTotalMin - startTotalMin).toBe(80);
-      });
+      expect(getEventPairs(twoPairExam)).toEqual([1, 2]);
     });
 
-    it('has accurate Karazin timetable intervals', () => {
-      expect(KARAZIN_PAIRS[0]).toMatchObject({
-        startHour: 8,
-        startMin: 30,
-        endHour: 9,
-        endMin: 50,
-      });
-      expect(KARAZIN_PAIRS[1]).toMatchObject({
-        startHour: 10,
-        startMin: 10,
-        endHour: 11,
-        endMin: 30,
-      });
-      expect(KARAZIN_PAIRS[2]).toMatchObject({
-        startHour: 12,
-        startMin: 0,
-        endHour: 13,
-        endMin: 20,
-      });
-      expect(KARAZIN_PAIRS[3]).toMatchObject({
-        startHour: 13,
-        startMin: 40,
-        endHour: 15,
-        endMin: 0,
-      });
-      expect(KARAZIN_PAIRS[4]).toMatchObject({
-        startHour: 15,
-        startMin: 20,
-        endHour: 16,
-        endMin: 40,
-      });
+    it('formats Kyiv ISO date across UTC midnight boundaries', () => {
+      process.env.TZ = 'Pacific/Honolulu';
+
+      expect(formatKyivIsoDate(new Date('2027-01-03T22:30:00Z'))).toBe('2027-01-04');
     });
-  });
 
-  describe('escapeICSText', () => {
-    it('escapes backslashes, semicolons, commas, and newlines per RFC 5545', () => {
-      const raw = 'Math, Logic; C:\\Class\nRoom 101\r\nAud. 2';
-      const escaped = escapeICSText(raw);
-
-      expect(escaped).toBe('Math\\, Logic\\; C:\\\\Class\\nRoom 101\\nAud. 2');
-    });
-  });
-
-  describe('generateDummyEvents', () => {
-    it('generates a populated list of schedule events including exams', () => {
-      const events = generateDummyEvents();
-
-      expect(events.length).toBeGreaterThan(0);
-
-      const firstEvent = events[0];
-
-      expect(firstEvent).toHaveProperty('id');
-      expect(firstEvent).toHaveProperty('title');
-      expect(firstEvent).toHaveProperty('start');
-      expect(firstEvent).toHaveProperty('end');
-      expect(firstEvent).toHaveProperty('type');
-      expect(firstEvent).toHaveProperty('location');
-
-      const examEvent = events.find((evt) => evt.type === 'exam');
-
-      expect(examEvent).toBeDefined();
-      expect(examEvent?.title).toContain('Іспит');
-      expect(examEvent?.start.getHours()).toBe(10);
-      expect(examEvent?.start.getMinutes()).toBe(10);
-      expect(examEvent?.end.getHours()).toBe(13);
-      expect(examEvent?.end.getMinutes()).toBe(20);
+    it('maps schedule event types including other to translation keys', () => {
+      expect(getScheduleTypeLabelKey('lecture')).toBe('timetable.typeLectureShort');
+      expect(getScheduleTypeLabelKey('exam')).toBe('schedule.typeExam');
+      expect(getScheduleTypeLabelKey('other')).toBe('schedule.typeOther');
     });
   });
 
@@ -225,14 +264,18 @@ describe('schedule helpers', () => {
       },
     ];
 
-    it('generates a valid iCalendar VCALENDAR string with escaped fields', () => {
+    it('generates a valid iCalendar VCALENDAR string with escaped fields and Europe/Kyiv timezone', () => {
       const ics = generateICSContent(sampleEvents);
 
       expect(ics).toContain('BEGIN:VCALENDAR');
       expect(ics).toContain('VERSION:2.0');
+      expect(ics).toContain('X-WR-TIMEZONE:Europe/Kyiv');
+      expect(ics).toContain('TZID:Europe/Kyiv');
       expect(ics).toContain('BEGIN:VEVENT');
-      expect(ics).toContain('UID:test-event-1@universemvp.tech');
-      expect(ics).toContain('SUMMARY:Math\\, Logic & AI\\; Lecture');
+      expect(ics).toContain('UID:test-event-1@timetable.universe.karazin.ua');
+      expect(ics).toContain('DTSTART;TZID=Europe/Kyiv:');
+      expect(ics).toContain('DTEND;TZID=Europe/Kyiv:');
+      expect(ics).toContain('SUMMARY:[Лекція] Math\\, Logic & AI\\; Lecture');
       expect(ics).toContain('LOCATION:Room 101\\, Building 2');
       expect(ics).toContain('END:VEVENT');
       expect(ics).toContain('END:VCALENDAR');

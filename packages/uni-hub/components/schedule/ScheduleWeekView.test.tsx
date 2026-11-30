@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useToday } from '@uni-hub/hooks/useToday';
@@ -14,6 +14,11 @@ describe('ScheduleWeekView', () => {
   beforeEach(() => {
     localStorage.setItem('universe-lang', 'en');
     vi.mocked(useToday).mockReturnValue(new Date(2026, 4, 13));
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
   });
 
   const getTypeNameMock = (type: string): string => {
@@ -47,9 +52,7 @@ describe('ScheduleWeekView', () => {
   };
 
   const renderComponent = (props: ScheduleWeekViewProps) => {
-    return render(
-      withLanguage(<ScheduleWeekView {...props} />),
-    );
+    return render(withLanguage(<ScheduleWeekView {...props} />));
   };
 
   it('should render week date range heading and previous/next week navigation buttons', () => {
@@ -57,7 +60,7 @@ describe('ScheduleWeekView', () => {
 
     renderComponent(props);
 
-    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('May 11 – May 17, 2026');
+    expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('May 11 – May 16, 2026');
     expect(screen.getByRole('button', { name: /previous week/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /next week/i })).toBeInTheDocument();
   });
@@ -92,28 +95,20 @@ describe('ScheduleWeekView', () => {
     expect(onSelectDate).toHaveBeenCalledWith(new Date(2026, 4, 22));
   });
 
-  it('should render 7 week day cards for each day of the week', () => {
+  it('should render 6 week day cards for Monday through Saturday', () => {
     const getEventsForDate = vi.fn(() => []);
-    const props = createDefaultProps({ getEventsForDate });
+    const props = createDefaultProps({ getEventsForDate, isCompact: true });
 
     const { container } = renderComponent(props);
 
-    const weekGrid = container.querySelector('[class*="weekGrid"]');
+    const weekGrid = container.querySelector('[class*="weekList"]');
     const dayCards = weekGrid ? Array.from(weekGrid.children) : [];
 
     expect(weekGrid).toBeInTheDocument();
-    expect(dayCards).toHaveLength(7);
-    expect(getEventsForDate).toHaveBeenCalledTimes(7);
+    expect(dayCards).toHaveLength(6);
+    expect(getEventsForDate).toHaveBeenCalledTimes(6);
 
-    const expectedWeekdays = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ];
+    const expectedWeekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
     expectedWeekdays.forEach((weekday) => {
       expect(screen.getByText(weekday)).toBeInTheDocument();
@@ -138,7 +133,7 @@ describe('ScheduleWeekView', () => {
 
       return [];
     });
-    const props = createDefaultProps({ getEventsForDate });
+    const props = createDefaultProps({ getEventsForDate, isCompact: true });
 
     const { container } = renderComponent(props);
 
@@ -149,18 +144,70 @@ describe('ScheduleWeekView', () => {
 
     const freeDayPlaceholders = screen.getAllByText('Free day');
 
-    expect(freeDayPlaceholders).toHaveLength(6);
+    expect(freeDayPlaceholders).toHaveLength(5);
 
-    const weekGrid = container.querySelector('[class*="weekGrid"]');
+    const weekGrid = container.querySelector('[class*="weekList"]');
     const dayCards = weekGrid ? Array.from(weekGrid.children) : [];
 
-    expect(dayCards).toHaveLength(7);
+    expect(dayCards).toHaveLength(6);
     expect(dayCards[2]?.className).toContain('today');
     expect(dayCards[0]?.className).not.toContain('today');
     expect(dayCards[1]?.className).not.toContain('today');
     expect(dayCards[3]?.className).not.toContain('today');
     expect(dayCards[4]?.className).not.toContain('today');
     expect(dayCards[5]?.className).not.toContain('today');
-    expect(dayCards[6]?.className).not.toContain('today');
+  });
+
+  it('places classes by pair and day in the desktop grid', () => {
+    const lab: ScheduleEvent = {
+      id: 'evt-2',
+      title: 'Databases',
+      start: new Date(2026, 4, 13, 12, 0),
+      end: new Date(2026, 4, 13, 13, 20),
+      type: 'lab',
+      location: '',
+      meetingUrl: 'https://meet.example.com/db',
+    };
+    const props = createDefaultProps({
+      getEventsForDate: (date: Date) => (date.getDate() === 13 ? [lab] : []),
+    });
+
+    renderComponent(props);
+
+    const rows = screen.getAllByRole('row');
+    const thirdPair = rows.find((row) => row.textContent?.startsWith('312:00'));
+
+    expect(rows).toHaveLength(5);
+    expect(thirdPair?.querySelectorAll('td')[2]).toHaveTextContent('Databases');
+    expect(thirdPair?.querySelectorAll('td')[2]?.className).toContain('todayColumn');
+    expect(screen.getByText('Online')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Databases/ })).toHaveAttribute(
+      'href',
+      'https://meet.example.com/db',
+    );
+  });
+
+  it('shows a continuing indicator in the spanned pair row for pairSpan: 2 events', () => {
+    const exam: ScheduleEvent = {
+      id: 'exam-week',
+      title: 'Algorithms Exam',
+      start: new Date(2026, 4, 13, 8, 30),
+      end: new Date(2026, 4, 13, 11, 30),
+      type: 'exam',
+      location: 'Aud. 500',
+      pairSpan: 2,
+    };
+    const props = createDefaultProps({
+      getEventsForDate: (date: Date) => (date.getDate() === 13 ? [exam] : []),
+    });
+
+    renderComponent(props);
+
+    const rows = screen.getAllByRole('row');
+    const firstPair = rows.find((row) => row.textContent?.startsWith('108:30'));
+    const secondPair = rows.find((row) => row.textContent?.startsWith('210:10'));
+
+    expect(firstPair?.querySelectorAll('td')[2]).toHaveTextContent('Algorithms Exam');
+    expect(secondPair?.querySelectorAll('td')[2]).toHaveTextContent('Algorithms Exam');
   });
 });
