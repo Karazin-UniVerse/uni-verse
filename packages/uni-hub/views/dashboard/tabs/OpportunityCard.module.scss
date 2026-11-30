@@ -139,8 +139,14 @@
     flex-wrap: nowrap;
     gap: var(--space-8);
 
-    @container opp-card (inline-size < 280px) {
+    @container opp-card (inline-size < 17.5rem) {
       flex-wrap: wrap;
+    }
+
+    &:has(> :nth-child(3)) {
+      @container opp-card (inline-size < 18.75rem) {
+        flex-wrap: wrap;
+      }
     }
   }
 }
