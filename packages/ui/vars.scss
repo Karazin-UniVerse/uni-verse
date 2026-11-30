@@ -82,11 +82,17 @@ $space-64: 64px;
   --box-shadow-large: 0 10px 15px -3px rgb(0 0 0 / 10%), 0 4px 6px -2px rgb(0 0 0 / 5%);
 
   /* Z-Index */
+  --z-sticky-cell: 1;
+  --z-sticky-header: 2;
+  --z-sticky-corner: 3;
   --z-sidebar: 10;
   --z-bottom-nav: 100;
   --z-dropdown: 100;
   --z-modal: 1200;
   --z-toast: 1300;
+
+  /* Overlays */
+  --modal-backdrop: rgb(0 0 0 / 45%);
 
   /* Transitions */
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);

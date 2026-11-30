@@ -7,8 +7,9 @@ export type ModalProps = {
   ariaLabel?: string;
   className?: string;
   closeLabel?: string;
-  footer?: ReactNode;
   title?: ReactNode;
+  description?: ReactNode;
+  footer?: ReactNode;
   closeButton?: boolean;
   closeOnClickOutside?: boolean;
   closeOnEscape?: boolean;
