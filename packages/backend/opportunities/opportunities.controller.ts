@@ -37,30 +37,64 @@ import { GetUser } from '../auth/decorators/get-user.decorator';
 import {
   Opportunity,
   OpportunityApplication,
-  OpportunityStatus,
   OpportunityTag,
 } from '@universe/database';
-import { Public } from '../auth/decorators/public.decorator';
+import type {
+  UnavailableOpportunity,
+  OpportunityFavoriteState,
+} from '@universe/core/types/opportunities';
 
 const CACHE_CONTROL_HEADER = 'Cache-Control';
-const PUBLIC_CACHE_CONTROL =
-  'public, max-age=30, s-maxage=60, stale-while-revalidate=120';
 const PRIVATE_CACHE_CONTROL = 'private, no-cache, no-store, must-revalidate';
-
-function setOpportunityCacheControl(
-  res: Response | undefined,
-  isPublic: boolean,
-): void {
-  res?.setHeader(
-    CACHE_CONTROL_HEADER,
-    isPublic ? PUBLIC_CACHE_CONTROL : PRIVATE_CACHE_CONTROL,
-  );
-}
 
 @ApiTags('Opportunities')
 @Controller('opportunities')
 export class OpportunitiesController {
   constructor(private readonly opportunitiesService: OpportunitiesService) {}
+
+  @ApiBearerAuth()
+  @Get('favorites')
+  @ApiOperation({
+    summary:
+      'Get current user favorite opportunities, including unavailable summaries',
+  })
+  getFavorites(
+    @GetUser('sub') userId: string,
+    @GetUser('roles') roles: string[] = [],
+    @Res({ passthrough: true }) res?: Response,
+  ): Promise<(OpportunityWithOwner | UnavailableOpportunity)[]> {
+    if (!userId) throw new ForbiddenException('User not authenticated');
+
+    res?.setHeader(CACHE_CONTROL_HEADER, PRIVATE_CACHE_CONTROL);
+
+    return this.opportunitiesService.getFavorites(userId, roles);
+  }
+
+  @ApiBearerAuth()
+  @Put(':id/favorite')
+  @ApiOperation({ summary: 'Save a published opportunity' })
+  addFavorite(
+    @GetUser('sub') userId: string,
+    @Param('id') id: string,
+  ): Promise<OpportunityFavoriteState> {
+    if (!userId) throw new ForbiddenException('User not authenticated');
+
+    return this.opportunitiesService.addFavorite(userId, id);
+  }
+
+  @ApiBearerAuth()
+  @Delete(':id/favorite')
+  @ApiOperation({
+    summary: 'Remove a favorite regardless of moderation status',
+  })
+  removeFavorite(
+    @GetUser('sub') userId: string,
+    @Param('id') id: string,
+  ): Promise<OpportunityFavoriteState> {
+    if (!userId) throw new ForbiddenException('User not authenticated');
+
+    return this.opportunitiesService.removeFavorite(userId, id);
+  }
 
   @ApiBearerAuth()
   @Post()
@@ -77,7 +111,6 @@ export class OpportunitiesController {
     return this.opportunitiesService.create(userId, dto);
   }
 
-  @Public()
   @ApiBearerAuth()
   @Get()
   /**
@@ -94,13 +127,18 @@ export class OpportunitiesController {
     description: 'Repeat the parameter for multiple tags',
   })
   async findAll(
-    @GetUser('roles') roles: string[] | undefined,
+    @GetUser('sub') userId: string,
     @Query() query: FindOpportunitiesDto,
+    @GetUser('roles') roles?: string[],
     @Res({ passthrough: true }) res?: Response,
   ): Promise<OpportunityWithOwner[]> {
-    const opportunities = await this.opportunitiesService.findAll(query, roles);
+    const opportunities = await this.opportunitiesService.findAll(
+      query,
+      userId,
+      roles,
+    );
 
-    setOpportunityCacheControl(res, false);
+    res?.setHeader(CACHE_CONTROL_HEADER, PRIVATE_CACHE_CONTROL);
 
     return opportunities;
   }
@@ -142,13 +180,13 @@ export class OpportunitiesController {
   @ApiOperation({ summary: 'Get current user applications' })
   getMyApplications(
     @GetUser('sub') userId: string,
+    @GetUser('roles') roles: string[] = [],
   ): Promise<ApplicationWithOpportunity[]> {
     if (!userId) throw new ForbiddenException('User not authenticated');
 
-    return this.opportunitiesService.getMyApplications(userId);
+    return this.opportunitiesService.getMyApplications(userId, roles);
   }
 
-  @Public()
   @ApiBearerAuth()
   @Get(':id')
   /**
@@ -157,20 +195,18 @@ export class OpportunitiesController {
   @ApiOperation({ summary: 'Get opportunity by ID' })
   async findOne(
     @Param('id') id: string,
-    @GetUser('sub') userId?: string,
+    @GetUser('sub') userId: string,
     @GetUser('roles') roles?: string[],
     @Res({ passthrough: true }) res?: Response,
-  ): Promise<OpportunityWithOwner> {
-    const opportunity = await this.opportunitiesService.findOne(
+  ): Promise<OpportunityWithOwner | UnavailableOpportunity> {
+    const opportunity = await this.opportunitiesService.getDetails(
       id,
       userId,
       roles,
     );
 
-    setOpportunityCacheControl(
-      res,
-      opportunity.status === OpportunityStatus.PUBLISHED,
-    );
+    // Authenticated payload (owner email): a shared cache must never store it.
+    res?.setHeader(CACHE_CONTROL_HEADER, PRIVATE_CACHE_CONTROL);
 
     return opportunity;
   }
@@ -273,6 +309,7 @@ export class OpportunitiesController {
       userId,
       applicationId: appId,
       status: dto.status,
+      reapplyCount: dto.reapplyCount,
       ownerComment: dto.comment,
     });
   }

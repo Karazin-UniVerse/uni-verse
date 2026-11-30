@@ -4,16 +4,30 @@ import type {
   GetOpportunitiesParams,
   Opportunity,
   OpportunityApplication,
+  OpportunityListItem,
+  OpportunityFavoriteState,
+  UpdateApplicationStatusRequest,
   UpdateOpportunityRequest,
 } from '@core/types/opportunities';
 import type {
-  OpportunityAppStatus,
   OpportunityLifecycle,
   OpportunityModerateAction,
 } from '@core/constants/opportunities';
 import { ApiClient, buildQueryString } from './api.request';
 
 export class OpportunitiesApi extends ApiClient {
+  /** Loads saved opportunities, including unavailable summaries. */
+  async getFavorites(): Promise<{ data: OpportunityListItem[] }> {
+    return this.request<OpportunityListItem[]>('/opportunities/favorites');
+  }
+
+  /** Adds or removes a favorite through the idempotent API. */
+  async setFavorite(id: string, saved: boolean): Promise<{ data: OpportunityFavoriteState }> {
+    return this.request<OpportunityFavoriteState>(`/opportunities/${id}/favorite`, {
+      method: saved ? 'PUT' : 'DELETE',
+    });
+  }
+
   async getOpportunities(params?: GetOpportunitiesParams): Promise<{ data: Opportunity[] }> {
     const { tags, isRecruiting, ...rest } = params ?? {};
     const searchParams = new URLSearchParams(
@@ -32,8 +46,8 @@ export class OpportunitiesApi extends ApiClient {
     return this.request<Opportunity[]>(`/opportunities${query}`);
   }
 
-  async getOpportunity(id: string): Promise<{ data: Opportunity }> {
-    return this.request<Opportunity>(`/opportunities/${id}`);
+  async getOpportunity(id: string): Promise<{ data: OpportunityListItem }> {
+    return this.request<OpportunityListItem>(`/opportunities/${id}`);
   }
 
   async createOpportunity(dto: CreateOpportunityRequest): Promise<{ data: Opportunity }> {
@@ -86,12 +100,11 @@ export class OpportunitiesApi extends ApiClient {
 
   async updateApplicationStatus(
     appId: string,
-    status: OpportunityAppStatus,
-    comment?: string,
+    request: UpdateApplicationStatusRequest,
   ): Promise<{ data: OpportunityApplication }> {
     return this.request<OpportunityApplication>(`/opportunities/applications/${appId}/status`, {
       method: 'PUT',
-      body: JSON.stringify({ status, comment }),
+      body: JSON.stringify(request),
     });
   }
 

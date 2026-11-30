@@ -7,15 +7,16 @@ import { Button, Form, useToast } from '@una';
 import { ThemeSwitcher } from '@uni-hub/theme/ThemeSwitcher';
 import { LanguageSwitcher } from '@uni-hub/components/common/LanguageSwitcher';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { useQueryClient } from '@tanstack/react-query';
-import { getErrorMessage, safeStorage } from '@uni-hub/services/api';
-import { endSession } from '@uni-hub/services/api.session';
-import { useGoogleLogin, useLinkMoodle } from '@uni-hub/hooks/useAuthMutations';
+import { safeStorage } from '@uni-hub/services/api';
+import { useGoogleLogin, useLinkMoodle, useLogout } from '@uni-hub/hooks/useAuthMutations';
 import {
+  type AuthErrorState,
   GoogleLoginButton,
   AuthField,
   parseGoogleClaims,
   extractGoogleDisplayName,
+  formatAuthError,
+  resolveAuthError,
 } from '@uni-hub/components/auth';
 import { useFeatures } from '@uni-hub/features';
 import { useMoodleStore } from '@uni-hub/store/useMoodleStore';
@@ -29,17 +30,17 @@ const LoginPage: React.FC = () => {
   const [linkUsername, setLinkUsername] = useState('');
   const [linkPassword, setLinkPassword] = useState('');
   const [googleUserName, setGoogleUserName] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<AuthErrorState>(null);
   const [isLinkingMoodle, setIsLinkingMoodle] = useState(false);
   const router = useRouter();
   const toast = useToast();
-  const queryClient = useQueryClient();
   const googleLogin = useGoogleLogin();
   const linkMoodle = useLinkMoodle();
-  const loading = googleLogin.isPending || linkMoodle.isPending;
+  const logout = useLogout();
+  const loading = googleLogin.isPending || linkMoodle.isPending || logout.isPending;
 
   const handleGoogleSuccess = async (idToken: string): Promise<void> => {
-    setError('');
+    setError(null);
 
     try {
       const claims = parseGoogleClaims(idToken);
@@ -82,24 +83,24 @@ const LoginPage: React.FC = () => {
       setGoogleUserName('');
       safeStorage.removeItem('username');
       safeStorage.removeItem('userEmail');
-      const message = getErrorMessage(err, formatMessage('login.googleError'));
+      const authError = resolveAuthError(err, 'login.googleError');
 
-      setError(message);
-      toast.error(message);
+      setError(authError);
+      toast.error(formatAuthError(authError, formatMessage));
     }
   };
 
   const handleLinkMoodle = async (): Promise<void> => {
-    setError('');
+    setError(null);
 
     if (!linkUsername.trim()) {
-      setError(formatMessage('login.linkMoodleEnterUsername'));
+      setError({ key: 'login.linkMoodleEnterUsername' });
 
       return;
     }
 
     if (!linkPassword) {
-      setError(formatMessage('login.linkMoodleEnterPassword'));
+      setError({ key: 'login.linkMoodleEnterPassword' });
 
       return;
     }
@@ -117,10 +118,10 @@ const LoginPage: React.FC = () => {
       safeStorage.setItem('username', resolvedUserName);
       router.push('/');
     } catch (err: unknown) {
-      const message = getErrorMessage(err, formatMessage('login.linkMoodleError'));
+      const authError = resolveAuthError(err, 'login.linkMoodleError');
 
-      setError(message);
-      toast.error(message);
+      setError(authError);
+      toast.error(formatAuthError(authError, formatMessage));
     }
   };
 
@@ -137,20 +138,28 @@ const LoginPage: React.FC = () => {
   };
 
   const handleCancelLink = (): void => {
-    setIsLinkingMoodle(false);
-    setGoogleUserName('');
-    setLinkUsername('');
-    setLinkPassword('');
-    endSession(queryClient);
+    setError(null);
+    logout.mutate(undefined, {
+      onSuccess: () => {
+        setIsLinkingMoodle(false);
+        setGoogleUserName('');
+        setLinkUsername('');
+        setLinkPassword('');
+      },
+      onError: () => {
+        setError({ key: 'auth.logoutError' });
+      },
+    });
   };
 
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const displayedError = formatAuthError(error, formatMessage);
 
   const ssoAction = googleClientId ? (
     <div className={styles.googleSection}>
       <GoogleLoginButton
         onSuccess={handleGoogleSuccess}
-        onError={(msg) => setError(msg)}
+        onError={(msg) => setError(resolveAuthError(new Error(msg), 'login.googleError'))}
         disabled={loading}
       />
     </div>
@@ -202,7 +211,7 @@ const LoginPage: React.FC = () => {
               icon={<Lock size={16} />}
             />
 
-            {error && <p className={styles.error}>{error}</p>}
+            {displayedError && <p className={styles.error}>{displayedError}</p>}
 
             <div className={styles.cardActions}>
               <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
@@ -257,7 +266,7 @@ const LoginPage: React.FC = () => {
 
             {ssoAction}
 
-            {error && <p className={styles.error}>{error}</p>}
+            {displayedError && <p className={styles.error}>{displayedError}</p>}
           </section>
         )}
       </div>

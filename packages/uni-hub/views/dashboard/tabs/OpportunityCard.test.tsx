@@ -1,8 +1,10 @@
+import { OPPORTUNITY_AVAILABILITY } from '@core/constants/opportunity-availability';
 import { describe, it, expect, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
 import type { Opportunity } from '@core/types/opportunities';
 import { OpportunityCard } from './OpportunityCard';
+import { buildOpportunity } from './opportunities/test-utils';
 
 describe('OpportunityCard component', () => {
   const mockOpportunity: Opportunity = {
@@ -133,4 +135,102 @@ describe('OpportunityCard component', () => {
 
     expect(badgeRow?.children).toHaveLength(3);
   });
+
+  it('should keep all 3 top badges in cardBadgeRow order and preserve full long payment text in DOM', () => {
+    const longPaymentDetails = '15 000 грн за повністю завершений та задеплоєний проєкт.';
+    const closedLongPaidOpp: Opportunity = {
+      ...mockOpportunity,
+      acceptsApplications: false,
+      paymentDetails: longPaymentDetails,
+    };
+
+    const { container } = render(<OpportunityCard opportunity={closedLongPaidOpp} />);
+    const badgeRow = container.querySelector('[class*="cardBadgeRow"]');
+    const badges = Array.from(badgeRow?.children ?? []);
+
+    expect(badges).toHaveLength(3);
+    expect(badges[0]).toHaveTextContent('Вакансія');
+    expect(badges[1]).toHaveTextContent('Набір закрито');
+    expect(badges[2].className).toMatch(/compensationPill/);
+    expect(badges[2]).toHaveTextContent(longPaymentDetails);
+  });
+
+  it('should render 3 direct badge children on owner card without compensationPill class', () => {
+    const closedOwnerOpp: Opportunity = {
+      ...mockOpportunity,
+      acceptsApplications: false,
+    };
+
+    const { container } = render(
+      <OpportunityCard
+        opportunity={closedOwnerOpp}
+        variant="owner"
+        statusBadge={<span>Потребує правок</span>}
+      />,
+    );
+    const badgeRow = container.querySelector('[class*="cardBadgeRow"]');
+    const badges = Array.from(badgeRow?.children ?? []);
+
+    expect(badges).toHaveLength(3);
+    expect(badges[0]).toHaveTextContent('Вакансія');
+    expect(badges[1]).toHaveTextContent('Набір закрито');
+    expect(badges[2]).toHaveTextContent('Потребує правок');
+    expect(badges[2].className).not.toMatch(/compensationPill/);
+  });
+});
+
+describe('OpportunityCard', () => {
+  const opportunity = { ...buildOpportunity('saved'), status: 'PUBLISHED' as const };
+
+  it('toggles the star independently from opening details', async () => {
+    const toggle = vi.fn();
+    const open = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <OpportunityCard
+        opportunity={opportunity}
+        isFavorite
+        onToggleFavorite={toggle}
+        onOpenDetail={open}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Зберегти в обране', pressed: true }));
+    expect(toggle).toHaveBeenCalledWith(opportunity.id, true);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('renders a localized heading for an unavailable opportunity with an empty title', () => {
+    render(
+      <OpportunityCard
+        opportunity={{ id: 'saved', title: '', availability: OPPORTUNITY_AVAILABILITY.TEMPORARY }}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Проектна можливість' })).toBeInTheDocument();
+  });
+
+  it.each([OPPORTUNITY_AVAILABILITY.TEMPORARY, OPPORTUNITY_AVAILABILITY.PERMANENT])(
+    'keeps %s cards removable without detail navigation',
+    async (availability) => {
+      const toggle = vi.fn();
+      const user = userEvent.setup();
+
+      render(
+        <OpportunityCard
+          opportunity={{ id: 'saved', title: 'Saved title', paymentType: 'UNPAID', availability }}
+          isFavorite
+          onToggleFavorite={toggle}
+          onOpenDetail={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole('status')).toHaveTextContent(
+        availability === OPPORTUNITY_AVAILABILITY.TEMPORARY
+          ? 'Тимчасово недоступна'
+          : 'Більше недоступна',
+      );
+      expect(screen.queryByRole('button', { name: /Детальніше про/ })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Зберегти в обране', pressed: true }));
+      expect(toggle).toHaveBeenCalledWith('saved', true);
+    },
+  );
 });

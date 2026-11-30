@@ -1,6 +1,11 @@
 import { CONTROL_TYPES, TRADITIONAL_GRADES } from '@core/constants/grades';
 import { OPPORTUNITY_NOTIFICATION_KEY } from '@core/constants/notifications';
-import { OPPORTUNITY_APP_STATUS, OPPORTUNITY_MODERATE_ACTION } from '@core/constants/opportunities';
+import {
+  OPPORTUNITY_APP_STATUS,
+  OPPORTUNITY_LIFECYCLE,
+  OPPORTUNITY_MODERATE_ACTION,
+  type OpportunityLifecycle,
+} from '@core/constants/opportunities';
 import type { ControlType } from '@core/utils/grades';
 import type { NotificationListItem } from '@ui';
 import type { TranslationKey } from '@uni-hub/i18n/translations';
@@ -94,13 +99,24 @@ const PLATFORM_ACTION_KEYS: Record<string, TranslationKey> = {
 };
 
 const PLATFORM_TITLE_KEYS: Record<string, TranslationKey> = {
+  [OPPORTUNITY_NOTIFICATION_KEY.UPDATED_TITLE]: OPPORTUNITY_NOTIFICATION_KEY.UPDATED_TITLE,
   [OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_STATUS_TITLE]:
     OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_STATUS_TITLE,
   [OPPORTUNITY_NOTIFICATION_KEY.NEW_APPLICATION_TITLE]:
     OPPORTUNITY_NOTIFICATION_KEY.NEW_APPLICATION_TITLE,
+  [OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_WITHDRAWN_TITLE]:
+    OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_WITHDRAWN_TITLE,
   [OPPORTUNITY_NOTIFICATION_KEY.READY_FOR_REVIEW_TITLE]:
     OPPORTUNITY_NOTIFICATION_KEY.READY_FOR_REVIEW_TITLE,
   [OPPORTUNITY_NOTIFICATION_KEY.MODERATED_TITLE]: OPPORTUNITY_NOTIFICATION_KEY.MODERATED_TITLE,
+};
+
+const PLATFORM_LIFECYCLE_KEYS: Record<OpportunityLifecycle, TranslationKey> = {
+  [OPPORTUNITY_LIFECYCLE.START]: 'notifications.opportunityLifecycle.START',
+  [OPPORTUNITY_LIFECYCLE.ACTIVE]: 'notifications.opportunityLifecycle.ACTIVE',
+  [OPPORTUNITY_LIFECYCLE.PAUSED]: 'notifications.opportunityLifecycle.PAUSED',
+  [OPPORTUNITY_LIFECYCLE.COMPLETED]: 'notifications.opportunityLifecycle.COMPLETED',
+  [OPPORTUNITY_LIFECYCLE.CANCELLED]: 'notifications.opportunityLifecycle.CANCELLED',
 };
 
 type MessageFormatter = (key: TranslationKey, values?: Record<string, string | number>) => string;
@@ -108,6 +124,7 @@ type MessageFormatter = (key: TranslationKey, values?: Record<string, string | n
 type PlatformNotificationPayload = {
   opportunityTitle?: string;
   applicantName?: string;
+  lifecycleState?: string;
   status?: string;
   action?: string;
   comment?: string | null;
@@ -127,7 +144,7 @@ function parsePlatformPayload(rawMessage: string): PlatformNotificationPayload |
 
 function translateCode(
   code: string | undefined,
-  keyMap: Record<string, TranslationKey>,
+  keyMap: Partial<Record<string, TranslationKey>>,
   formatMessage: MessageFormatter,
 ): string {
   if (!code) {
@@ -152,6 +169,17 @@ function formatPlatformMessage(
 
   const opportunityTitle = parsed.opportunityTitle ?? '';
 
+  if (subject === OPPORTUNITY_NOTIFICATION_KEY.UPDATED_TITLE) {
+    const lifecycle = Object.values(OPPORTUNITY_LIFECYCLE).find(
+      (state) => state === parsed.lifecycleState,
+    );
+    const messageKey = lifecycle
+      ? PLATFORM_LIFECYCLE_KEYS[lifecycle]
+      : OPPORTUNITY_NOTIFICATION_KEY.UPDATED_MESSAGE;
+
+    return formatMessage(messageKey, { opportunityTitle });
+  }
+
   if (subject === OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_STATUS_TITLE) {
     const status = translateCode(parsed.status, PLATFORM_STATUS_KEYS, formatMessage);
     const messageKey = parsed.comment
@@ -167,6 +195,13 @@ function formatPlatformMessage(
 
   if (subject === OPPORTUNITY_NOTIFICATION_KEY.NEW_APPLICATION_TITLE) {
     return formatMessage(OPPORTUNITY_NOTIFICATION_KEY.NEW_APPLICATION_MESSAGE, {
+      opportunityTitle,
+      applicantName: parsed.applicantName ?? '',
+    });
+  }
+
+  if (subject === OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_WITHDRAWN_TITLE) {
+    return formatMessage(OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_WITHDRAWN_MESSAGE, {
       opportunityTitle,
       applicantName: parsed.applicantName ?? '',
     });

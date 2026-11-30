@@ -18,11 +18,13 @@ import { AtGuard } from '../../auth/guards/at.guard';
 import { AtStrategy } from '../../auth/strategies/at.strategy';
 import { configureBodyParsers } from '../../utils/body-parsers';
 import { PrismaService } from '../../prisma/prisma.service';
+import { UserService } from '../../user/user.service';
 import { GripModule } from '../grip.module';
 import { GithubClientService } from '../github-client.service';
 import { GeminiClientService } from '../gemini-client.service';
 import { GripStorageService } from '../grip-storage.service';
 import { GripQuotaService } from '../grip-quota.service';
+import { VALIDATION_PIPE_OPTIONS } from '../../constants/validation';
 
 @Controller('portal-fixture')
 class PortalFixtureController {
@@ -118,6 +120,7 @@ describe('Grip HTTP Gateway (real Nest/Express parsing & guards)', () => {
       controllers: [PortalFixtureController],
       providers: [
         AtStrategy,
+        { provide: UserService, useValue: { findById: jest.fn() } },
         {
           provide: APP_GUARD,
           useClass: AtGuard,
@@ -138,9 +141,7 @@ describe('Grip HTTP Gateway (real Nest/Express parsing & guards)', () => {
 
     app = moduleRef.createNestApplication<NestExpressApplication>();
     configureBodyParsers(app as NestExpressApplication);
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true }),
-    );
+    app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
 
     await app.init();
     await app.listen(0);

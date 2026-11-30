@@ -141,6 +141,27 @@ describe('dashboard utils', () => {
       expect(item.message).toBe('a'.repeat(100));
     });
 
+    it.each([
+      ['PAUSED', 'notifications.opportunityLifecycle.PAUSED'],
+      ['COMPLETED', 'notifications.opportunityLifecycle.COMPLETED'],
+      [undefined, 'notifications.opportunityUpdated.message'],
+      ['UNKNOWN', 'notifications.opportunityUpdated.message'],
+    ])('formats opportunity updates with lifecycle state %s', (lifecycleState, messageKey) => {
+      const item = toNotificationListItem(
+        {
+          id: 'plat-update',
+          subject: 'notifications.opportunityUpdated.title',
+          message: JSON.stringify({ opportunityTitle: 'Frontend Intern', lifecycleState }),
+          timecreated: 1_788_000_000,
+          read: false,
+        },
+        'en-US',
+        (key, values) => (values ? `${key}: ${values.opportunityTitle}` : key),
+      );
+
+      expect(item.message).toBe(`${messageKey}: Frontend Intern`);
+    });
+
     it('translates platform notification subject and JSON message using formatMessage', () => {
       const platformNotif = {
         id: 'plat-1',
@@ -197,6 +218,24 @@ describe('dashboard utils', () => {
       expect(newAppItem.message).toContain('notifications.opportunityNewApplication.message');
       expect(newAppItem.message).toContain('AI Lab');
 
+      const withdrawnItem = toNotificationListItem(
+        {
+          id: 'plat-3',
+          subject: 'notifications.opportunityApplicationWithdrawn.title',
+          message: JSON.stringify({ opportunityTitle: 'AI Lab', applicantName: 'Oleh' }),
+          timecreated: 1_788_000_000,
+          read: false,
+        },
+        'en-US',
+        formatter,
+      );
+
+      expect(withdrawnItem.title).toContain('notifications.opportunityApplicationWithdrawn.title');
+      expect(withdrawnItem.message).toContain(
+        'notifications.opportunityApplicationWithdrawn.message',
+      );
+      expect(withdrawnItem.message).toContain('AI Lab');
+
       const moderatedItem = toNotificationListItem(
         {
           id: 'plat-3',
@@ -210,6 +249,20 @@ describe('dashboard utils', () => {
       );
 
       expect(moderatedItem.message).toContain('notifications.opportunityModerated.message');
+
+      const updatedItem = toNotificationListItem(
+        {
+          id: 'plat-updated',
+          subject: 'notifications.opportunityUpdated.title',
+          message: JSON.stringify({ opportunityTitle: 'AI Lab' }),
+          timecreated: 1_788_000_000,
+          read: false,
+        },
+        'en-US',
+        formatter,
+      );
+
+      expect(updatedItem.message).toContain('notifications.opportunityUpdated.message');
 
       const invalidJsonItem = toNotificationListItem(
         {

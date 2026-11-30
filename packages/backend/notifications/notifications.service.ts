@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { Notification, Prisma } from '@universe/database';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type CreateNotificationParams = {
@@ -13,14 +14,11 @@ export type CreateNotificationParams = {
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createNotification({
-    userId,
-    title,
-    message,
-    link,
-    type,
-  }: CreateNotificationParams) {
-    return this.prisma.notification.create({
+  async createNotification(
+    { userId, title, message, link, type }: CreateNotificationParams,
+    client: Prisma.TransactionClient = this.prisma,
+  ): Promise<Notification> {
+    return client.notification.create({
       data: {
         userId,
         title,
@@ -28,6 +26,24 @@ export class NotificationsService {
         link,
         type,
       },
+    });
+  }
+
+  async createNotifications(
+    notifications: CreateNotificationParams[],
+  ): Promise<{ count: number }> {
+    if (notifications.length === 0) {
+      return { count: 0 };
+    }
+
+    return this.prisma.notification.createMany({
+      data: notifications.map(({ userId, title, message, link, type }) => ({
+        userId,
+        title,
+        message,
+        link,
+        type,
+      })),
     });
   }
 

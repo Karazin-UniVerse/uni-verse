@@ -71,6 +71,10 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
     delete (window as unknown as { google?: unknown }).google;
+    window.localStorage.setItem('universe-lang', 'uk');
+    act(() => {
+      window.dispatchEvent(new Event('language-change'));
+    });
     window.localStorage.clear();
   });
 
@@ -88,7 +92,7 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     const user = userEvent.setup();
 
     mockAuthApi.loginWithGoogle.mockResolvedValueOnce({
-      data: { isLinked: false, access_token: 'mock-token' },
+      data: { isLinked: false },
     });
 
     renderLoginPage();
@@ -117,7 +121,7 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     const user = userEvent.setup();
 
     mockAuthApi.loginWithGoogle.mockResolvedValueOnce({
-      data: { isLinked: false, access_token: 'mock-token' },
+      data: { isLinked: false },
     });
 
     renderLoginPage();
@@ -138,7 +142,7 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     const user = userEvent.setup();
 
     mockAuthApi.loginWithGoogle.mockResolvedValueOnce({
-      data: { isLinked: false, access_token: 'mock-token' },
+      data: { isLinked: false },
     });
 
     renderLoginPage();
@@ -171,13 +175,44 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it('should display localized corporate domain error and re-translate it when switching language', async () => {
+    const user = userEvent.setup();
+
+    mockAuthApi.loginWithGoogle.mockRejectedValueOnce(
+      new Error('login.errors.corporateDomainRequired (HTTP 403)'),
+    );
+
+    renderLoginPage();
+
+    await user.click(screen.getByTestId('google-btn'));
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(
+          'Увійдіть із корпоративної пошти під доменом @student.karazin.ua або @karazin.ua',
+        ).length,
+      ).toBeGreaterThanOrEqual(1);
+    });
+
+    expect(screen.queryByText(/HTTP 403/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /мова інтерфейсу/i }));
+    await user.click(screen.getByText('English'));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Sign in with a @student.karazin.ua or @karazin.ua email'),
+      ).toBeInTheDocument();
+    });
+  });
+
   it('should set isLoggedIn = true and redirect to / when isMoodleIntegrationEnabled is true and account is already linked', async () => {
     setTestFeatureFlags({ isMoodleIntegrationEnabled: true });
 
     const user = userEvent.setup();
 
     mockAuthApi.loginWithGoogle.mockResolvedValueOnce({
-      data: { isLinked: true, access_token: 'mock-token' },
+      data: { isLinked: true },
     });
 
     renderLoginPage();
@@ -200,7 +235,7 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     const user = userEvent.setup();
 
     mockAuthApi.loginWithGoogle.mockResolvedValueOnce({
-      data: { isLinked: false, access_token: 'mock-token' },
+      data: { isLinked: false },
     });
     mockAuthApi.linkMoodleAccount.mockResolvedValueOnce({});
 
@@ -232,7 +267,7 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     const user = userEvent.setup();
 
     mockAuthApi.loginWithGoogle.mockResolvedValueOnce({
-      data: { isLinked: false, access_token: 'mock-token' },
+      data: { isLinked: false },
     });
 
     renderLoginPage();
@@ -258,7 +293,7 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     const user = userEvent.setup();
 
     mockAuthApi.loginWithGoogle.mockResolvedValueOnce({
-      data: { isLinked: false, access_token: 'mock-token' },
+      data: { isLinked: false },
     });
 
     renderLoginPage();
@@ -271,9 +306,50 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
 
     await user.click(screen.getByRole('button', { name: /повернутися до входу/i }));
 
-    expect(screen.queryByPlaceholderText('Логін у Moodle')).not.toBeInTheDocument();
-    expect(screen.getByRole('note')).toHaveTextContent(/корпоративним акаунтом/i);
-    expect(screen.getByTestId('google-btn')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockAuthApi.logout).toHaveBeenCalledTimes(1);
+      expect(screen.queryByPlaceholderText('Логін у Moodle')).not.toBeInTheDocument();
+      expect(screen.getByRole('note')).toHaveTextContent(/корпоративним акаунтом/i);
+      expect(screen.getByTestId('google-btn')).toBeInTheDocument();
+    });
+  });
+
+  it('keeps Moodle linking form and cancel action available when cancel logout fails, allowing retry', async () => {
+    setTestFeatureFlags({ isMoodleIntegrationEnabled: true });
+
+    const user = userEvent.setup();
+
+    mockAuthApi.loginWithGoogle.mockResolvedValueOnce({
+      data: { isLinked: false },
+    });
+    mockAuthApi.logout
+      .mockRejectedValueOnce(new Error('Logout failed'))
+      .mockResolvedValueOnce(undefined);
+
+    renderLoginPage();
+
+    await user.click(screen.getByTestId('google-btn'));
+
+    const cancelButton = await screen.findByRole('button', { name: /повернутися до входу/i });
+
+    await user.click(cancelButton);
+
+    await waitFor(() => {
+      expect(mockAuthApi.logout).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getAllByText('Не вдалося вийти з акаунта. Спробуйте ще раз.').length,
+      ).toBeGreaterThanOrEqual(1);
+    });
+
+    expect(screen.getByPlaceholderText('Логін у Moodle')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /повернутися до входу/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /повернутися до входу/i }));
+
+    await waitFor(() => {
+      expect(mockAuthApi.logout).toHaveBeenCalledTimes(2);
+      expect(screen.queryByPlaceholderText('Логін у Moodle')).not.toBeInTheDocument();
+    });
   });
 
   it('should show error message when GoogleLoginButton triggers onError', async () => {

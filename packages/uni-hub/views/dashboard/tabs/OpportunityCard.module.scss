@@ -1,5 +1,30 @@
 @use '@universe/ui/breakpoints.scss' as *;
 
+.favoriteAction {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+}
+
+.unavailableHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
+}
+
+.unavailableNotice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-16);
+  border-radius: var(--border-radius-medium);
+  color: var(--text-secondary);
+  background: var(--bg-hover);
+  font-size: var(--font-sm);
+}
+
 .cardLink {
   position: absolute;
   inset: 0;
@@ -19,6 +44,7 @@
 }
 
 .card {
+  container: opp-card / inline-size;
   background: var(--bg-surface);
   border: 1px solid var(--card-border);
   border-radius: var(--border-radius-large);
@@ -105,10 +131,23 @@
   gap: var(--space-8) var(--space-12);
   margin-bottom: 2px;
 
-  .compensationPill {
-    max-width: 100%;
-    white-space: normal;
-    overflow-wrap: anywhere;
+  > :not(.compensationPill) {
+    flex-shrink: 0;
+  }
+
+  &:has(.compensationPill) {
+    flex-wrap: nowrap;
+    gap: var(--space-8);
+
+    @container opp-card (inline-size < 17.5rem) {
+      flex-wrap: wrap;
+    }
+
+    &:has(> :nth-child(3)) {
+      @container opp-card (inline-size < 18.75rem) {
+        flex-wrap: wrap;
+      }
+    }
   }
 }
 

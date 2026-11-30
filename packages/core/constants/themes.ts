@@ -5,6 +5,8 @@ export const APP_THEMES = [
   'karazinClassic',
   'universeSpace',
   'karazinGold',
+  'crimsonSky',
+  'notionDark',
   'jinx',
 ] as const;
 
@@ -17,5 +19,7 @@ export const THEME_COLOR_SCHEME: Record<AppTheme, 'light' | 'dark'> = {
   karazinClassic: 'light',
   universeSpace: 'dark',
   karazinGold: 'dark',
+  crimsonSky: 'light',
+  notionDark: 'dark',
   jinx: 'dark',
 };

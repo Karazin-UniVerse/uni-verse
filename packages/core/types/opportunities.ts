@@ -5,12 +5,24 @@ import type {
   OpportunityPaymentType,
   OpportunityStatus,
 } from '../constants/opportunities.ts';
+import type { OpportunityAvailability } from '../constants/opportunity-availability.ts';
 import type { OpportunityTag } from '../constants/tags.ts';
 
 export interface OpportunityOwner {
   id: string;
   email: string;
   name?: string | null;
+}
+
+export interface UnavailableOpportunity
+  extends Pick<Opportunity, 'id' | 'title'>, Partial<Pick<Opportunity, 'paymentType'>> {
+  availability: OpportunityAvailability;
+}
+
+export type OpportunityListItem = Opportunity | UnavailableOpportunity;
+
+export interface OpportunityFavoriteState {
+  saved: boolean;
 }
 
 export interface Opportunity {
@@ -47,8 +59,9 @@ export interface OpportunityApplication {
   briefDescription?: string | null;
   answers?: string | null;
   ownerComment?: string | null;
-  withdrawalCount?: number;
-  opportunity?: Opportunity;
+  reapplyCount?: number;
+  withdrawnFromStatus?: OpportunityAppStatus | null;
+  opportunity?: Opportunity | UnavailableOpportunity;
   applicant?: Pick<OpportunityOwner, 'name' | 'email'>;
 }
 
@@ -88,6 +101,8 @@ export interface ChangeOpportunityStatusRequest {
 
 export interface UpdateApplicationStatusRequest {
   status: OpportunityAppStatus;
+  /** reapplyCount of the application attempt the owner reviewed. */
+  reapplyCount: number;
   comment?: string;
 }
 

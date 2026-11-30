@@ -11,9 +11,18 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { getPrismaErrorCode } from '../utils/prisma-error';
 import {
   applyModerationInTransaction,
+  buildOpportunityUpdateData,
   getOpportunityContentHash,
+  getSubscriberUpdateMeta,
+  resolveModerationTargetStatus,
+  unavailableOpportunity,
 } from './opportunities.helpers';
+import type {
+  UnavailableOpportunity,
+  OpportunityFavoriteState,
+} from '@universe/core/types/opportunities';
 import { PRISMA_ERROR_CODE } from '../constants/prisma';
+import { PROMISE_STATUS } from '@universe/core/constants/promises';
 import { persistOpportunityApplication } from './opportunity-application.persistence';
 import {
   CreateOpportunityDto,
@@ -32,18 +41,19 @@ import {
   Role,
 } from '@universe/database';
 import {
-  MAX_APPLICATION_WITHDRAWALS,
-  OPPORTUNITY_MODERATE_ACTION,
   OPPORTUNITY_VIEW,
   OPPORTUNITY_VIEW_PARAM,
   OPPORTUNITY_ERROR,
+  OWNER_TRACKED_WITHDRAWAL_STATUSES,
 } from '@universe/core/constants/opportunities';
 import { OPPORTUNITIES_ROUTE } from '@universe/core/constants/routes';
 import {
   hasOpportunityContentChanged,
-  hasReachedApplicationWithdrawalLimit,
+  canChangeApplicationStatus,
+  isOwnerTrackedWithdrawalStatus,
   isWithdrawableApplicationStatus,
   isRecruitmentPhase,
+  isUnavailableOpportunity,
 } from '@universe/core/utils/opportunities';
 import {
   NOTIFICATION_TYPE,
@@ -53,6 +63,12 @@ import {
 const OPPORTUNITY_INCLUDE = {
   owner: { select: { id: true, name: true, email: true } },
 } satisfies Prisma.OpportunityInclude;
+
+const EDITABLE_OPPORTUNITY_STATUSES: ReadonlySet<OpportunityStatus> = new Set([
+  OpportunityStatus.DRAFT,
+  OpportunityStatus.REQUIRES_CHANGES,
+  OpportunityStatus.PUBLISHED,
+]);
 
 export type OpportunityWithOwner = Prisma.OpportunityGetPayload<{
   include: typeof OPPORTUNITY_INCLUDE;
@@ -65,14 +81,15 @@ export type ApplicationWithApplicant = OpportunityApplication & {
 };
 
 export type ApplicationWithOpportunity = OpportunityApplication & {
-  opportunity: OpportunityWithOwner;
   applicant: ApplicationWithApplicant['applicant'];
+  opportunity?: OpportunityWithOwner | UnavailableOpportunity;
 };
 
 export type UpdateApplicationStatusParams = {
   userId: string;
   applicationId: string;
   status: ApplicationStatus;
+  reapplyCount: number;
   ownerComment?: string;
 };
 
@@ -80,6 +97,14 @@ const RECRUITING_LIFECYCLE_STATES: OpportunityLifecycleState[] = [
   OpportunityLifecycleState.START,
   OpportunityLifecycleState.ACTIVE,
 ];
+
+function rethrowAsStatusConflict(error: unknown): never {
+  if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
+    throw new ConflictException(OPPORTUNITY_ERROR.INVALID_STATUS_TRANSITION);
+  }
+
+  throw error;
+}
 
 @Injectable()
 export class OpportunitiesService {
@@ -90,13 +115,135 @@ export class OpportunitiesService {
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  /** Saves a published opportunity for update notifications. */
+  async addFavorite(
+    userId: string,
+    opportunityId: string,
+  ): Promise<OpportunityFavoriteState> {
+    const opportunity = await this.prisma.opportunity.findUnique({
+      where: { id: opportunityId },
+    });
+
+    if (opportunity?.ownerId === userId) {
+      throw new BadRequestException('Cannot save your own opportunity');
+    }
+
+    if (opportunity?.status !== OpportunityStatus.PUBLISHED) {
+      throw new NotFoundException('Opportunity not found');
+    }
+
+    await this.prisma.opportunityFavorite.createMany({
+      data: {
+        userId,
+        opportunityId,
+      },
+      skipDuplicates: true,
+    });
+
+    return { saved: true };
+  }
+
+  /** Removes a saved opportunity even after it becomes unavailable. */
+  async removeFavorite(
+    userId: string,
+    opportunityId: string,
+  ): Promise<OpportunityFavoriteState> {
+    await this.prisma.opportunityFavorite.deleteMany({
+      where: { userId, opportunityId },
+    });
+
+    return { saved: false };
+  }
+
+  /** Lists saved opportunities, with last-published summaries for unavailable entries. */
+  async getFavorites(
+    userId: string,
+    userRoles: string[] = [],
+  ): Promise<(OpportunityWithOwner | UnavailableOpportunity)[]> {
+    const isModerator =
+      userRoles.includes(Role.OPPORTUNITIES_MODERATOR) &&
+      (await this.hasCurrentModeratorRole(userId));
+    const favorites = await this.prisma.opportunityFavorite.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        opportunity: {
+          include: OPPORTUNITY_INCLUDE,
+        },
+      },
+    });
+
+    return favorites.map(({ opportunity }) =>
+      opportunity.status === OpportunityStatus.PUBLISHED || isModerator
+        ? opportunity
+        : unavailableOpportunity(opportunity),
+    );
+  }
+
+  /** Checks the persisted role before exposing unpublished content. */
+  private async hasCurrentModeratorRole(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { roles: true },
+    });
+
+    return user?.roles.includes(Role.OPPORTUNITIES_MODERATOR) ?? false;
+  }
+
+  /** Delivers published updates to saved recipients in a single batch insert. */
+  private async notifySubscribers(
+    opportunity: Opportunity,
+    hasLifecycleChanged = false,
+  ): Promise<void> {
+    if (opportunity.status !== OpportunityStatus.PUBLISHED) {
+      return;
+    }
+
+    try {
+      const favorites = await this.prisma.opportunityFavorite.findMany({
+        where: { opportunityId: opportunity.id },
+        select: { userId: true },
+      });
+
+      if (favorites.length === 0) {
+        return;
+      }
+
+      const message = JSON.stringify({
+        opportunityTitle: opportunity.title,
+        ...(hasLifecycleChanged && {
+          lifecycleState: opportunity.lifecycleState,
+        }),
+      });
+
+      await this.notificationsService.createNotifications(
+        favorites.map(({ userId }) => ({
+          userId,
+          type: NOTIFICATION_TYPE.OPPORTUNITY_UPDATED,
+          title: OPPORTUNITY_NOTIFICATION_KEY.UPDATED_TITLE,
+          message,
+          link: `${OPPORTUNITIES_ROUTE}/${opportunity.id}`,
+        })),
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to notify subscribers for opportunity ${opportunity.id}`,
+        error,
+      );
+    }
+  }
+
   private async notifyModerators(
     opportunityId: string,
     opportunityTitle: string,
+    ownerId: string,
   ): Promise<void> {
     try {
       const moderators = await this.prisma.user.findMany({
-        where: { roles: { has: Role.OPPORTUNITIES_MODERATOR } },
+        where: {
+          roles: { has: Role.OPPORTUNITIES_MODERATOR },
+          id: { not: ownerId },
+        },
         select: { id: true },
       });
 
@@ -115,7 +262,7 @@ export class OpportunitiesService {
       );
 
       for (const [index, delivery] of deliveries.entries()) {
-        if (delivery.status === 'rejected') {
+        if (delivery.status === PROMISE_STATUS.REJECTED) {
           this.logger.error(
             `Failed to deliver moderation notification for opportunity ${opportunityId} to moderator ${moderators[index].id}`,
             delivery.reason instanceof Error
@@ -160,17 +307,18 @@ export class OpportunitiesService {
    */
   async findAll(
     query: FindOpportunitiesDto,
+    userId?: string,
     userRoles: string[] = [],
   ): Promise<OpportunityWithOwner[]> {
     const { paymentType, ownerId, search, status, tags, isRecruiting } = query;
     const where: Prisma.OpportunityWhereInput = {};
 
-    const isModerator = Boolean(
-      userRoles?.includes(Role.OPPORTUNITIES_MODERATOR),
-    );
-
     if (status && status !== OpportunityStatus.PUBLISHED) {
-      if (!isModerator) {
+      if (
+        !userId ||
+        !userRoles.includes(Role.OPPORTUNITIES_MODERATOR) ||
+        !(await this.hasCurrentModeratorRole(userId))
+      ) {
         throw new ForbiddenException(
           'Only OPPORTUNITIES_MODERATOR can view opportunities with status other than PUBLISHED',
         );
@@ -209,15 +357,7 @@ export class OpportunitiesService {
     });
   }
 
-  /**
-   * Retrieve an opportunity by ID.
-   * Ensures that unpublished opportunities are only visible to their owners or moderators/admins.
-   */
-  async findOne(
-    id: string,
-    userId?: string,
-    userRoles: string[] = [],
-  ): Promise<OpportunityWithOwner> {
+  private async loadOpportunity(id: string): Promise<OpportunityWithOwner> {
     const opportunity = await this.prisma.opportunity.findUnique({
       where: { id },
       include: OPPORTUNITY_INCLUDE,
@@ -225,16 +365,47 @@ export class OpportunitiesService {
 
     if (!opportunity) throw new NotFoundException('Opportunity not found');
 
-    const isModerator = Boolean(
-      userRoles?.includes(Role.OPPORTUNITIES_MODERATOR),
-    );
+    return opportunity;
+  }
 
-    if (
-      opportunity.status !== OpportunityStatus.PUBLISHED &&
-      opportunity.ownerId !== userId &&
-      !isModerator
-    ) {
+  async findOne(
+    id: string,
+    userId?: string,
+    userRoles: string[] = [],
+  ): Promise<OpportunityWithOwner> {
+    const opportunity = await this.getDetails(id, userId, userRoles);
+
+    if (isUnavailableOpportunity(opportunity)) {
       throw new NotFoundException('Opportunity not found');
+    }
+
+    return opportunity;
+  }
+
+  /** Returns full details to authorized viewers and a published summary otherwise. */
+  async getDetails(
+    id: string,
+    userId?: string,
+    userRoles: string[] = [],
+  ): Promise<OpportunityWithOwner | UnavailableOpportunity> {
+    const opportunity = await this.loadOpportunity(id);
+    const isUnpublishedForNonOwner =
+      opportunity.status !== OpportunityStatus.PUBLISHED &&
+      opportunity.ownerId !== userId;
+
+    if (isUnpublishedForNonOwner) {
+      const isCurrentModerator =
+        userId &&
+        userRoles.includes(Role.OPPORTUNITIES_MODERATOR) &&
+        (await this.hasCurrentModeratorRole(userId));
+
+      if (!isCurrentModerator) {
+        if (!opportunity.publishedAt) {
+          throw new NotFoundException('Opportunity not found');
+        }
+
+        return unavailableOpportunity(opportunity);
+      }
     }
 
     if (opportunity.status === OpportunityStatus.REQUIRES_CHANGES) {
@@ -252,7 +423,7 @@ export class OpportunitiesService {
 
   /**
    * Update an existing opportunity.
-   * If it was already published, it is reverted to READY_FOR_REVIEW to prevent bypassing moderation.
+   * Content edits return published opportunities to review. Public metadata changes notify favorites.
    */
   async update(
     userId: string,
@@ -267,40 +438,20 @@ export class OpportunitiesService {
       );
     }
 
+    if (!EDITABLE_OPPORTUNITY_STATUSES.has(opportunity.status)) {
+      throw new BadRequestException(
+        'Only opportunities in DRAFT, REQUIRES_CHANGES, or PUBLISHED status can be edited',
+      );
+    }
+
     const hasContentChanges = hasOpportunityContentChanged(opportunity, dto);
+    const data = buildOpportunityUpdateData(
+      opportunity,
+      dto,
+      hasContentChanges,
+    );
 
-    const data: Prisma.OpportunityUpdateInput = { ...dto };
-
-    const nextLifecycleState = dto.lifecycleState ?? opportunity.lifecycleState;
-
-    if (
-      !isRecruitmentPhase(nextLifecycleState) &&
-      (dto.lifecycleState !== undefined ||
-        dto.acceptsApplications !== undefined)
-    ) {
-      data.acceptsApplications = false;
-    }
-
-    if (dto.ownerContactInfo !== undefined) {
-      data.ownerContactInfo = dto.ownerContactInfo.trim();
-    }
-
-    if (
-      opportunity.status === OpportunityStatus.REQUIRES_CHANGES &&
-      !opportunity.moderationContentHash
-    ) {
-      data.moderationContentHash = getOpportunityContentHash(opportunity);
-    }
-
-    if (
-      opportunity.status === OpportunityStatus.PUBLISHED &&
-      hasContentChanges
-    ) {
-      data.status = OpportunityStatus.READY_FOR_REVIEW;
-      data.moderationComment = null;
-    }
-
-    let updated;
+    let updated: Opportunity;
 
     try {
       updated = await this.prisma.opportunity.update({
@@ -308,12 +459,23 @@ export class OpportunitiesService {
           id,
           status: opportunity.status,
           updatedAt: opportunity.updatedAt,
+          ...(data.acceptsApplications !== undefined
+            ? { acceptsApplications: opportunity.acceptsApplications }
+            : {}),
+          ...(data.acceptsApplications !== undefined ||
+          dto.lifecycleState !== undefined
+            ? { lifecycleState: opportunity.lifecycleState }
+            : {}),
         },
         data,
       });
     } catch (error) {
       if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
-        throw new ConflictException(OPPORTUNITY_ERROR.CHANGES_REQUIRED);
+        throw new ConflictException(
+          dto.lifecycleState === undefined
+            ? OPPORTUNITY_ERROR.CHANGES_REQUIRED
+            : OPPORTUNITY_ERROR.LIFECYCLE_CONFLICT,
+        );
       }
 
       throw error;
@@ -323,7 +485,18 @@ export class OpportunitiesService {
       opportunity.status === OpportunityStatus.PUBLISHED &&
       hasContentChanges
     ) {
-      await this.notifyModerators(id, updated.title);
+      await this.notifyModerators(id, updated.title, opportunity.ownerId);
+    }
+
+    const { shouldNotify, hasLifecycleChanged } = getSubscriberUpdateMeta({
+      opportunity,
+      dto,
+      data,
+      hasContentChanges,
+    });
+
+    if (shouldNotify) {
+      await this.notifySubscribers(updated, hasLifecycleChanged);
     }
 
     return updated;
@@ -431,13 +604,17 @@ export class OpportunitiesService {
       throw error;
     }
 
-    await this.notifyModerators(id, updatedOpportunity.title);
+    await this.notifyModerators(
+      id,
+      updatedOpportunity.title,
+      opportunity.ownerId,
+    );
 
     return updatedOpportunity;
   }
 
   /**
-   * Update the lifecycle state of an opportunity (e.g., ACTIVE, CLOSED).
+   * Update the lifecycle state of an opportunity.
    */
   async changeLifecycleState(
     userId: string,
@@ -449,15 +626,45 @@ export class OpportunitiesService {
     if (opportunity.ownerId !== userId)
       throw new ForbiddenException('Not your opportunity');
 
-    return this.prisma.opportunity.update({
-      where: { id },
-      data: {
-        lifecycleState,
-        ...(!isRecruitmentPhase(lifecycleState)
-          ? { acceptsApplications: false }
-          : {}),
-      },
-    });
+    let updated: Opportunity;
+
+    try {
+      updated = await this.prisma.opportunity.update({
+        where: {
+          id,
+          status: opportunity.status,
+          updatedAt: opportunity.updatedAt,
+          lifecycleState: opportunity.lifecycleState,
+          ...(!isRecruitmentPhase(lifecycleState)
+            ? { acceptsApplications: opportunity.acceptsApplications }
+            : {}),
+        },
+        data: {
+          lifecycleState,
+          ...(!isRecruitmentPhase(lifecycleState)
+            ? { acceptsApplications: false }
+            : {}),
+        },
+      });
+    } catch (error) {
+      if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
+        throw new ConflictException(OPPORTUNITY_ERROR.LIFECYCLE_CONFLICT);
+      }
+
+      throw error;
+    }
+
+    const hasLifecycleChanged = lifecycleState !== opportunity.lifecycleState;
+
+    if (
+      opportunity.status === OpportunityStatus.PUBLISHED &&
+      (hasLifecycleChanged ||
+        updated.acceptsApplications !== opportunity.acceptsApplications)
+    ) {
+      await this.notifySubscribers(updated, hasLifecycleChanged);
+    }
+
+    return updated;
   }
 
   /**
@@ -475,7 +682,12 @@ export class OpportunitiesService {
     return this.prisma.opportunityApplication.findMany({
       where: {
         opportunityId: id,
-        status: { not: ApplicationStatus.WITHDRAWN },
+        OR: [
+          { status: { not: ApplicationStatus.WITHDRAWN } },
+          {
+            withdrawnFromStatus: { in: [...OWNER_TRACKED_WITHDRAWAL_STATUSES] },
+          },
+        ],
       },
       include: { applicant: { select: { name: true, email: true } } },
       orderBy: { createdAt: 'desc' },
@@ -489,6 +701,7 @@ export class OpportunitiesService {
     userId,
     applicationId,
     status,
+    reapplyCount,
     ownerComment,
   }: UpdateApplicationStatusParams): Promise<OpportunityApplication> {
     const app = await this.prisma.opportunityApplication.findUnique({
@@ -502,38 +715,36 @@ export class OpportunitiesService {
       throw new ForbiddenException('Only the owner can manage this');
     }
 
-    if (app.status === ApplicationStatus.WITHDRAWN) {
-      throw new BadRequestException('Cannot change a withdrawn application');
+    if (!canChangeApplicationStatus(app.status, status)) {
+      throw new ConflictException(OPPORTUNITY_ERROR.INVALID_STATUS_TRANSITION);
     }
 
-    const allowedStatuses: ApplicationStatus[] = [
-      ApplicationStatus.UNDER_REVIEW,
-      ApplicationStatus.ACCEPTED,
-      ApplicationStatus.REJECTED,
-    ];
+    return this.prisma.$transaction(async (tx) => {
+      // reapplyCount is the attempt the owner reviewed: a withdraw and reapply since then is a 409
+      const updated = await tx.opportunityApplication
+        .update({
+          where: { id: applicationId, status: app.status, reapplyCount },
+          data: { status, ownerComment },
+        })
+        .catch(rethrowAsStatusConflict);
 
-    if (!allowedStatuses.includes(status)) {
-      throw new BadRequestException('Invalid target status');
-    }
+      await this.notificationsService.createNotification(
+        {
+          userId: app.applicantId,
+          type: NOTIFICATION_TYPE.OPPORTUNITY_APPLICATION_STATUS,
+          title: OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_STATUS_TITLE,
+          message: JSON.stringify({
+            opportunityTitle: app.opportunity.title,
+            status,
+            comment: ownerComment || null,
+          }),
+          link: `${OPPORTUNITIES_ROUTE}/${app.opportunityId}`,
+        },
+        tx,
+      );
 
-    const updated = await this.prisma.opportunityApplication.update({
-      where: { id: applicationId },
-      data: { status, ownerComment },
+      return updated;
     });
-
-    await this.notificationsService.createNotification({
-      userId: app.applicantId,
-      type: NOTIFICATION_TYPE.OPPORTUNITY_APPLICATION_STATUS,
-      title: OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_STATUS_TITLE,
-      message: JSON.stringify({
-        opportunityTitle: app.opportunity.title,
-        status,
-        comment: ownerComment || null,
-      }),
-      link: `${OPPORTUNITIES_ROUTE}/${app.opportunityId}`,
-    });
-
-    return updated;
   }
 
   /**
@@ -568,27 +779,32 @@ export class OpportunitiesService {
       );
     }
 
-    const opportunityApplication = await persistOpportunityApplication({
-      prisma: this.prisma,
-      userId,
-      opportunityId: id,
-      request: dto,
-      ownerId: opportunity.ownerId,
-    });
+    return this.prisma.$transaction(async (tx) => {
+      const opportunityApplication = await persistOpportunityApplication({
+        tx,
+        userId,
+        opportunityId: id,
+        request: dto,
+        ownerId: opportunity.ownerId,
+      });
 
-    await this.notificationsService.createNotification({
-      userId: opportunity.ownerId,
-      type: NOTIFICATION_TYPE.OPPORTUNITY_NEW_APPLICATION,
-      title: OPPORTUNITY_NOTIFICATION_KEY.NEW_APPLICATION_TITLE,
-      message: JSON.stringify({
-        opportunityTitle: opportunity.title,
-        applicantName: dto.applicantName,
-        applicationId: opportunityApplication.id,
-      }),
-      link: `${OPPORTUNITIES_ROUTE}/${id}?${OPPORTUNITY_VIEW_PARAM}=${OPPORTUNITY_VIEW.APPLICANTS}`,
-    });
+      await this.notificationsService.createNotification(
+        {
+          userId: opportunity.ownerId,
+          type: NOTIFICATION_TYPE.OPPORTUNITY_NEW_APPLICATION,
+          title: OPPORTUNITY_NOTIFICATION_KEY.NEW_APPLICATION_TITLE,
+          message: JSON.stringify({
+            opportunityTitle: opportunity.title,
+            applicantName: dto.applicantName,
+            applicationId: opportunityApplication.id,
+          }),
+          link: `${OPPORTUNITIES_ROUTE}/${id}?${OPPORTUNITY_VIEW_PARAM}=${OPPORTUNITY_VIEW.APPLICANTS}`,
+        },
+        tx,
+      );
 
-    return opportunityApplication;
+      return opportunityApplication;
+    });
   }
 
   /**
@@ -611,55 +827,50 @@ export class OpportunitiesService {
     if (!isWithdrawableApplicationStatus(app.status))
       throw new BadRequestException('Cannot withdraw completed application');
 
-    if (hasReachedApplicationWithdrawalLimit(app.withdrawalCount))
-      throw new BadRequestException(OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED);
-
-    try {
-      const updated = await this.prisma.$transaction(async (tx) => {
-        const withdrawn = await tx.opportunityApplication.update({
+    return this.prisma.$transaction(async (tx) => {
+      // reapplyCount identifies the attempt: a stale request cannot withdraw a later one
+      const withdrawn = await tx.opportunityApplication
+        .update({
           where: {
             id: applicationId,
-            status: {
-              in: [ApplicationStatus.SUBMITTED, ApplicationStatus.UNDER_REVIEW],
-            },
-            withdrawalCount: { lt: MAX_APPLICATION_WITHDRAWALS },
+            status: app.status,
+            reapplyCount: app.reapplyCount,
           },
           data: {
             status: ApplicationStatus.WITHDRAWN,
-            withdrawalCount: { increment: 1 },
+            withdrawnFromStatus: app.status,
           },
-        });
+        })
+        .catch(rethrowAsStatusConflict);
 
-        await tx.notification.deleteMany({
-          where: {
-            userId: app.opportunity.ownerId,
-            type: NOTIFICATION_TYPE.OPPORTUNITY_NEW_APPLICATION,
-            link: { contains: app.opportunityId },
-            message: { contains: `"applicationId":"${applicationId}"` },
-          },
-        });
-
-        return withdrawn;
+      await tx.notification.deleteMany({
+        where: {
+          userId: app.opportunity.ownerId,
+          type: NOTIFICATION_TYPE.OPPORTUNITY_NEW_APPLICATION,
+          link: { contains: app.opportunityId },
+          message: { contains: `"applicationId":"${applicationId}"` },
+        },
       });
 
-      return updated;
-    } catch (error) {
-      if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
-        const current = await this.prisma.opportunityApplication.findUnique({
-          where: { id: applicationId },
-          select: { withdrawalCount: true },
-        });
-
-        if (hasReachedApplicationWithdrawalLimit(current?.withdrawalCount))
-          throw new BadRequestException(
-            OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED,
-          );
-
-        throw new BadRequestException('Cannot withdraw completed application');
+      if (isOwnerTrackedWithdrawalStatus(app.status)) {
+        await this.notificationsService.createNotification(
+          {
+            userId: app.opportunity.ownerId,
+            type: NOTIFICATION_TYPE.OPPORTUNITY_APPLICATION_WITHDRAWN,
+            title: OPPORTUNITY_NOTIFICATION_KEY.APPLICATION_WITHDRAWN_TITLE,
+            message: JSON.stringify({
+              opportunityTitle: app.opportunity.title,
+              applicantName: app.applicantName,
+              applicationId,
+            }),
+            link: `${OPPORTUNITIES_ROUTE}/${app.opportunityId}?${OPPORTUNITY_VIEW_PARAM}=${OPPORTUNITY_VIEW.APPLICANTS}`,
+          },
+          tx,
+        );
       }
 
-      throw error;
-    }
+      return withdrawn;
+    });
   }
 
   /**
@@ -667,14 +878,34 @@ export class OpportunitiesService {
    */
   async getMyApplications(
     userId: string,
+    userRoles: string[] = [],
   ): Promise<ApplicationWithOpportunity[]> {
-    return this.prisma.opportunityApplication.findMany({
+    const isModerator =
+      userRoles.includes(Role.OPPORTUNITIES_MODERATOR) &&
+      (await this.hasCurrentModeratorRole(userId));
+    const applications = await this.prisma.opportunityApplication.findMany({
       where: { applicantId: userId },
       include: {
         applicant: { select: { name: true, email: true } },
         opportunity: { include: OPPORTUNITY_INCLUDE },
       },
       orderBy: { createdAt: 'desc' },
+    });
+
+    return (applications ?? []).map(({ opportunity, ...application }) => {
+      if (!opportunity) {
+        return { ...application, opportunity: undefined };
+      }
+
+      return {
+        ...application,
+        opportunity:
+          opportunity.status === OpportunityStatus.PUBLISHED ||
+          opportunity.ownerId === userId ||
+          isModerator
+            ? opportunity
+            : unavailableOpportunity(opportunity),
+      };
     });
   }
 
@@ -697,17 +928,13 @@ export class OpportunitiesService {
     id: string,
     dto: ModerateOpportunityDto,
   ): Promise<Opportunity> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-
-    if (!user?.roles?.includes(Role.OPPORTUNITIES_MODERATOR)) {
+    if (!(await this.hasCurrentModeratorRole(userId))) {
       throw new ForbiddenException(
         'Only OPPORTUNITIES_MODERATOR can moderate opportunities',
       );
     }
 
-    const opportunityToModerate = await this.findOne(id, userId, [
-      Role.OPPORTUNITIES_MODERATOR,
-    ]);
+    const opportunityToModerate = await this.loadOpportunity(id);
 
     if (opportunityToModerate.ownerId === userId) {
       throw new ForbiddenException('You cannot moderate your own opportunity');
@@ -719,29 +946,7 @@ export class OpportunitiesService {
       );
     }
 
-    let newStatus: OpportunityStatus;
-
-    if (dto.action === OPPORTUNITY_MODERATE_ACTION.APPROVE) {
-      newStatus = OpportunityStatus.PUBLISHED;
-    } else if (dto.action === OPPORTUNITY_MODERATE_ACTION.REJECT) {
-      if (!dto.comment?.trim()) {
-        throw new BadRequestException(
-          'Comment is required when rejecting an opportunity',
-        );
-      }
-
-      newStatus = OpportunityStatus.REJECTED;
-    } else if (dto.action === OPPORTUNITY_MODERATE_ACTION.REQUIRE_CHANGES) {
-      if (!dto.comment?.trim()) {
-        throw new BadRequestException(
-          'Comment is required when requesting changes',
-        );
-      }
-
-      newStatus = OpportunityStatus.REQUIRES_CHANGES;
-    } else {
-      throw new BadRequestException('Unknown moderation action');
-    }
+    const newStatus = resolveModerationTargetStatus(dto);
 
     let opp: Opportunity;
 
@@ -764,17 +969,28 @@ export class OpportunitiesService {
       throw error;
     }
 
-    await this.notificationsService.createNotification({
-      userId: opp.ownerId,
-      type: NOTIFICATION_TYPE.OPPORTUNITY_MODERATED,
-      title: OPPORTUNITY_NOTIFICATION_KEY.MODERATED_TITLE,
-      message: JSON.stringify({
-        opportunityTitle: opp.title,
-        action: dto.action,
-        comment: dto.comment || null,
-      }),
-      link: `${OPPORTUNITIES_ROUTE}/${opp.id}`,
-    });
+    try {
+      await this.notificationsService.createNotification({
+        userId: opp.ownerId,
+        type: NOTIFICATION_TYPE.OPPORTUNITY_MODERATED,
+        title: OPPORTUNITY_NOTIFICATION_KEY.MODERATED_TITLE,
+        message: JSON.stringify({
+          opportunityTitle: opp.title,
+          action: dto.action,
+          comment: dto.comment || null,
+        }),
+        link: `${OPPORTUNITIES_ROUTE}/${opp.id}`,
+      });
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to deliver moderation notification for opportunity ${opp.id}`,
+        error instanceof Error ? error.stack : error,
+      );
+    }
+
+    if (newStatus === OpportunityStatus.PUBLISHED) {
+      await this.notifySubscribers(opp);
+    }
 
     return opp;
   }

@@ -7,6 +7,7 @@ import {
   PaymentType,
 } from '@universe/database';
 import { CreateOpportunityDto } from './create-opportunity.dto';
+import { VALIDATION_PIPE_OPTIONS } from '../../constants/validation';
 
 describe('CreateOpportunityDto', () => {
   const validPayload = {
@@ -34,11 +35,22 @@ describe('CreateOpportunityDto', () => {
   );
 
   it('should return HTTP 400 for unknown tags through the application validation pipe', async () => {
-    const pipe = new ValidationPipe({ whitelist: true, transform: true });
+    const pipe = new ValidationPipe(VALIDATION_PIPE_OPTIONS);
 
     await expect(
       pipe.transform(
         { ...validPayload, tags: ['custom'] },
+        { type: 'body', metatype: CreateOpportunityDto },
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('should return HTTP 400 for a field the DTO does not declare', async () => {
+    const pipe = new ValidationPipe(VALIDATION_PIPE_OPTIONS);
+
+    await expect(
+      pipe.transform(
+        { ...validPayload, ownerId: 'someone-else' },
         { type: 'body', metatype: CreateOpportunityDto },
       ),
     ).rejects.toMatchObject({ status: 400 });
@@ -69,7 +81,12 @@ describe('CreateOpportunityDto', () => {
     },
   );
 
-  it.each(['@ivan_dev_tg', 'https://t.me/ivan_dev_tg', '+380671234567'])(
+  it.each([
+    '@ivan_dev_tg',
+    'https://t.me/ivan_dev_tg',
+    '+380671234567',
+    'ivan.project@gmail.com',
+  ])(
     'should accept a single valid organizer contact %s',
     (ownerContactInfo) => {
       const dto = plainToInstance(CreateOpportunityDto, {
@@ -84,7 +101,6 @@ describe('CreateOpportunityDto', () => {
   it.each([
     '@ivan_dev_tg, ivan.project@gmail.com',
     '@ivan_dev_tg @second_tg',
-    'ivan.project@gmail.com',
     'Contact our department reception',
   ])(
     'should reject multiple or invalid organizer contacts %s',

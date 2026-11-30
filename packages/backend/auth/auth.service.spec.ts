@@ -12,17 +12,25 @@ jest.mock('bcrypt', () => ({
 }));
 
 import { AuthService } from './auth.service';
+import { JWT_ALGORITHM } from '../constants/auth';
 import { JwtService } from '@nestjs/jwt';
 import { UserService } from '../user/user.service';
 import { GetCreds } from '../utils/get-creds';
 import { RegisterDto, LoginDto, GoogleAuthDto, LinkMoodleDto } from './dto';
 import { User, Role } from '@universe/database';
+import { AUTH_ERROR } from '@universe/core/constants/auth';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { createHash } from 'node:crypto';
+
+function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
 
 describe('AuthService', () => {
   const mockUserService = {
@@ -30,6 +38,7 @@ describe('AuthService', () => {
     findByMoodleId: jest.fn(),
     createUser: jest.fn(),
     updateUser: jest.fn(),
+    replaceRefreshHash: jest.fn(),
     findById: jest.fn(),
   } as unknown as jest.Mocked<UserService>;
 
@@ -41,6 +50,7 @@ describe('AuthService', () => {
 
   const mockJwtService = {
     signAsync: jest.fn(),
+    verifyAsync: jest.fn(),
   } as unknown as jest.Mocked<JwtService>;
 
   let authService: AuthService;
@@ -54,9 +64,17 @@ describe('AuthService', () => {
     password: 'hashed-password',
     token: 'moodle-token-123',
     moodleId: '5001',
-    refreshToken: 'hashed-rt-token',
+    refreshToken: sha256('valid-rt'),
     createdAt: new Date(),
     updatedAt: new Date(),
+  };
+
+  const sampleSessionUser = {
+    id: 'user-uuid-1',
+    email: 'student@student.karazin.ua',
+    name: 'Test Student',
+    roles: [Role.OPPORTUNITIES_USER],
+    isLinked: true,
   };
 
   beforeEach(() => {
@@ -100,6 +118,7 @@ describe('AuthService', () => {
       expect(result).toEqual({
         access_token: 'new-access-token',
         refresh_token: 'new-refresh-token',
+        user: sampleSessionUser,
       });
       expect(mockUserService.findByEmail).toHaveBeenCalledWith(
         registerDto.email,
@@ -107,7 +126,7 @@ describe('AuthService', () => {
       expect(mockUserService.createUser).toHaveBeenCalled();
       expect(mockUserService.updateUser).toHaveBeenCalledWith(
         sampleUser.id,
-        expect.objectContaining({ refreshToken: 'hashed-val' }),
+        expect.objectContaining({ refreshToken: sha256('new-refresh-token') }),
       );
     });
 
@@ -186,7 +205,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('at-123')
         .mockResolvedValueOnce('rt-123');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-rt');
       mockUserService.updateUser.mockResolvedValue(sampleUser);
 
       const tokens = await authService.login(loginDto);
@@ -194,6 +212,7 @@ describe('AuthService', () => {
       expect(tokens).toEqual({
         access_token: 'at-123',
         refresh_token: 'rt-123',
+        user: sampleSessionUser,
       });
       expect(mockUserService.updateUser).toHaveBeenCalledWith(sampleUser.id, {
         token: 'fresh-moodle-token',
@@ -241,7 +260,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('at-123')
         .mockResolvedValueOnce('rt-123');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-rt');
       mockUserService.updateUser.mockResolvedValue(sampleUser);
 
       const tokens = await authService.login(loginDto);
@@ -249,6 +267,7 @@ describe('AuthService', () => {
       expect(tokens).toEqual({
         access_token: 'at-123',
         refresh_token: 'rt-123',
+        user: sampleSessionUser,
       });
     });
 
@@ -267,7 +286,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('at-123')
         .mockResolvedValueOnce('rt-123');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-rt');
       mockUserService.updateUser.mockResolvedValue(sampleUser);
 
       const tokens = await authService.login(usernameLoginDto);
@@ -275,6 +293,7 @@ describe('AuthService', () => {
       expect(tokens).toEqual({
         access_token: 'at-123',
         refresh_token: 'rt-123',
+        user: sampleSessionUser,
       });
     });
   });
@@ -294,22 +313,22 @@ describe('AuthService', () => {
   describe('refreshTokens', () => {
     it('should refresh tokens when valid refresh token matches stored hash', async () => {
       mockUserService.findById.mockResolvedValue(sampleUser);
-      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       mockJwtService.signAsync
         .mockResolvedValueOnce('fresh-at')
         .mockResolvedValueOnce('fresh-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('new-rt-hash');
-      mockUserService.updateUser.mockResolvedValue(sampleUser);
+      mockUserService.replaceRefreshHash.mockResolvedValue(true);
 
       const result = await authService.refreshTokens('user-uuid-1', 'valid-rt');
 
       expect(result).toEqual({
         access_token: 'fresh-at',
         refresh_token: 'fresh-rt',
+        user: sampleSessionUser,
       });
-      expect(mockUserService.updateUser).toHaveBeenCalledWith(
+      expect(mockUserService.replaceRefreshHash).toHaveBeenCalledWith(
         'user-uuid-1',
-        expect.objectContaining({ refreshToken: 'new-rt-hash' }),
+        sampleUser.refreshToken,
+        sha256('fresh-rt'),
       );
     });
 
@@ -318,18 +337,17 @@ describe('AuthService', () => {
         ...sampleUser,
         token: 'existing-moodle-token',
       });
-      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       mockJwtService.signAsync
         .mockResolvedValueOnce('fresh-at')
         .mockResolvedValueOnce('fresh-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('new-rt-hash');
-      mockUserService.updateUser.mockResolvedValue(sampleUser);
+      mockUserService.replaceRefreshHash.mockResolvedValue(true);
 
       const result = await authService.refreshTokens('user-uuid-1', 'valid-rt');
 
       expect(result).toEqual({
         access_token: 'fresh-at',
         refresh_token: 'fresh-rt',
+        user: sampleSessionUser,
       });
     });
 
@@ -339,19 +357,30 @@ describe('AuthService', () => {
         token: null,
         moodleId: null,
       });
-      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       mockJwtService.signAsync
         .mockResolvedValueOnce('fresh-at')
         .mockResolvedValueOnce('fresh-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('new-rt-hash');
-      mockUserService.updateUser.mockResolvedValue(sampleUser);
+      mockUserService.replaceRefreshHash.mockResolvedValue(true);
 
       const result = await authService.refreshTokens('user-uuid-1', 'valid-rt');
 
       expect(result).toEqual({
         access_token: 'fresh-at',
         refresh_token: 'fresh-rt',
+        user: { ...sampleSessionUser, isLinked: false },
       });
+    });
+
+    it('denies rotation if the validated hash has since changed', async () => {
+      mockUserService.findById.mockResolvedValue(sampleUser);
+      mockJwtService.signAsync
+        .mockResolvedValueOnce('fresh-at')
+        .mockResolvedValueOnce('fresh-rt');
+      mockUserService.replaceRefreshHash.mockResolvedValue(false);
+
+      await expect(
+        authService.refreshTokens(sampleUser.id, 'valid-rt'),
+      ).rejects.toThrow('Access Denied');
     });
 
     it('should throw ForbiddenException if user not found or has no refresh token', async () => {
@@ -373,10 +402,33 @@ describe('AuthService', () => {
 
     it('should throw ForbiddenException if refresh token does not match hash', async () => {
       mockUserService.findById.mockResolvedValue(sampleUser);
-      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
       await expect(
         authService.refreshTokens(sampleUser.id, 'mismatched-rt'),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should reject a rotated refresh token that shares the first 72 bytes with the current one', async () => {
+      const sharedPrefix = 'x'.repeat(72);
+
+      mockUserService.findById.mockResolvedValue({
+        ...sampleUser,
+        refreshToken: sha256(`${sharedPrefix}.current`),
+      });
+
+      await expect(
+        authService.refreshTokens(sampleUser.id, `${sharedPrefix}.rotated`),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('should reject a legacy bcrypt hash so the user signs in again', async () => {
+      mockUserService.findById.mockResolvedValue({
+        ...sampleUser,
+        refreshToken: '$2b$12$legacyBcryptHashValue',
+      });
+
+      await expect(
+        authService.refreshTokens(sampleUser.id, 'valid-rt'),
       ).rejects.toThrow(ForbiddenException);
     });
   });
@@ -438,7 +490,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('google-at')
         .mockResolvedValueOnce('google-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-google-rt');
       mockUserService.updateUser.mockResolvedValue(sampleUser);
 
       const result = await authService.loginWithGoogle(googleDto);
@@ -447,6 +498,7 @@ describe('AuthService', () => {
         access_token: 'google-at',
         refresh_token: 'google-rt',
         isLinked: true,
+        user: sampleSessionUser,
       });
       expect(mockUserService.findByEmail).toHaveBeenCalledWith(
         'student@student.karazin.ua',
@@ -474,7 +526,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('google-at')
         .mockResolvedValueOnce('google-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-google-rt');
       mockUserService.updateUser.mockResolvedValue(unlinkedUser);
 
       const result = await authService.loginWithGoogle(googleDto);
@@ -483,6 +534,13 @@ describe('AuthService', () => {
         access_token: 'google-at',
         refresh_token: 'google-rt',
         isLinked: false,
+        user: {
+          id: 'unlinked-user-1',
+          email: 'unlinked@student.karazin.ua',
+          name: 'Test Student',
+          roles: [Role.OPPORTUNITIES_USER],
+          isLinked: false,
+        },
       });
     });
 
@@ -518,6 +576,13 @@ describe('AuthService', () => {
         access_token: 'new-google-at',
         refresh_token: 'new-google-rt',
         isLinked: false,
+        user: {
+          id: 'new-google-user',
+          email: 'newuser@student.karazin.ua',
+          name: 'Test Student',
+          roles: [Role.OPPORTUNITIES_USER],
+          isLinked: false,
+        },
       });
       expect(mockUserService.createUser).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -634,7 +699,7 @@ describe('AuthService', () => {
       });
 
       await expect(authService.loginWithGoogle(googleDto)).rejects.toThrow(
-        ForbiddenException,
+        new ForbiddenException(AUTH_ERROR.CORPORATE_DOMAIN_REQUIRED),
       );
     });
 
@@ -649,7 +714,7 @@ describe('AuthService', () => {
       });
 
       await expect(authService.loginWithGoogle(googleDto)).rejects.toThrow(
-        ForbiddenException,
+        new ForbiddenException(AUTH_ERROR.CORPORATE_DOMAIN_REQUIRED),
       );
     });
 
@@ -664,7 +729,7 @@ describe('AuthService', () => {
       });
 
       await expect(authService.loginWithGoogle(googleDto)).rejects.toThrow(
-        ForbiddenException,
+        new ForbiddenException(AUTH_ERROR.CORPORATE_DOMAIN_REQUIRED),
       );
     });
 
@@ -687,7 +752,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('lecturer-at')
         .mockResolvedValueOnce('lecturer-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-rt');
       mockUserService.updateUser.mockResolvedValue(lecturerUser);
 
       const result = await authService.loginWithGoogle(googleDto);
@@ -696,6 +760,11 @@ describe('AuthService', () => {
         access_token: 'lecturer-at',
         refresh_token: 'lecturer-rt',
         isLinked: true,
+        user: {
+          ...sampleSessionUser,
+          id: 'lecturer-id',
+          email: 'lecturer@karazin.ua',
+        },
       });
     });
   });
@@ -734,7 +803,9 @@ describe('AuthService', () => {
 
       await expect(
         authService.linkMoodleAccount(sampleUser.id, linkDto),
-      ).rejects.toThrow(ConflictException);
+      ).rejects.toThrow(
+        new ConflictException(AUTH_ERROR.MOODLE_ALREADY_LINKED),
+      );
     });
 
     it('should successfully link moodle account and return isLinked=true with new tokens', async () => {
@@ -752,7 +823,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('updated-at')
         .mockResolvedValueOnce('updated-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-updated-rt');
 
       const result = await authService.linkMoodleAccount(
         sampleUser.id,
@@ -763,6 +833,7 @@ describe('AuthService', () => {
         access_token: 'updated-at',
         refresh_token: 'updated-rt',
         isLinked: true,
+        user: sampleSessionUser,
       });
       expect(mockUserService.updateUser).toHaveBeenCalledWith(sampleUser.id, {
         token: 'linked-moodle-token',
@@ -786,7 +857,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('relinked-at')
         .mockResolvedValueOnce('relinked-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-relinked-rt');
 
       const result = await authService.linkMoodleAccount(
         sampleUser.id,
@@ -797,6 +867,7 @@ describe('AuthService', () => {
         access_token: 'relinked-at',
         refresh_token: 'relinked-rt',
         isLinked: true,
+        user: sampleSessionUser,
       });
     });
   });
@@ -822,7 +893,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('unlinked-at')
         .mockResolvedValueOnce('unlinked-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-unlinked-rt');
 
       const result = await authService.unlinkMoodleAccount(sampleUser.id);
 
@@ -830,11 +900,12 @@ describe('AuthService', () => {
         access_token: 'unlinked-at',
         refresh_token: 'unlinked-rt',
         isLinked: false,
+        user: { ...sampleSessionUser, isLinked: false },
       });
       expect(mockUserService.updateUser).toHaveBeenCalledWith(sampleUser.id, {
         token: null,
         moodleId: null,
-        refreshToken: 'hashed-unlinked-rt',
+        refreshToken: sha256('unlinked-rt'),
         roles: [Role.OPPORTUNITIES_USER],
       });
       expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
@@ -862,7 +933,6 @@ describe('AuthService', () => {
       mockJwtService.signAsync
         .mockResolvedValueOnce('unlinked-at')
         .mockResolvedValueOnce('unlinked-rt');
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-unlinked-rt');
 
       const result = await authService.unlinkMoodleAccount(studentUser.id);
 
@@ -870,7 +940,7 @@ describe('AuthService', () => {
       expect(mockUserService.updateUser).toHaveBeenCalledWith(studentUser.id, {
         token: null,
         moodleId: null,
-        refreshToken: 'hashed-unlinked-rt',
+        refreshToken: sha256('unlinked-rt'),
         roles: [Role.OPPORTUNITIES_USER, Role.MOODLE_STUDENT],
       });
       expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
@@ -914,6 +984,185 @@ describe('AuthService', () => {
       await expect(
         authService.getTokens({ userId: 'u1', email: 'test@example.com' }),
       ).rejects.toThrow('JWT secrets are not configured securely');
+    });
+
+    it('should omit moodleToken and moodleId from signed JWT payloads', async () => {
+      process.env.AT_SECRET = 'valid-production-at-secret';
+      process.env.RT_SECRET = 'valid-production-rt-secret';
+      mockJwtService.signAsync
+        .mockResolvedValueOnce('at-token')
+        .mockResolvedValueOnce('rt-token');
+
+      await authService.getTokens({
+        userId: 'u1',
+        email: 'test@karazin.ua',
+        roles: [Role.MOODLE_STUDENT],
+      });
+
+      expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
+        1,
+        {
+          sub: 'u1',
+          email: 'test@karazin.ua',
+          roles: [Role.MOODLE_STUDENT],
+        },
+        expect.objectContaining({ algorithm: JWT_ALGORITHM }),
+      );
+      expect(mockJwtService.signAsync).toHaveBeenNthCalledWith(
+        2,
+        {
+          sub: 'u1',
+          email: 'test@karazin.ua',
+          jti: expect.stringMatching(/^[0-9a-f]{32}$/),
+        },
+        expect.objectContaining({ algorithm: JWT_ALGORITHM }),
+      );
+    });
+
+    it('should include a unique jti on each refresh token so same-second rotations differ', async () => {
+      process.env.AT_SECRET = 'valid-production-at-secret';
+      process.env.RT_SECRET = 'valid-production-rt-secret';
+      mockJwtService.signAsync
+        .mockResolvedValueOnce('at-1')
+        .mockResolvedValueOnce('rt-1')
+        .mockResolvedValueOnce('at-2')
+        .mockResolvedValueOnce('rt-2');
+
+      await authService.getTokens({ userId: 'u1', email: 'test@karazin.ua' });
+      await authService.getTokens({ userId: 'u1', email: 'test@karazin.ua' });
+
+      const firstRtPayload = mockJwtService.signAsync.mock.calls[1][0] as {
+        jti?: string;
+      };
+      const secondRtPayload = mockJwtService.signAsync.mock.calls[3][0] as {
+        jti?: string;
+      };
+
+      expect(firstRtPayload.jti).toMatch(/^[0-9a-f]{32}$/);
+      expect(secondRtPayload.jti).toMatch(/^[0-9a-f]{32}$/);
+      expect(firstRtPayload.jti).not.toBe(secondRtPayload.jti);
+    });
+  });
+
+  describe('getSessionUser', () => {
+    it('should return safe session metadata for an existing user', async () => {
+      mockUserService.findById.mockResolvedValue(sampleUser);
+
+      const sessionUser = await authService.getSessionUser(sampleUser.id);
+
+      expect(sessionUser).toEqual(sampleSessionUser);
+    });
+
+    it('should throw UnauthorizedException when user is not found', async () => {
+      mockUserService.findById.mockResolvedValue(null);
+
+      await expect(authService.getSessionUser('missing-id')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+  });
+
+  describe('logoutByRefreshToken', () => {
+    it('propagates a persistence failure after verification', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: sampleUser.id });
+      mockUserService.findById.mockResolvedValue(sampleUser);
+      mockUserService.replaceRefreshHash.mockRejectedValueOnce(
+        new Error('write failed'),
+      );
+
+      await expect(
+        authService.logoutByRefreshToken('valid-rt'),
+      ).rejects.toThrow('write failed');
+    });
+
+    it('should revoke stored refresh token when cookie token matches DB hash', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: sampleUser.id });
+      mockUserService.findById.mockResolvedValue(sampleUser);
+      mockUserService.replaceRefreshHash.mockResolvedValueOnce(true);
+
+      const revoked = await authService.logoutByRefreshToken('valid-rt');
+
+      expect(revoked).toBe(true);
+      expect(mockJwtService.verifyAsync).toHaveBeenCalledWith('valid-rt', {
+        secret: 'valid-production-rt-secret',
+        algorithms: [JWT_ALGORITHM],
+      });
+      expect(mockUserService.replaceRefreshHash).toHaveBeenCalledWith(
+        sampleUser.id,
+        sampleUser.refreshToken,
+        null,
+      );
+      expect(mockUserService.updateUser).not.toHaveBeenCalled();
+    });
+
+    it('should return false when a concurrent login replaces the refresh hash before logout clears it', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: sampleUser.id });
+      mockUserService.findById.mockResolvedValue(sampleUser);
+      mockUserService.replaceRefreshHash.mockResolvedValueOnce(false);
+
+      const revoked = await authService.logoutByRefreshToken('valid-rt');
+
+      expect(revoked).toBe(false);
+      expect(mockUserService.replaceRefreshHash).toHaveBeenCalledWith(
+        sampleUser.id,
+        sampleUser.refreshToken,
+        null,
+      );
+    });
+
+    it('should return false without clearing DB hash when refresh token hash does not match', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: sampleUser.id });
+      mockUserService.findById.mockResolvedValue(sampleUser);
+
+      const revoked = await authService.logoutByRefreshToken('stale-rt');
+
+      expect(revoked).toBe(false);
+      expect(mockUserService.replaceRefreshHash).not.toHaveBeenCalled();
+    });
+
+    it('should return false when refresh token verification throws', async () => {
+      mockJwtService.verifyAsync.mockRejectedValue(new Error('jwt expired'));
+
+      const revoked = await authService.logoutByRefreshToken('expired-rt');
+
+      expect(revoked).toBe(false);
+      expect(mockUserService.findById).not.toHaveBeenCalled();
+    });
+
+    it('should return false when RT_SECRET is missing or uses the default placeholder', async () => {
+      delete process.env.RT_SECRET;
+      await expect(authService.logoutByRefreshToken('valid-rt')).resolves.toBe(
+        false,
+      );
+
+      process.env.RT_SECRET = 'your-refresh-token-secret-key';
+      await expect(authService.logoutByRefreshToken('valid-rt')).resolves.toBe(
+        false,
+      );
+
+      expect(mockJwtService.verifyAsync).not.toHaveBeenCalled();
+    });
+
+    it('should return false when verified refresh token payload has no sub', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({});
+
+      const revoked = await authService.logoutByRefreshToken('rt-without-sub');
+
+      expect(revoked).toBe(false);
+      expect(mockUserService.findById).not.toHaveBeenCalled();
+    });
+
+    it('should return false when user has no stored refresh token hash', async () => {
+      mockJwtService.verifyAsync.mockResolvedValue({ sub: sampleUser.id });
+      mockUserService.findById.mockResolvedValue({
+        ...sampleUser,
+        refreshToken: null,
+      });
+
+      const revoked = await authService.logoutByRefreshToken('valid-rt');
+
+      expect(revoked).toBe(false);
+      expect(mockUserService.replaceRefreshHash).not.toHaveBeenCalled();
     });
   });
 });
