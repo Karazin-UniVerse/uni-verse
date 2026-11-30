@@ -4,9 +4,9 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import morgan from 'morgan';
 import { AppModule } from './app.module';
 import { VALIDATION_PIPE_OPTIONS } from './constants/validation';
+import { createAccessLogger } from './utils/access-logger';
 import { configureBodyParsers } from './utils/body-parsers';
 import { getCorsConfig } from './utils/cors.config';
 
@@ -49,7 +49,7 @@ async function bootstrap() {
     SwaggerModule.setup('api', app, document);
   }
 
-  app.use(morgan(isProduction ? 'combined' : 'dev'));
+  app.use(createAccessLogger(isProduction));
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe(VALIDATION_PIPE_OPTIONS));
 

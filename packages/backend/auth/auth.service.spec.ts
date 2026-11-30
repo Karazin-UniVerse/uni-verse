@@ -65,6 +65,8 @@ describe('AuthService', () => {
     token: 'moodle-token-123',
     moodleId: '5001',
     refreshToken: sha256('valid-rt'),
+    academicGroupId: null,
+    academicSubgroupId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
