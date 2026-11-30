@@ -32,6 +32,9 @@
     "db:generate": "pnpm --filter @universe/backend db:generate",
     "db:migrate": "pnpm --filter @universe/backend db:push",
     "db:migrate:force": "pnpm --filter @universe/backend db:push:force",
+    "db:migrate:deploy": "pnpm --filter @universe/backend db:migrate:deploy",
+    "db:migrate:status": "pnpm --filter @universe/backend db:migrate:status",
+    "db:migrate:resolve-init": "pnpm --filter @universe/backend db:migrate:resolve-init",
     "db:studio": "pnpm --filter @universe/backend db:studio",
     "lhci": "node scripts/lhci-run.cjs",
     "test:lhci": "node --test scripts/tests/lhci*.test.cjs",
@@ -43,27 +46,27 @@
   },
   "devDependencies": {
     "@lhci/cli": "^0.16.0",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "husky": "^9.1.7",
-    "knip": "6.45.1",
-    "lint-staged": "^17.6.0",
-    "oxlint": "^1.93.0",
+    "knip": "6.48.0",
+    "lint-staged": "^17.6.2",
+    "oxlint": "^1.95.0",
     "prettier": "^3.10.1",
-    "puppeteer-core": "^25.17.0",
+    "puppeteer-core": "^25.19.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sass-embedded": "^1.108.2",
     "stylelint": "^17.16.0",
     "stylelint-config-standard": "^40.0.0",
     "stylelint-config-standard-scss": "^17.0.0",
-    "turbo": "^2.11.11",
+    "turbo": "^2.11.13",
     "typescript": "^6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "pnpm": {
     "overrides": {
-      "vitest": "5.1.0",
+      "vitest": "5.1.2",
       "@vitest/browser-playwright": "5.1.0",
       "@vitest/coverage-v8": "5.1.0"
     }

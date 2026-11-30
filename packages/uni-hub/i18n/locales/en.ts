@@ -19,8 +19,11 @@ export const en = {
   'login.hidePassword': 'Hide password',
   'login.success': 'Signed in successfully',
   'login.googleError': 'Google sign-in error',
-  'login.errors.corporateDomainRequired': 'Sign in with a @student.karazin.ua or @karazin.ua email',
+  'auth.logoutError': 'Failed to sign out. Please try again.',
+  'login.errors.corporateDomainRequired':
+    'Sign in with a @student.karazin.ua\nor @karazin.ua email',
   'login.errors.moodleAlreadyLinked': 'This Moodle account is already linked to another user.',
+  'login.errors.tooManyAttempts': 'Too many sign-in attempts. Wait a minute and try again.',
   'login.linkMoodleTitle': 'Link Moodle Account',
   'login.linkMoodleHint':
     'To load your courses, schedule, and grades, enter your Moodle username and password. You only need to do this once — future logins will use Google in one click.',
@@ -56,6 +59,7 @@ export const en = {
   'theme.karazinClassic': 'Karazin Classic',
   'theme.universeSpace': 'UniVerse Space',
   'theme.karazinGold': 'Karazin Gold',
+  'theme.crimsonSky': 'Crimson Sky',
   'theme.notionDark': 'Notion Dark',
   'theme.viceCityDark': 'Vice City Dark',
   'theme.viceCityDarkTooltip': 'Inspired by GTA Vice City',
@@ -264,6 +268,7 @@ export const en = {
   'assignmentDetail.description': 'Description',
   'assignmentDetail.attachedFiles': 'Attached files',
   'assignmentDetail.download': 'Download',
+  'assignmentDetail.downloadError': 'Failed to download file',
   'assignmentDetail.submissionStatus': 'Submission status',
   'assignmentDetail.status': 'Status',
   'assignmentDetail.grade': 'Grade',
@@ -441,12 +446,14 @@ export const en = {
   'opportunities.contactHint': 'Your profile email will be shown automatically.',
   'opportunities.errors.changesRequired':
     'Before resubmitting, change the opportunity title, description, contacts or payment terms.',
+  'opportunities.errors.lifecycleConflict': 'The opportunity was modified. Reload and try again.',
   'opportunities.errors.alreadyApplied': 'You have already applied to this opportunity.',
-  'opportunities.errors.withdrawalLimitReached':
-    'You have already withdrawn your application for this opportunity the maximum number of times ({limit}).',
+  'opportunities.errors.reapplyLimitReached':
+    'You have already re-applied to this opportunity the maximum number of times ({limit}).',
+  'opportunities.errors.invalidStatusTransition':
+    "This application's status has already changed. Refresh the list.",
   'opportunities.tabs.favorites': 'Favorites',
-  'opportunities.favorites.add': 'Add to favorites',
-  'opportunities.favorites.remove': 'Remove from favorites',
+  'opportunities.favorites.toggle': 'Save to favorites',
   'opportunities.favorites.empty': 'You have not saved any opportunities yet.',
   'opportunities.favorites.loadError': 'Could not load saved opportunities.',
   'opportunities.filteredEmpty': 'No opportunities match your filters.',
@@ -476,9 +483,17 @@ export const en = {
   'opportunities.toast.applicationsClosed': 'Applications acceptance closed',
   'opportunities.toast.statusUpdateError': 'Error updating status',
   'opportunities.confirm.withdraw':
-    'Are you sure you want to withdraw your application? You can withdraw and re-apply to the same opportunity at most {limit} times.',
+    'Are you sure you want to withdraw your application? You can re-apply to the same opportunity at most {limit} times.',
   'opportunities.confirm.withdrawTitle': 'Withdraw application',
   'opportunities.confirm.withdrawConfirm': 'Withdraw',
+  'opportunities.confirm.acceptTitle': 'Accept applicant',
+  'opportunities.confirm.accept':
+    'Are you sure you want to accept this applicant? The decision is final and cannot be changed.',
+  'opportunities.confirm.acceptConfirm': 'Accept',
+  'opportunities.confirm.rejectTitle': 'Reject applicant',
+  'opportunities.confirm.reject':
+    'Are you sure you want to reject this applicant? The decision is final and cannot be changed.',
+  'opportunities.confirm.rejectConfirm': 'Reject',
   'opportunities.confirm.delete':
     'Are you sure you want to delete this opportunity draft? This action cannot be undone.',
   'opportunities.confirm.deleteTitle': 'Delete draft',
@@ -488,6 +503,8 @@ export const en = {
   'opportunities.toast.rejected': 'Opportunity rejected',
   'opportunities.toast.requiresChanges': 'Opportunity returned to the author for revision',
   'opportunities.toast.moderateError': 'Moderation error',
+  'opportunities.toast.favoriteAdded': 'Added to favorites. You will receive updates.',
+  'opportunities.toast.favoriteRemoved': 'Removed from favorites.',
   'common.error.load': 'Failed to load data',
   'common.error.retry': 'Try again',
   'opportunities.card.defaultOwner': 'Karazin University',
@@ -634,6 +651,7 @@ export const en = {
   'opportunities.applicantsModal.underReview': 'Under Review',
   'opportunities.applicantsModal.reject': 'Reject',
   'opportunities.applicantsModal.close': 'Close',
+  'opportunities.applicantsModal.withdrawnByCandidate': 'The applicant withdrew this application',
 
   // Filters & Tags
   'opportunities.catalog.filtersButton': 'Filters',
@@ -683,13 +701,21 @@ export const en = {
   'notifications.opportunityNewApplication.title': 'New Applicant for Opportunity',
   'notifications.opportunityNewApplication.message':
     'New application for "{opportunityTitle}" from {applicantName}.',
+  'notifications.opportunityApplicationWithdrawn.title': 'Applicant Withdrew',
+  'notifications.opportunityApplicationWithdrawn.message':
+    '{applicantName} withdrew their application for “{opportunityTitle}”.',
   'notifications.opportunityReadyForReview.title': 'Opportunity Ready for Review',
   'notifications.opportunityReadyForReview.message':
     'Opportunity "{opportunityTitle}" has been submitted for moderation.',
   'notifications.opportunityUpdated.title': 'Favorite opportunity updated',
   'notifications.opportunityUpdated.message': 'Opportunity "{opportunityTitle}" has been updated.',
-  'notifications.opportunityUpdated.messageWithLifecycle':
-    'Opportunity "{opportunityTitle}" updated: {lifecycleState}.',
+  'notifications.opportunityLifecycle.START': 'Opportunity "{opportunityTitle}" has started',
+  'notifications.opportunityLifecycle.ACTIVE': 'Opportunity "{opportunityTitle}" is now active',
+  'notifications.opportunityLifecycle.PAUSED': 'Opportunity "{opportunityTitle}" has been paused',
+  'notifications.opportunityLifecycle.COMPLETED':
+    'Opportunity "{opportunityTitle}" has been completed',
+  'notifications.opportunityLifecycle.CANCELLED':
+    'Opportunity "{opportunityTitle}" has been cancelled',
   'notifications.opportunityModerated.title': 'Opportunity Moderation Result',
   'notifications.opportunityModerated.message': 'Opportunity "{opportunityTitle}" {action}.',
   'notifications.opportunityModerated.messageWithComment':

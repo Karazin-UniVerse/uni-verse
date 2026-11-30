@@ -8,7 +8,8 @@ import {
   GraduationCap,
   Orbit,
   Crown,
-  FileText,
+  FileText, 
+  Sunset,
   TreePalm,
   ChevronDown,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ const THEME_ICONS: Record<AppTheme, React.ReactNode> = {
   karazinClassic: <GraduationCap size={18} />,
   universeSpace: <Orbit size={18} />,
   karazinGold: <Crown size={18} />,
+  crimsonSky: <Sunset size={18} />,
   notionDark: <FileText size={18} />,
   viceCityDark: <TreePalm size={18} />,
 };
@@ -42,6 +44,7 @@ const THEME_KEYS: Record<AppTheme, TranslationKey> = {
   karazinClassic: 'theme.karazinClassic',
   universeSpace: 'theme.universeSpace',
   karazinGold: 'theme.karazinGold',
+  crimsonSky: 'theme.crimsonSky',
   notionDark: 'theme.notionDark',
   viceCityDark: 'theme.viceCityDark',
 };

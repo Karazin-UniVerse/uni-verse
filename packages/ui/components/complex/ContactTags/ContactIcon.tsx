@@ -8,20 +8,18 @@ export const isPhoneContact = (value: string): boolean => PHONE_PATTERN.test(val
 
 interface ContactIconProps {
   readonly value: string;
-  readonly size?: number;
 }
 
-function getContactIcon(value: string, size: number): React.ReactElement {
+function getContactIcon(value: string): React.ReactElement {
   if (isEmailContact(value)) {
-    return <Mail size={size} aria-hidden="true" />;
+    return <Mail aria-hidden="true" />;
   }
 
   if (isPhoneContact(value)) {
-    return <Phone size={size} aria-hidden="true" />;
+    return <Phone aria-hidden="true" />;
   }
 
-  return <Send size={size} aria-hidden="true" />;
+  return <Send aria-hidden="true" />;
 }
 
-export const ContactIcon: React.FC<ContactIconProps> = ({ value, size = 12 }) =>
-  getContactIcon(value, size);
+export const ContactIcon: React.FC<ContactIconProps> = ({ value }) => getContactIcon(value);

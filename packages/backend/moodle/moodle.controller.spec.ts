@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { UserService } from '../user/user.service';
 import { MoodleController } from './moodle.controller';
 import { MoodleCoursesService } from './moodle-courses/moodle-courses.service';
 import { MoodleGradesService } from './moodle-grades/moodle-grades.service';
@@ -20,6 +21,10 @@ describe('MoodleController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [MoodleController],
       providers: [
+        {
+          provide: UserService,
+          useValue: { findById: jest.fn() },
+        },
         {
           provide: MoodleCoursesService,
           useValue: mockCoursesService,

@@ -5,9 +5,10 @@ import {
   type UseMutationOptions,
   type UseMutationResult,
 } from '@tanstack/react-query';
+import { useToast } from '@una';
 import type { GoogleAuthResponse } from '@core/types/auth';
+import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { authApi } from '@uni-hub/services/api.auth';
-import { endSession } from '@uni-hub/services/api.session';
 
 export interface MoodleCredentials {
   username: string;
@@ -29,7 +30,7 @@ export function logoutMutationOptions(
   return {
     mutationFn: () => authApi.logout(),
     onMutate: () => void queryClient.cancelQueries(),
-    onSettled: () => endSession(queryClient),
+    onSuccess: () => queryClient.clear(),
   };
 }
 
@@ -52,5 +53,14 @@ export function useUnlinkMoodle(): UseMutationResult<{ data: GoogleAuthResponse 
 }
 
 export function useLogout(): UseMutationResult<void, Error, void> {
-  return useMutation(logoutMutationOptions(useQueryClient()));
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { formatMessage } = useLanguage();
+
+  return useMutation({
+    ...logoutMutationOptions(queryClient),
+    onError: () => {
+      toast.error(formatMessage('auth.logoutError'));
+    },
+  });
 }
