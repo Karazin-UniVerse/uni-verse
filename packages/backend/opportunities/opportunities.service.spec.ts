@@ -436,7 +436,11 @@ describe('OpportunitiesService', () => {
       });
     });
 
-    it.each(Object.values(OpportunityStatus))(
+    it.each([
+      OpportunityStatus.DRAFT,
+      OpportunityStatus.REQUIRES_CHANGES,
+      OpportunityStatus.PUBLISHED,
+    ])(
       'should reject a stale owner edit from %s without bypassing moderation',
       async (status) => {
         const snapshot = {
@@ -736,6 +740,32 @@ describe('OpportunitiesService', () => {
         service.update('user1', '1', { title: 'new' } as any),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it.each([OpportunityStatus.READY_FOR_REVIEW, OpportunityStatus.REJECTED])(
+      'throws BadRequestException when updating an opportunity in %s status',
+      async (status) => {
+        const snapshot = {
+          ...publishedOpportunity,
+          status,
+          owner: { id: 'owner', name: 'Organizer', email: 'owner@example.com' },
+          tags: [],
+        };
+
+        jest.spyOn(service, 'findOne').mockResolvedValue(snapshot);
+
+        await expect(
+          service.update('owner', snapshot.id, {
+            title: 'Should Not Update',
+          }),
+        ).rejects.toMatchObject({
+          constructor: BadRequestException,
+          message:
+            'Only opportunities in DRAFT, REQUIRES_CHANGES, or PUBLISHED status can be edited',
+        });
+        expect(prisma.opportunity.update).not.toHaveBeenCalled();
+        expect(notificationsService.createNotification).not.toHaveBeenCalled();
+      },
+    );
 
     it('rethrows unexpected database errors during update', async () => {
       jest.spyOn(prisma.opportunity, 'findUnique').mockResolvedValue({
