@@ -121,8 +121,8 @@ describe('ScheduleWeekView', () => {
     const lectureEvent: ScheduleEvent = {
       id: 'evt-1',
       title: 'Operating Systems',
-      start: new Date(2026, 4, 11, 8, 30),
-      end: new Date(2026, 4, 11, 9, 50),
+      start: new Date('2026-05-11T08:30:00+03:00'),
+      end: new Date('2026-05-11T09:50:00+03:00'),
       type: 'lecture',
       location: 'Aud. 204',
     };
@@ -162,8 +162,8 @@ describe('ScheduleWeekView', () => {
     const lab: ScheduleEvent = {
       id: 'evt-2',
       title: 'Databases',
-      start: new Date(2026, 4, 13, 12, 0),
-      end: new Date(2026, 4, 13, 13, 20),
+      start: new Date('2026-05-13T12:00:00+03:00'),
+      end: new Date('2026-05-13T13:20:00+03:00'),
       type: 'lab',
       location: '',
       meetingUrl: 'https://meet.example.com/db',
@@ -191,8 +191,8 @@ describe('ScheduleWeekView', () => {
     const exam: ScheduleEvent = {
       id: 'exam-week',
       title: 'Algorithms Exam',
-      start: new Date(2026, 4, 13, 8, 30),
-      end: new Date(2026, 4, 13, 11, 30),
+      start: new Date('2026-05-13T08:30:00+03:00'),
+      end: new Date('2026-05-13T11:30:00+03:00'),
       type: 'exam',
       location: 'Aud. 500',
       pairSpan: 2,
