@@ -265,7 +265,7 @@ describe('Opportunity favorites and restricted listings', () => {
     },
     {
       scenario: 'unpublished changes',
-      status: OpportunityStatus.READY_FOR_REVIEW,
+      status: OpportunityStatus.REQUIRES_CHANGES,
       tags: [],
       notifications: 0,
     },
@@ -407,7 +407,13 @@ describe('Opportunity favorites and restricted listings', () => {
   );
 
   it('does not notify subscribers about unpublished edits', async () => {
-    prisma.opportunity.update.mockResolvedValue(opportunity);
+    const unpublished = {
+      ...opportunity,
+      status: OpportunityStatus.REQUIRES_CHANGES,
+    };
+
+    prisma.opportunity.findUnique.mockResolvedValue(unpublished);
+    prisma.opportunity.update.mockResolvedValue(unpublished);
     await service.update('owner', opportunity.id, {
       acceptsApplications: false,
     });
