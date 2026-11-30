@@ -1,11 +1,16 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { ScheduleDayView } from './ScheduleDayView';
 import type { ScheduleDayViewProps, ScheduleEvent } from './ScheduleView.types';
 
 describe('ScheduleDayView', () => {
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
   const selectedDate = new Date(2026, 4, 15, 10, 0); // Friday, May 15, 2026
 
   const sampleEvents: ScheduleEvent[] = [
@@ -46,15 +51,14 @@ describe('ScheduleDayView', () => {
     const defaultProps: ScheduleDayViewProps = {
       selectedDate,
       onSelectDate: vi.fn(),
-      events: sampleEvents,
+      getEventsForDate: () => sampleEvents,
       locale: 'uk-UA',
+      weekdays: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'],
       getTypeName: getTypeNameMock,
       ...props,
     };
 
-    return render(
-      withLanguage(<ScheduleDayView {...defaultProps} />),
-    );
+    return render(withLanguage(<ScheduleDayView {...defaultProps} />));
   };
 
   it('should render day schedule title and navigation buttons', () => {
@@ -95,7 +99,7 @@ describe('ScheduleDayView', () => {
   });
 
   it('should render list of schedule events with time, title, and type tag', () => {
-    renderComponent({ events: sampleEvents });
+    renderComponent({ getEventsForDate: () => sampleEvents });
 
     expect(screen.getByText('Паралельні обчислення')).toBeInTheDocument();
     expect(screen.getByText('Бази даних')).toBeInTheDocument();
@@ -103,16 +107,93 @@ describe('ScheduleDayView', () => {
     expect(screen.getByText('Лаб. 3-12')).toBeInTheDocument();
     expect(screen.getByText('Лекція')).toBeInTheDocument();
     expect(screen.getByText('Лабораторна робота')).toBeInTheDocument();
-    expect(screen.getByText(/08:30/)).toBeInTheDocument();
-    expect(screen.getByText(/09:50/)).toBeInTheDocument();
-    expect(screen.getByText(/10:10/)).toBeInTheDocument();
-    expect(screen.getByText(/11:30/)).toBeInTheDocument();
+    const timeline = within(screen.getByRole('list'));
+
+    expect(timeline.getByText(/08:30/)).toBeInTheDocument();
+    expect(timeline.getByText(/09:50/)).toBeInTheDocument();
+    expect(timeline.getByText(/10:10/)).toBeInTheDocument();
+    expect(timeline.getByText(/11:30/)).toBeInTheDocument();
   });
 
   it('should render empty state when events list is empty', () => {
-    renderComponent({ events: [] });
+    renderComponent({ getEventsForDate: () => [] });
 
     expect(screen.getByText(/на цей день занять немає/i)).toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+
+  it('should not render clickable link when meetingUrl has unsafe protocol', () => {
+    const eventsWithUnsafeUrl: ScheduleEvent[] = [
+      {
+        id: 'event-unsafe',
+        title: 'XSS attempt',
+        start: new Date(2026, 4, 15, 8, 30),
+        end: new Date(2026, 4, 15, 9, 50),
+        type: 'lecture',
+        location: 'Дистанційно',
+        meetingUrl: "javascript:alert('pwned')",
+      },
+    ];
+
+    renderComponent({ getEventsForDate: () => eventsWithUnsafeUrl });
+
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByText(/приєднатися до заняття/i)).not.toBeInTheDocument();
+  });
+
+  it('should render clickable link when meetingUrl is safe https', () => {
+    const eventsWithSafeUrl: ScheduleEvent[] = [
+      {
+        id: 'event-safe',
+        title: 'Safe meet',
+        start: new Date(2026, 4, 15, 8, 30),
+        end: new Date(2026, 4, 15, 9, 50),
+        type: 'lecture',
+        location: 'Дистанційно',
+        meetingUrl: 'https://meet.google.com/abc-defg-hij',
+      },
+    ];
+
+    renderComponent({ getEventsForDate: () => eventsWithSafeUrl });
+
+    const link = screen.getByRole('link', { name: /приєднатися до заняття/i });
+
+    expect(link).toHaveAttribute('href', 'https://meet.google.com/abc-defg-hij');
+  });
+
+  it('summarises the number of pairs and the span of the day', () => {
+    renderComponent();
+
+    const summary = screen.getByText('Пар за день').closest('dl');
+
+    expect(summary).toHaveTextContent('2');
+    expect(summary).toHaveTextContent('08:30–11:30');
+  });
+
+  it('marks spanned pairs as occupied instead of Free for pairSpan: 2 events', () => {
+    const examEvents: ScheduleEvent[] = [
+      {
+        id: 'exam-1',
+        title: 'Іспит з алгоритмів',
+        start: new Date(2026, 4, 15, 8, 30),
+        end: new Date(2026, 4, 15, 11, 30),
+        type: 'exam',
+        location: 'Ауд. 5-12',
+        pairSpan: 2,
+      },
+    ];
+
+    renderComponent({ getEventsForDate: () => examEvents });
+
+    const listItems = within(screen.getByRole('list')).getAllByRole('listitem');
+
+    expect(listItems).toHaveLength(2);
+    expect(screen.queryByText('Вільно')).not.toBeInTheDocument();
+    expect(listItems[1]).toHaveTextContent('Іспит з алгоритмів');
+
+    const summary = screen.getByText('Пар за день').closest('dl');
+
+    expect(summary).toHaveTextContent('2');
+    expect(summary).toHaveTextContent('08:30–11:30');
   });
 });
