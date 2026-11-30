@@ -217,9 +217,6 @@
   padding: 5px 12px;
   border-radius: var(--border-radius-full);
   border: 1px solid color-mix(in srgb, var(--success-color, #10b981) 25%, transparent);
-
-  // Long organizer text wraps inside the card instead of being hidden
-  overflow-wrap: anywhere;
 }
 
 .ownerAvatar {
@@ -403,8 +400,7 @@
 .moderationTypeCol {
   display: flex;
   align-items: center;
-  min-width: 0;
-  max-width: 100%;
+  flex-shrink: 0;
 }
 
 .unpaidPill {
@@ -651,10 +647,7 @@
 .applicationTypeCol {
   display: flex;
   align-items: center;
-
-  // Let the paid pill shrink inside the card
-  min-width: 0;
-  max-width: 100%;
+  flex-shrink: 0;
 }
 
 .motivationBox {

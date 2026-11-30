@@ -18,7 +18,6 @@ export const OpportunityCompensationBadge: React.FC<Props> = ({
 }) => (
   <CategoryPill
     className={styles.compensationPill}
-    truncate
     icon={isPaid ? <Coins size={12} /> : <Sparkles size={12} />}
     label={isPaid ? paymentDetails || paidLabel : experienceLabel}
     tone={isPaid ? 'success' : 'neutral'}
