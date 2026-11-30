@@ -1,240 +1,185 @@
+<div align="center">
+
 # UniVerse
 
-> **Modern Digital Academic Ecosystem for V. N. Karazin Kharkiv National University**
+**Digital Academic Hub for V. N. Karazin Kharkiv National University**
 
 [![CI](https://github.com/Karazin-UniVerse/uni-verse/actions/workflows/ci.yml/badge.svg)](https://github.com/Karazin-UniVerse/uni-verse/actions/workflows/ci.yml)
 [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Karazin-UniVerse_uni-verse&metric=alert_status)](https://sonarcloud.io/dashboard?id=Karazin-UniVerse_uni-verse)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=Karazin-UniVerse_uni-verse&metric=coverage)](https://sonarcloud.io/dashboard?id=Karazin-UniVerse_uni-verse)
 [![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=Karazin-UniVerse_uni-verse&metric=code_smells)](https://sonarcloud.io/dashboard?id=Karazin-UniVerse_uni-verse)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-UniVerse is a full-stack, monorepo-based platform that unifies academic services, Moodle LMS data, student electronic gradebooks, timetable scheduling, and institutional Google Workspace SSO into a fast, modern digital hub (UniHub).
+![Next.js 16](https://img.shields.io/badge/Next.js_16-000000?style=flat&logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React_19-20232A?style=flat&logo=react&logoColor=61DAFB)
+![NestJS](https://img.shields.io/badge/NestJS-E0234E?style=flat&logo=nestjs&logoColor=white)
+![TypeScript 6](https://img.shields.io/badge/TypeScript_6-3178C6?style=flat&logo=typescript&logoColor=white)
+![Prisma 7](https://img.shields.io/badge/Prisma_7-2D3748?style=flat&logo=prisma&logoColor=white)
+![PostgreSQL 16](https://img.shields.io/badge/PostgreSQL_16-4169E1?style=flat&logo=postgresql&logoColor=white)
+![Turborepo](https://img.shields.io/badge/Turborepo-EF4444?style=flat&logo=turborepo&logoColor=white)
+![pnpm 10](https://img.shields.io/badge/pnpm_10-F69220?style=flat&logo=pnpm&logoColor=white)
 
----
+[Quickstart](#-quickstart) · [Architecture](#-architecture) · [Scripts](#-scripts) · [Workflow](#-workflow) · [Docs](#-documentation)
 
-## Architecture & Monorepo Structure
+</div>
 
-The project is structured as a Turborepo + pnpm workspace:
-
-```text
-uni-verse/
-├── packages/
-│   ├── backend/         # NestJS API Gateway & Moodle integration engine
-│   ├── uni-hub/         # Next.js 16 (Turbopack) frontend & E-Dean's Office UI
-│   ├── ui/              # Una UI design system (React components & SCSS tokens)
-│   ├── database/        # Prisma ORM client & database access layer
-│   ├── types/           # Shared TypeScript domain contracts & DTOs
-│   └── core/            # Shared cross-package utilities & validation
-├── configs/             # Shared linting, Oxlint, Stylelint & formatting configs
-└── .env.example         # Template for environment configuration
-```
+UniVerse is a full-stack monorepo powering **UniHub** — the student portal uniting Moodle LMS courses, grades, and assignments, academic timetables, the student opportunities catalog, and university Google Workspace SSO.
 
 ---
 
-## Prerequisites
+## ⚡ Quickstart
 
-Ensure the following tools are installed on your system:
+**Prerequisites:** `Node.js` 22 or 24 (LTS) · `pnpm` 10 (`corepack enable && corepack prepare pnpm@10.0.0 --activate`) · `Git` 2.40+ · `PostgreSQL` 16+ _(local backend only)_ · `Python` 3.11+ & `Grip` 0.5.0 _(required to push; see [docs/grip.md](docs/grip.md))_.
 
-- **Node.js**: `v22.x` or `v24.x` (LTS)
-- **pnpm**: `v10.x` (`corepack enable && corepack prepare pnpm@10.0.0 --activate` or `npm i -g pnpm`)
-- **PostgreSQL**: `v16.x` or newer (running locally or via cloud/Docker)
-- **Git**: `v2.40+`
-
----
-
-## Quickstart: Step-by-Step Setup & Running
-
-### ⚡ Interactive Setup Wizard (Develop & Staging)
-
-The fastest way to configure your local development environment without manually copying `.env` files is using the interactive CLI wizard (available on `develop` and `staging` branches):
-
-```bash
-pnpm dev:select
-```
-
-The wizard prompts you step-by-step, automatically configures environment files, and starts the development server:
-
-1. **Workspace Dependencies**:
-   - Prompts `Run 'pnpm install' before starting? (Y/n)` — press `Enter` to automatically verify and install all dependencies across the workspace.
-2. **Backend API Target**:
-   - `[1] Remote Develop API` (`https://api.universemvp.tech`) — **Recommended for Frontend Developers**. Automatically writes `packages/uni-hub/.env.local` with `NEXT_PUBLIC_API_URL`. You can immediately develop and test UI features with live Moodle LMS data without running NestJS or PostgreSQL locally!
-   - `[2] Direct Cloud Run API` (`https://universe-backend-1038900190823.europe-west3.run.app`) — Direct Cloud Run endpoint (bypassing Cloudflare proxy).
-   - `[3] Local Backend` (`http://localhost:3001`) — For backend & fullstack developers running NestJS locally.
-3. **Database Selection** (only if Local Backend `[3]` is selected):
-   - `[1] Local PostgreSQL` (`localhost:5432`)
-   - `[2] Remote Cloud Database` (Supabase / Cloud PostgreSQL; prompts for connection string if not in environment)
-   - `[3] Custom PostgreSQL Connection String`
-   - Automatically writes `.env` and `packages/backend/.env`, generates Prisma Client (`pnpm db:generate`), and optionally syncs schema (`pnpm db:migrate`).
-4. **Google OAuth Configuration** (optional):
-   - Automatically detects existing `NEXT_PUBLIC_GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_ID` across `.env` files or prompts to enter one.
-5. **SSL / HTTPS Protocol** (only for remote backend):
-   - Prompts to enable self-signed HTTPS via Next.js (`--experimental-https`) or pass `--https` flag directly (`pnpm dev:https`). Local backend always uses standard HTTP (`http://localhost:3000`).
-6. **Grip Gateway Pre-Push Check**:
-   - Checks if Grip is enrolled on this computer; prompts to automatically run `pnpm grip:setup` if needed.
-7. **Moodle Authentication Notice**:
-   - Displays an in-terminal reminder that user authentication delegates to `https://moodle.universemvp.tech`.
-8. **Instant Launch**:
-   - Prompts `Launch development server now? (Y/n)`:
-     - **Frontend**: immediately starts `pnpm --filter @universe/uni-hub dev` (or `dev:https` for [https://localhost:3000](https://localhost:3000)).
-     - **Fullstack**: immediately starts the full Turborepo monorepo `pnpm dev`.
-
----
-
-### Manual Setup (Step-by-Step)
-
-#### 1. Clone Repository & Install Dependencies
+### Interactive Setup (Recommended)
 
 ```bash
 git clone https://github.com/Karazin-UniVerse/uni-verse.git
 cd uni-verse
-pnpm install
+pnpm dev:https
 ```
 
-#### 2. Environment Configuration
+The wizard configures your environment and starts the right servers:
 
-Copy the sample environment file to `.env`:
+- **Frontend-only** (`https://api.universemvp.tech` or direct Cloud Run) — develops UI against live Moodle data over local self-signed HTTPS without local NestJS or PostgreSQL. Use `pnpm dev:select` if you prefer plain HTTP.
+- **Fullstack** (`http://localhost:3001`) — writes `.env` and `packages/backend/.env`, generates Prisma Client (`pnpm db:generate`), optionally syncs the schema (`pnpm db:migrate`), and runs `pnpm dev` over HTTP.
 
-```bash
-# On Linux/macOS
-cp .env.example .env
+| Service           | Local URL                                        | Notes                                                    |
+| :---------------- | :----------------------------------------------- | :------------------------------------------------------- |
+| **UniHub Portal** | [https://localhost:3000](https://localhost:3000) | Next.js 16 student portal (`http://` with local backend) |
+| **Backend API**   | [http://localhost:3001](http://localhost:3001)   | NestJS gateway & Swagger (`/api`)                        |
+| **Una Storybook** | [http://localhost:6006](http://localhost:6006)   | `pnpm --filter @universe/ui storybook`                   |
 
-# On Windows (PowerShell)
-Copy-Item .env.example .env
-```
+> [!NOTE]
+> **Authentication:** Moodle login delegates to `https://moodle.universemvp.tech`. Google SSO is restricted to `@student.karazin.ua` and `@karazin.ua` (`GOOGLE_ALLOWED_DOMAINS`, HTTP 403 otherwise). Ask the **Project Coordinator** for test Moodle or Google OAuth credentials.
 
-All standard configuration variables and local development defaults (ports, local database connection, Moodle LMS endpoints, development JWT secrets) are pre-configured in `.env.example`.
+<details>
+<summary><strong>Manual setup (without the wizard)</strong></summary>
 
-> **Note:** For private or institutional credentials (such as Google OAuth Client ID & Secret, or staging/production JWT secrets), please ask the **Project Coordinator**.
+1. **Install dependencies and copy environment variables:**
 
-If developing packages independently:
+   ```bash
+   pnpm install
+   cp .env.example .env            # PowerShell: Copy-Item .env.example .env
+   ```
 
-- **Frontend (`packages/uni-hub`)**: Optionally create `packages/uni-hub/.env.local`:
+   - **Frontend-only:** set `NEXT_PUBLIC_API_URL="https://api.universemvp.tech"` in `packages/uni-hub/.env.local`.
+   - **Local backend:** copy the root `.env.example` to `packages/backend/.env` and fill in your local values.
 
-  ```bash
-  NEXT_PUBLIC_API_URL="http://localhost:3001"
-  ```
+2. **Initialize the database (local backend only):**
 
-  > **Tip for Frontend Developers:** Set `NEXT_PUBLIC_API_URL="https://api.universemvp.tech"` in `packages/uni-hub/.env.local` to develop the UI without needing local PostgreSQL or NestJS running!
+   ```bash
+   pnpm db:generate
+   pnpm db:migrate
+   ```
 
-- **Backend (`packages/backend`)**: Copy `packages/backend/.env.example` to `packages/backend/.env` before running backend or database commands:
-  ```bash
-  # Linux/macOS: cp packages/backend/.env.example packages/backend/.env
-  # Windows:     Copy-Item packages/backend/.env.example packages/backend/.env
-  ```
+   _(Optional)_ Run this only when a data-loss change is intentional, and only against a local development database (it passes `--accept-data-loss`):
 
-#### 3. Initialize Database & Generate Prisma Client (Fullstack only)
+   ```bash
+   pnpm db:migrate:force
+   ```
 
-If developing the backend locally, make sure PostgreSQL is running, then generate the client and push database schema:
+3. **Start services:**
 
-```bash
-# Generate Prisma Client
-pnpm db:generate
+   ```bash
+   pnpm dev                                # Full monorepo (Turborepo)
+   pnpm --filter @universe/uni-hub dev     # Frontend only
+   pnpm --filter @universe/backend start:dev  # Backend only
+   pnpm --filter @universe/ui storybook    # Storybook component catalog
+   ```
 
-# Push schema changes to your database
-pnpm db:migrate
-```
-
-_(Optional)_ Launch Prisma Studio Web GUI to inspect local database records:
-
-```bash
-pnpm db:studio
-# Opens at http://localhost:5555
-```
-
-#### 4. Run the Development Servers
-
-Run the entire monorepo concurrently via Turborepo:
-
-```bash
-pnpm dev
-```
-
-Or run packages independently:
-
-```bash
-# Start UniHub Next.js frontend only (http://localhost:3000)
-pnpm --filter @universe/uni-hub dev
-
-# Start NestJS backend only (http://localhost:3001)
-pnpm --filter @universe/backend start:dev
-
-# Start Una UI Storybook component catalog (http://localhost:6006)
-pnpm --filter @universe/ui storybook
-```
-
-> ⚠️ **Important on Authentication:** UniVerse user authentication delegates directly to Moodle LMS (`https://moodle.universemvp.tech`). Password validation is performed against Moodle, NOT arbitrary local database rows. To log in during development, you must use valid credentials from the test Moodle instance (ask the Project Coordinator for test credentials).
-
-#### 5. Access the Applications
-
-- **UniHub Web Portal**: [http://localhost:3000](http://localhost:3000)
-- **Backend API Gateway**: [http://localhost:3001](http://localhost:3001)
-- **Una UI Storybook**: [http://localhost:6006](http://localhost:6006) _(available on develop and staging at `/storybook/`)_
-- **Prisma Studio (Database GUI)**: [http://localhost:5555](http://localhost:5555)
+</details>
 
 ---
 
-## Google SSO & Corporate Domain Restriction
+## 🏗 Architecture
 
-Cloud Run deployment and GitHub Actions setup: [deployment guide](docs/deployment.md).
-
-UniVerse enforces strict institutional security policies:
-
-1. **Corporate Domain Whitelisting**:
-   - Only Google accounts from approved university domains (`@student.karazin.ua` for students, `@karazin.ua` for staff) are permitted.
-   - Personal accounts (`@gmail.com`) or foreign university domains are automatically rejected with **HTTP 403 Forbidden**.
-   - Allowed domains are configurable via `GOOGLE_ALLOWED_DOMAINS="karazin.ua,student.karazin.ua"`.
-
-2. **Dual-Factor Domain Verification**:
-   - Cross-checks both the signed `hd` (Hosted Domain) claim and the normalized email suffix to prevent domain spoofing.
-
-3. **Moodle Account Linking**:
-   - First-time Google SSO users are prompted to link their existing Moodle account credentials to unify LMS course enrollment and grades into their UniHub profile.
+```text
+uni-verse/
+├── packages/
+│   ├── core/       # @universe/core — shared contracts (types/), constants, grade math & utils
+│   ├── ui/         # @universe/ui — Una design system (@una), composite UI, SCSS tokens & Storybook
+│   ├── uni-hub/    # @universe/uni-hub — Next.js 16 (App Router, Turbopack) student portal
+│   ├── backend/    # @universe/backend — NestJS API Gateway, Moodle proxy & Grip gateway
+│   └── database/   # @universe/database — Prisma 7 client & PostgreSQL data layer
+├── tests/e2e/      # Requirement-driven Vitest E2E suite
+├── scripts/        # Dev wizard, Grip CLI, Lighthouse CI, Graphify & context/skills sync
+├── configs/        # Shared Oxlint, ESLint, Stylelint & TypeScript presets
+├── docs/           # Onboarding, engineering rules, deployment & tooling guides
+└── .env.example    # Single source of truth for environment variables
+```
 
 ---
 
-## Scripts & Quality Checks
+## 🛠 Scripts
 
-AI coding agents can use the shared [Context7 MCP configuration](docs/context7.md) for library documentation. Each developer signs in with their own account; no shared credentials or application dependencies are required. Local codebase structural knowledge graphs can be generated with zero token spend via [Graphify](docs/graphify.md).
-UniVerse provides manual unused-code and dependency auditing via [Knip](docs/knip.md).
+| Command                                           | Purpose                                                              |
+| :------------------------------------------------ | :------------------------------------------------------------------- |
+| `pnpm dev:https` / `pnpm dev:select` / `pnpm dev` | Interactive wizard (self-signed HTTPS / HTTP prompt) / full monorepo |
+| `pnpm lint` / `pnpm lint:style`                   | Oxlint (0 warnings) / Stylelint (CSS & SCSS)                         |
+| `pnpm lint:fix` _(alias: `pnpm fix`)_             | Auto-fix Oxlint, Stylelint, and Prettier                             |
+| `pnpm format` / `pnpm format:check`               | Format or verify formatting with Prettier                            |
+| `pnpm typecheck`                                  | Strict TypeScript check across all packages                          |
+| `pnpm test` / `pnpm test:e2e`                     | Unit tests across packages / requirement E2E suite                   |
+| `pnpm build`                                      | Production build across all packages                                 |
 
-UniVerse enforces mandatory [Grip interactive push checks](docs/grip.md) backed by an authenticated, quota-limited team Gemini gateway.
-The pre-push check runs Grip in quiz mode before code is sent upstream. All contributors must enroll their checkout before pushing (`pnpm grip:setup`).
-
-Run linters, style checks, type checks, and automated tests across all monorepo packages:
+<details>
+<summary><strong>More scripts (coverage, audits, Grip, Graphify & sync)</strong></summary>
 
 ```bash
-# Static analysis with Oxlint (0 warnings policy)
-pnpm lint
-
-# Automatically fix linting and formatting issues
-pnpm lint:fix
-pnpm format
-
-# Advisory unused-code and dependency auditing
+# Backend coverage, Lighthouse CI & unused-code audit
+pnpm --filter @universe/backend test:cov
+pnpm lhci
 pnpm knip
 
-# Strict TypeScript type check across all packages
-pnpm typecheck
+# Grip pre-push enrollment & status (docs/grip.md)
+pnpm grip:setup
+pnpm grip:status
 
-# Run backend unit tests with code coverage
-pnpm --filter @universe/backend test:cov
+# Local codebase graph (docs/graphify.md)
+pnpm graphify:extract
+pnpm graphify:query
 
-# Run configured package tests across the monorepo
-pnpm test
+# Sync / verify shared agent rules & skills
+pnpm skills:sync && pnpm skills:check
+pnpm gemini:sync && pnpm gemini:check
 
-# Production build across all packages
-pnpm build
+# Script test suites
+pnpm test:grip
+pnpm test:lhci
+pnpm test:graphify
+pnpm test:skills
+pnpm test:deploy
 ```
+
+To revoke your Grip session and remove the shared enrollment for **all** local UniVerse checkouts and worktrees (later pushes require `pnpm grip:setup` again):
+
+```bash
+pnpm grip:remove
+```
+
+</details>
 
 ---
 
-## Tech Stack
+## 🔄 Workflow
 
-| Layer               | Technologies                                                                                                                 |
-| :------------------ | :--------------------------------------------------------------------------------------------------------------------------- |
-| **Frontend**        | [Next.js 16](https://nextjs.org/) (Turbopack, App Router), [React 19](https://react.dev/), Sass / CSS Modules                |
-| **Backend**         | [NestJS](https://nestjs.com/), Node.js 24, `@nestjs/jwt`, Passport                                                           |
-| **Database & ORM**  | [PostgreSQL 16](https://www.postgresql.org/), [Prisma ORM 5](https://www.prisma.io/)                                         |
-| **Design System**   | `@universe/ui` (Una UI, custom SCSS design tokens, responsive mixins)                                                        |
-| **LMS Integration** | [Moodle REST Web Services](https://docs.moodle.org/dev/Web_services)                                                         |
-| **Tooling & CI/CD** | [Turborepo](https://turbo.build/), [pnpm](https://pnpm.io/), [Oxlint](https://oxc.rs/), [SonarCloud](https://sonarcloud.io/) |
+- **Branches & PRs:** Working PRs target `develop` (never `main`); for stacked PRs (`gh stack`), the first PR targets `develop` and each later PR targets the branch below it. Use Conventional Commits, include the ticket code in the title (e.g. `RS-258: ...`), link the Notion task, and attach visual evidence for UI changes.
+- **Git Hooks:** Husky runs Oxlint, Stylelint, Prettier, and syncs `GEMINI.md` / `.claude/skills/` on commit; pushing runs the mandatory [Grip pre-push quiz](docs/grip.md) (`pnpm grip:setup`).
+- **CI & Quality Gates:** GitHub Actions runs CI, CodeQL, SonarCloud, Code Freeze checks, and Cloud Run deployments. Quality bars live in [CONSTRAINTS.md](CONSTRAINTS.md).
+- **Engineering Rules & Skills:** Canonical rules live in [AGENTS.md](AGENTS.md) and `docs/ai/`; shared skills live in `.agents/skills/`.
+
+---
+
+## 📚 Documentation
+
+| Document                                   | Topic                                                         |
+| :----------------------------------------- | :------------------------------------------------------------ |
+| [docs/ONBOARDING.md](docs/ONBOARDING.md)   | Contributor onboarding and architecture walkthrough           |
+| [CONTRIBUTING.md](CONTRIBUTING.md)         | Branching, merge criteria, Code Freeze & release cycle        |
+| [CONSTRAINTS.md](CONSTRAINTS.md)           | Enforced repository quality bars and security constraints     |
+| [docs/ai/workflow.md](docs/ai/workflow.md) | Git workflow, stacked PRs, PR metadata & pre-commit checklist |
+| [docs/deployment.md](docs/deployment.md)   | Google Cloud Run deployment & GitHub Actions setup            |
+| [docs/grip.md](docs/grip.md)               | Mandatory Grip interactive pre-push quiz setup                |
+| [docs/graphify.md](docs/graphify.md)       | Local codebase structural knowledge graphs                    |
+| [docs/knip.md](docs/knip.md)               | Unused-code and dependency auditing                           |
+| [docs/context7.md](docs/context7.md)       | Context7 MCP setup for library documentation                  |
