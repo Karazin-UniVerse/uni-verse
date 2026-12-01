@@ -3,10 +3,8 @@ import {
   DEFAULT_MAX_CANDIDATES,
   DEFAULT_NOMINAL_WEEKS,
   DEFAULT_TIMEOUT_MS,
-  FIRST_LATE_PAIR,
   FIRST_PAIR,
   GENERATE_TIMETABLE_ERROR,
-  LAST_PAIR,
   MAX_PAIRS_PER_SATURDAY,
   PREFERENCE_HEURISTIC_COST,
   SATURDAY_ATTEMPT_TIME_SHARE,
@@ -15,8 +13,8 @@ import {
   TIMETABLE_SOFT_PENALTY_CODE,
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_WEEKDAY,
-} from '../constants/timetable.ts';
-import type { SlotPreference } from '../constants/timetable.ts';
+} from '../../constants/timetable.ts';
+import type { GenerateTimetableErrorCode, SlotPreference } from '../../constants/timetable.ts';
 import type {
   AutomaticMakeupDay,
   GenerateTimetableDiagnostics,
@@ -28,7 +26,7 @@ import type {
   TeachingDemand,
   TimetableCandidate,
   TimetableDemandDeficit,
-} from '../types/timetable.ts';
+} from '../../types/timetable.ts';
 import type {
   ApplyRotationMakeupsParams,
   BuildCandidateSlotsParams,
@@ -41,8 +39,7 @@ import type {
   SolverContext,
   SolverSearchStats,
   TimetableSearchParams,
-} from '../types/timetable-solver.ts';
-import { isReservedSlot } from './study-semester.ts';
+} from '../../types/timetable-solver.ts';
 import {
   createScheduledEvent,
   expandSlotOccurrences,
@@ -52,22 +49,25 @@ import {
   getPairsFromAcademicHours,
   getTeachingWeekdayMs,
   isValidSemesterCalendar,
+  moveToMakeupSaturday,
   parseIsoDate,
-} from './timetable-calendar.ts';
+} from './calendar.ts';
 import {
   checkTimetableConflicts,
   getPrecedencePenalties,
   hasSaturdayCapacityConflict,
   hasStudentIntersection,
   toEventSlots,
-} from './timetable-conflicts.ts';
+} from './conflicts.ts';
 import {
   buildGuidedMakeupDays,
   completeMissing,
   completeSourceDays,
   computeSlotHeuristicCost,
   getDemandWeeklyCounts,
-} from './timetable-saturday-compensation.ts';
+  hasTimedOut,
+} from './saturday-compensation.ts';
+import { isReservedSlot } from './study-semester.ts';
 
 function hasTeacherConflict(first: TeachingDemand, second: TeachingDemand): boolean {
   if (first.teacherId === undefined || first.teacherId !== second.teacherId) {
@@ -135,7 +135,7 @@ function validateSolverInput(params: TimetableSearchParams): boolean {
     return false;
   }
 
-  const nominalWeeks = params.options?.nominalWeeks ?? params.nominalWeeks;
+  const { nominalWeeks } = params;
 
   if (nominalWeeks !== undefined && (!Number.isInteger(nominalWeeks) || nominalWeeks <= 0)) {
     return false;
@@ -349,12 +349,7 @@ function applyRotationMakeupReplacements({
     }
 
     materializedSourceDates.add(source.date);
-    replacements.push({
-      ...source,
-      id: `${source.teachingAssignmentId}-${mapping.date}-${source.pair}`,
-      date: mapping.date,
-      isMakeupSaturday: true,
-    });
+    replacements.push(moveToMakeupSaturday(source, mapping.date, source.pair));
   }
 
   const hasConflict = replacements.some(
@@ -399,7 +394,7 @@ function buildCandidateSlotsForUnit(params: BuildCandidateSlotsParams):
       slots: CandidateSlot[];
       nextGlobalIndex: number;
     }
-  | { ok: false; error: 'TIMEOUT' | 'INVALID_INPUT' } {
+  | { ok: false; error: Extract<GenerateTimetableErrorCode, 'TIMEOUT' | 'INVALID_INPUT'> } {
   const {
     unit,
     semesterStartMs,
@@ -442,7 +437,7 @@ function buildCandidateSlotsForUnit(params: BuildCandidateSlotsParams):
         continue;
       }
 
-      if (Date.now() - stats.startTime >= stats.timeoutMs) {
+      if (hasTimedOut(stats)) {
         return { ok: false, error: GENERATE_TIMETABLE_ERROR.TIMEOUT };
       }
 
@@ -605,11 +600,11 @@ function buildCapacityGroups(
   }
 
   return [...resourceUnits.values()].map((members): CapacityGroup => {
-    const pairCapacity = members.some(
-      (memberIndex): boolean => units[memberIndex].demand.hasLateSlotAuthorization === true,
-    )
-      ? LAST_PAIR
-      : FIRST_LATE_PAIR - 1;
+    const pairCapacity = getLastAllowedPair(
+      members.some(
+        (memberIndex): boolean => units[memberIndex].demand.hasLateSlotAuthorization === true,
+      ),
+    );
     const effectiveCapacity = Math.min(pairCapacity, MAX_PAIRS_PER_SATURDAY);
     const dateCapacities: number[] = [];
 
@@ -735,7 +730,7 @@ function buildSparseConflicts(params: {
     const slotsA = unitCandidateSlots[firstUnit];
 
     for (let secondUnit = firstUnit + 1; secondUnit < units.length; secondUnit += 1) {
-      if (Date.now() - stats.startTime >= stats.timeoutMs) {
+      if (hasTimedOut(stats)) {
         return null;
       }
 
@@ -1056,9 +1051,7 @@ function selectNextUnit(
 function searchAssignments(context: SolverContext): void {
   context.stats.statesExplored += 1;
 
-  if (Date.now() - context.stats.startTime >= context.stats.timeoutMs) {
-    context.stats.timedOut = true;
-
+  if (hasTimedOut(context.stats)) {
     return;
   }
 
@@ -1105,7 +1098,7 @@ function searchTimetableCandidates(
   const {
     demands,
     calendar,
-    nominalWeeks: paramsNominalWeeks,
+    nominalWeeks,
     options,
     rotationMakeupDays,
     unavailability = [],
@@ -1154,8 +1147,7 @@ function searchTimetableCandidates(
 
   const maxCandidates = options?.maxCandidates ?? DEFAULT_MAX_CANDIDATES;
   const rotatesSourceDays = SATURDAY_ROTATION_TEACHING_WEEKS.includes(calendar.teachingWeeks);
-  const explicitNominalWeeks = options?.nominalWeeks ?? paramsNominalWeeks;
-  const units = buildDemandLayers(demands, calendar.teachingWeeks, explicitNominalWeeks);
+  const units = buildDemandLayers(demands, calendar.teachingWeeks, nominalWeeks);
 
   if (
     calendar.teachingWeeks >= DEFAULT_NOMINAL_WEEKS &&
@@ -1465,7 +1457,6 @@ export function generateTimetableCandidates(
       const weeklyCounts = getDemandWeeklyCounts({
         demand,
         teachingWeeks: params.calendar.teachingWeeks,
-        nominalWeeks: params.options?.nominalWeeks ?? params.nominalWeeks,
       });
 
       return weeklyCounts.length <= params.calendar.teachingWeeks;
