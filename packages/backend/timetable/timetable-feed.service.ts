@@ -5,12 +5,13 @@ import {
   TimetableStatus,
   type CalendarSubscriptionToken,
 } from '@universe/database';
-import { MS_PER_MINUTE } from '@universe/core/constants/timetable';
+import { MS_PER_MINUTE } from '@universe/core/constants/date';
+import { ICS_DEFAULT_CALENDAR_NAME } from '@universe/core/constants/timetable';
 import type {
   CalendarSubscriptionTokenResponse,
   IcsCalendarEvent,
 } from '@universe/core/types/timetable';
-import { generateIcsCalendar } from '@universe/core/utils/timetable-ics';
+import { generateIcsCalendar } from '@universe/core/utils/timetable/ics';
 import { PrismaService } from '../prisma/prisma.service';
 import { TEACHER_SAFE_SELECT, toIsoDateString } from './timetable.helpers';
 import { runSerializableTransaction } from './timetable-write-lock';
@@ -74,20 +75,9 @@ function resolveGroupCodes(
 
 function resolveEventId(
   event: ScheduleEventRecord,
-  dateStr: string,
   useStableId: boolean,
 ): string {
-  if (!useStableId) {
-    return event.id;
-  }
-
-  if (event.stableKey) {
-    return event.stableKey;
-  }
-
-  return event.teachingAssignmentId
-    ? `${event.teachingAssignmentId}:${dateStr}:${event.pair}`
-    : event.id;
+  return useStableId ? event.stableKey : event.id;
 }
 
 @Injectable()
@@ -162,57 +152,39 @@ export class TimetableFeedService {
       orderBy: [{ date: 'asc' }, { pair: 'asc' }],
     });
 
-    const filteredEvents = events.filter((event) => {
-      const assignment = event.teachingAssignment;
+    const historicalTeachers = await this.getHistoricalTeachers(events);
 
-      if (!assignment || event.teacherIdSnapshot === user.id) {
-        return true;
-      }
-
-      if (assignment.subgroupId) {
-        return Boolean(
-          userSubgroupId && assignment.subgroupId === userSubgroupId,
-        );
-      }
-
-      return true;
-    });
-
-    const historicalTeachers = await this.getHistoricalTeachers(filteredEvents);
-
-    return filteredEvents.map((event) => {
+    return events.map((event) => {
       const assignment = event.teachingAssignment;
       const groupCodes = resolveGroupCodes(assignment);
       const dateStr = toIsoDateString(event.date);
       const teachingType =
-        event.teachingTypeSnapshot ?? assignment?.teachingType ?? undefined;
+        event.teachingTypeSnapshot ?? assignment.teachingType;
       let teacherName: string | undefined;
 
       if (
         event.teacherIdSnapshot &&
-        event.teacherIdSnapshot !== assignment?.teacherId
+        event.teacherIdSnapshot !== assignment.teacherId
       ) {
         teacherName =
           historicalTeachers.get(event.teacherIdSnapshot) ?? undefined;
       } else if (event.teacherIdSnapshot) {
-        teacherName = assignment?.teacher?.name ?? undefined;
+        teacherName = assignment.teacher?.name ?? undefined;
       }
 
       return {
-        id: resolveEventId(event, dateStr, useStableId),
+        id: resolveEventId(event, useStableId),
         ...(useStableId
           ? {}
           : { teachingAssignmentId: event.teachingAssignmentId }),
         disciplineTitle:
-          event.disciplineTitleSnapshot ??
-          assignment?.disciplineTitle ??
-          'Untitled',
+          event.disciplineTitleSnapshot ?? assignment.disciplineTitle,
         teachingType,
         date: dateStr,
         pair: event.pair,
         pairSpan: event.pairSpan,
         meetingUrl:
-          event.meetingUrlOverride ?? assignment?.meetingUrl ?? undefined,
+          event.meetingUrlOverride ?? assignment.meetingUrl ?? undefined,
         groupCodes: groupCodes.length > 0 ? groupCodes : undefined,
         teacherName,
         isCancelled: event.isCancelled,
@@ -276,7 +248,7 @@ export class TimetableFeedService {
 
     return generateIcsCalendar({
       events: icsEvents,
-      calendarName: 'UniVerse Timetable',
+      calendarName: ICS_DEFAULT_CALENDAR_NAME,
     });
   }
 

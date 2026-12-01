@@ -113,7 +113,10 @@ describe('TimetablePreferencesService', () => {
         ],
       });
 
-      mockPrisma.$transaction.mockRejectedValueOnce({ code: 'P2034' });
+      mockPrisma.$transaction
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' });
       await expect(
         service.saveMySlotPreferences('teacher-1', 'cal-1', { slots: [] }),
       ).rejects.toThrow(ConflictException);
@@ -222,6 +225,37 @@ describe('TimetablePreferencesService', () => {
           roles: [Role.INSTRUCTOR],
         }),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('preserves isConfirmed when an admin updates a confirmed unavailability entry', async () => {
+      const dateObj = new Date('2026-09-10');
+
+      mockPrisma.teacherUnavailability.findUnique.mockResolvedValueOnce({
+        id: 'unavail-1',
+        isConfirmed: true,
+      });
+      mockPrisma.teacherUnavailability.upsert.mockResolvedValueOnce({
+        id: 'unavail-1',
+        teacherId: 'teacher-1',
+        date: dateObj,
+        pair: 2,
+        isConfirmed: true,
+        reason: 'Updated admin note',
+      });
+
+      const updated = await service.requestTeacherUnavailability({
+        teacherId: 'teacher-1',
+        dto: { date: '2026-09-10', pair: 2, reason: 'Updated admin note' },
+        actorId: 'admin-1',
+        roles: [Role.ADMIN],
+      });
+
+      expect(updated.isConfirmed).toBe(true);
+      expect(mockPrisma.teacherUnavailability.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          update: { reason: 'Updated admin note' },
+        }),
+      );
     });
 
     it('translates Prisma errors on unavailability upsert and confirm', async () => {
