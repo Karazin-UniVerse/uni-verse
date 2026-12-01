@@ -1,9 +1,8 @@
+import { DAYS_PER_WEEK, ISO_DATE_LENGTH, MS_PER_DAY } from '@core/constants/date';
 import {
-  DAYS_PER_WEEK,
+  ADJUST_SLOT_ERROR,
   FIRST_PAIR,
-  ISO_DATE_LENGTH,
   LAST_PAIR,
-  MS_PER_DAY,
   SLOT_PREFERENCE,
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_WEEK_PARITY,
@@ -13,8 +12,8 @@ import {
   type TimetableTeachingType,
   type TimetableWeekParity,
 } from '@core/constants/timetable';
+import type { AcademicGroupResponse } from '@core/types/academic-groups';
 import type {
-  AcademicGroupResponse,
   ScheduledEvent,
   SlotPreferenceItem,
   TeacherSlotPreference,
@@ -23,8 +22,8 @@ import {
   formatIsoDate,
   moveWithinTeachingWeek,
   parseIsoDate,
-} from '@core/utils/timetable-calendar';
-import { checkTimetableConflicts, getPrecedenceConflicts } from '@core/utils/timetable-conflicts';
+} from '@core/utils/timetable/calendar';
+import { checkTimetableConflicts, getPrecedenceConflicts } from '@core/utils/timetable/conflicts';
 import type { FormatMessage } from '@uni-hub/i18n/LanguageContext';
 import {
   getTeachingTypeLabelKey,
@@ -408,7 +407,7 @@ export function describeAdjustError(failure: unknown, formatMessage: FormatMessa
     return formatMessage('timetable.adjustError');
   }
 
-  if (failure.message.includes('SOURCE_DAY_REGENERATION_REQUIRED')) {
+  if (failure.message.includes(ADJUST_SLOT_ERROR.SOURCE_DAY_REGENERATION_REQUIRED)) {
     return formatMessage('timetable.sourceDayRegenerationRequired');
   }
 
