@@ -15,13 +15,14 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import type {
   CalendarSubscriptionTokenResponse,
   IcsCalendarEvent,
 } from '@universe/core/types/timetable';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
+import { FeedTokenThrottlerGuard } from './guards/feed-token-throttler.guard';
 import { ParseFeedTokenPipe } from './pipes/parse-feed-token.pipe';
 import { TimetableFeedService } from './timetable-feed.service';
 
@@ -97,7 +98,7 @@ export class TimetableFeedController {
   }
 
   @Public()
-  @UseGuards(ThrottlerGuard)
+  @UseGuards(FeedTokenThrottlerGuard)
   @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @ApiOperation({ summary: 'Get calendar feed in ICS format' })
   @ApiResponse({

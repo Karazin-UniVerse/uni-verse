@@ -6,11 +6,12 @@ import {
 } from '@nestjs/common';
 import { GUARDS_METADATA, HTTP_CODE_METADATA } from '@nestjs/common/constants';
 import { Test } from '@nestjs/testing';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import type { NextFunction, Request, Response } from 'express';
 import request from 'supertest';
 import { IS_PUBLIC_KEY } from '../auth/decorators/public.decorator';
 import { VALIDATION_PIPE_OPTIONS } from '../constants/validation';
+import { FeedTokenThrottlerGuard } from './guards/feed-token-throttler.guard';
 import { ParseFeedTokenPipe } from './pipes/parse-feed-token.pipe';
 import { TimetableFeedController } from './timetable-feed.controller';
 import { TimetableFeedService } from './timetable-feed.service';
@@ -109,10 +110,33 @@ describe('TimetableFeedController', () => {
       controller.getCalendarFeed,
     ) as unknown[];
 
-    expect(guards).toContain(ThrottlerGuard);
+    expect(guards).toContain(FeedTokenThrottlerGuard);
     expect(Reflect.getMetadata(IS_PUBLIC_KEY, controller.getCalendarFeed)).toBe(
       true,
     );
+  });
+
+  it('FeedTokenThrottlerGuard tracks by bounded token param instead of IP', async () => {
+    const guard = Object.create(
+      FeedTokenThrottlerGuard.prototype,
+    ) as FeedTokenThrottlerGuard & {
+      getTracker: (request: Request) => Promise<string>;
+    };
+    const oversizedToken = 'a'.repeat(200);
+
+    await expect(
+      guard.getTracker({
+        params: { token: 'token_abc_123456' },
+      } as unknown as Request),
+    ).resolves.toBe('token_abc_123456');
+    await expect(
+      guard.getTracker({
+        params: { token: oversizedToken },
+      } as unknown as Request),
+    ).resolves.toHaveLength(128);
+    await expect(
+      guard.getTracker({ params: {} } as unknown as Request),
+    ).resolves.toBe('anonymous');
   });
 
   it('ParseFeedTokenPipe rejects malformed tokens and accepts valid ones', () => {
