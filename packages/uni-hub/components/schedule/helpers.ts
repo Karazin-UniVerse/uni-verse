@@ -91,10 +91,7 @@ export const getPairNumber = (date: Date): PairNumber => {
   const clock = kyivClockFormatter.format(date);
   const minutes = toMinutes(clock);
 
-  return (
-    PAIR_NUMBERS.find((pair) => minutes < toMinutes(PAIR_SCHEDULE[pair].end)) ??
-    (LAST_PAIR as PairNumber)
-  );
+  return PAIR_NUMBERS.find((pair) => minutes < toMinutes(PAIR_SCHEDULE[pair].end)) ?? LAST_PAIR;
 };
 
 /** Returns all bell-schedule pairs occupied by an event, accounting for multi-pair spans. */
