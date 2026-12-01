@@ -1,10 +1,7 @@
 import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type {
-  AcademicStreamResponse,
-  CurriculumPlanResponse,
-  SafeTeacherResponse,
-} from '@core/types/timetable';
+import type { AcademicStreamResponse } from '@core/types/academic-groups';
+import type { CurriculumPlanResponse, SafeTeacherResponse } from '@core/types/timetable';
 import { prependCurriculumPlan } from '@uni-hub/queries/timetable/cache';
 import {
   academicStreamsQueryOptions,

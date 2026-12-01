@@ -1,6 +1,5 @@
+import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import type {
-  AcademicGroupResponse,
-  AcademicStreamResponse,
   AdjustDraftSlotRequest,
   AdjustDraftSlotResponse,
   ArchiveTeachingAssignmentResponse,
