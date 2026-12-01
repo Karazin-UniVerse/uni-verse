@@ -135,12 +135,6 @@ function validateSolverInput(params: TimetableSearchParams): boolean {
     return false;
   }
 
-  const { nominalWeeks } = params;
-
-  if (nominalWeeks !== undefined && (!Number.isInteger(nominalWeeks) || nominalWeeks <= 0)) {
-    return false;
-  }
-
   return params.demands.every(isValidDemand);
 }
 
@@ -208,7 +202,6 @@ function hasUnavoidableLateLecture(
 function buildDemandLayers(
   demands: TeachingDemand[],
   teachingWeeks: number,
-  explicitNominalWeeks: number | undefined,
 ): SchedulableDemandLayer[] {
   const units: SchedulableDemandLayer[] = [];
   let unitIndexCounter = 0;
@@ -218,7 +211,6 @@ function buildDemandLayers(
     const weeklyCounts = getDemandWeeklyCounts({
       demand,
       teachingWeeks,
-      nominalWeeks: explicitNominalWeeks,
     });
     const maxCount = Math.max(...weeklyCounts);
 
@@ -1098,7 +1090,6 @@ function searchTimetableCandidates(
   const {
     demands,
     calendar,
-    nominalWeeks,
     options,
     rotationMakeupDays,
     unavailability = [],
@@ -1147,7 +1138,7 @@ function searchTimetableCandidates(
 
   const maxCandidates = options?.maxCandidates ?? DEFAULT_MAX_CANDIDATES;
   const rotatesSourceDays = SATURDAY_ROTATION_TEACHING_WEEKS.includes(calendar.teachingWeeks);
-  const units = buildDemandLayers(demands, calendar.teachingWeeks, nominalWeeks);
+  const units = buildDemandLayers(demands, calendar.teachingWeeks);
 
   if (
     calendar.teachingWeeks >= DEFAULT_NOMINAL_WEEKS &&
