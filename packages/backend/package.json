@@ -29,8 +29,7 @@
     "test:cov": "pnpm --filter @universe/core build && node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register -r ts-node/register node_modules/jest/bin/jest.js --runInBand",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
-    "test:grip:postgres": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-grip-postgres.json --runInBand",
-    "test:timetable:postgres": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-timetable-postgres.json --runInBand"
+    "test:grip:postgres": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-grip-postgres.json --runInBand"
   },
   "dependencies": {
     "@nestjs/common": "^12.5.1",
@@ -118,8 +117,7 @@
       "!main.ts",
       "!**/*.module.ts",
       "!**/*.dto.ts",
-      "!types/**",
-      "!timetable/timetable-solver.worker.ts"
+      "!types/**"
     ],
     "coverageReporters": [
       "text",
@@ -129,8 +127,7 @@
     "testEnvironment": "node",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "grip-quota\\.integration\\.spec\\.ts$",
-      "timetable-rescheduling-postgres\\.spec\\.ts$"
+      "grip-quota\\.integration\\.spec\\.ts$"
     ]
   }
 }

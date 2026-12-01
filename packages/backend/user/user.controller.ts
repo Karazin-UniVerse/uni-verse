@@ -20,8 +20,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import type { User } from '@universe/database';
-import { Role } from '@universe/database';
+import { Role, type User } from '@universe/database';
 import * as bcrypt from 'bcrypt';
 import { GetUser } from '../auth/decorators/get-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
