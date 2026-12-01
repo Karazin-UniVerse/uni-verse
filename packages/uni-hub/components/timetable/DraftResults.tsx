@@ -1,8 +1,8 @@
 import React, { useId } from 'react';
 import { Check, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Button, Spinner } from '@una';
+import type { AcademicGroupResponse } from '@core/types/academic-groups';
 import type {
-  AcademicGroupResponse,
   GenerateTimetableDraftResult,
   SafeTeacherResponse,
   TeacherSlotPreference,
