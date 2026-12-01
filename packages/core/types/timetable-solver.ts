@@ -1,4 +1,4 @@
-import type { SlotPreference } from '../constants/timetable.ts';
+import type { OccupancyKind, SlotPreference } from '../constants/timetable.ts';
 import type {
   AutomaticMakeupDay,
   GenerateTimetableDiagnostics,
@@ -19,7 +19,8 @@ export type EventSlot = {
 };
 
 export type DayOccupancy = {
-  label: string;
+  kind: OccupancyKind;
+  id: string;
   date: string;
   pairs: Set<number>;
   eventIds: Set<string>;
@@ -41,6 +42,7 @@ export type CandidateSlot = {
 
 export type TimetableSearchParams = GenerateTimetableParams & {
   rotationMakeupDays?: AutomaticMakeupDay[];
+  nominalWeeks?: number;
 };
 
 export type DemandWeeklyCountsParams = {
@@ -218,6 +220,7 @@ export type CollectTypicalSourceLoadParams = {
   counts: number[][];
   teachingWeeks: number;
   startMs: number;
+  nominalWeeks?: number;
 };
 
 export type CollectEligibleSaturdayTargetsParams = {

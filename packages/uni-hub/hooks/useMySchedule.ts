@@ -1,11 +1,8 @@
 import { useQuery, type QueryObserverResult } from '@tanstack/react-query';
-import {
-  ISO_DATE_LENGTH,
-  TIMETABLE_TEACHING_TYPE,
-  type TimetableTeachingType,
-} from '@core/constants/timetable';
+import { ISO_DATE_LENGTH } from '@core/constants/date';
+import { TIMETABLE_TEACHING_TYPE, type TimetableTeachingType } from '@core/constants/timetable';
 import type { IcsCalendarEvent } from '@core/types/timetable';
-import { getPairInstants } from '@core/utils/timetable-calendar';
+import { getPairInstants } from '@core/utils/timetable/calendar';
 import type { ScheduleEvent } from '@uni-hub/components/schedule/ScheduleView.types';
 import { useCurrentUser } from '@uni-hub/hooks/useCurrentUser';
 import { myScheduleEventsQueryOptions } from '@uni-hub/queries/timetable/queries';

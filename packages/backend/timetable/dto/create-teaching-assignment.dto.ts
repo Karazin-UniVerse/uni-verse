@@ -1,5 +1,4 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsDivisibleBy,
@@ -22,6 +21,7 @@ import {
 } from '@universe/core/constants/timetable';
 import type { CreateTeachingAssignmentRequest } from '@universe/core/types/timetable';
 import { TeachingType } from '@universe/database';
+import { Trim } from './decorators';
 
 export class CreateTeachingAssignmentDto implements CreateTeachingAssignmentRequest {
   @ApiProperty({ description: 'Curriculum plan ID' })
@@ -29,9 +29,7 @@ export class CreateTeachingAssignmentDto implements CreateTeachingAssignmentRequ
   curriculumPlanId: string;
 
   @ApiProperty({ description: 'Official title of discipline', maxLength: 200 })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)

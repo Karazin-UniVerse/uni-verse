@@ -8,8 +8,6 @@ import {
   Prisma,
   Role,
   TimetableStatus,
-  type AcademicGroup,
-  type AcademicSubgroup,
   type CurriculumPlan,
   type SemesterCalendar,
 } from '@universe/database';
@@ -17,12 +15,17 @@ import { TIMETABLE_WEEKDAY } from '@universe/core/constants/timetable';
 import type {
   AcademicGroupResponse,
   AcademicStreamResponse,
+} from '@universe/core/types/academic-groups';
+import type {
   CurriculumPlanResponse,
   SafeTeacherResponse,
   SemesterCalendarResponse,
 } from '@universe/core/types/timetable';
-import { getSemesterOfYear } from '@universe/core/utils/study-semester';
-import { getSemesterEndMs } from '@universe/core/utils/timetable-calendar';
+import {
+  getSemesterEndMs,
+  isValidSemesterCalendar,
+} from '@universe/core/utils/timetable/calendar';
+import { getSemesterOfYear } from '@universe/core/utils/timetable/study-semester';
 import { PRISMA_ERROR_CODE } from '../constants/prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import { getPrismaErrorCode } from '../utils/prisma-error';
@@ -35,6 +38,7 @@ import {
   parseMakeupSaturdays,
   TEACHER_SAFE_SELECT,
   TEACHING_ASSIGNMENT_INCLUDE,
+  toAcademicGroupResponse,
   toIsoDateString,
   toTeachingAssignmentResponse,
 } from './timetable.helpers';
@@ -42,24 +46,6 @@ import {
   lockTimetableWrites,
   runSerializableTransaction,
 } from './timetable-write-lock';
-
-function toAcademicGroupResponse(
-  group: AcademicGroup & { subgroups?: AcademicSubgroup[] },
-): AcademicGroupResponse {
-  return {
-    id: group.id,
-    code: group.code,
-    degreeLevel: group.degreeLevel,
-    studyForm: group.studyForm,
-    entryYear: group.entryYear,
-    academicYear: group.academicYear,
-    subgroups: group.subgroups?.map((subgroup) => ({
-      id: subgroup.id,
-      name: subgroup.name,
-      academicGroupId: subgroup.academicGroupId,
-    })),
-  };
-}
 
 function toCurriculumPlanResponse(
   plan: CurriculumPlan,
@@ -107,9 +93,9 @@ function toCurriculumPlanData(dto: CreateCurriculumPlanDto): {
   }
 
   return {
-    faculty: dto.faculty.trim(),
-    title: dto.title.trim(),
-    academicYear: dto.academicYear.trim(),
+    faculty: dto.faculty,
+    title: dto.title,
+    academicYear: dto.academicYear,
     semester: dto.semester,
     studySemester: dto.studySemester ?? null,
     isDraft: dto.isDraft ?? true,
@@ -297,15 +283,16 @@ export class TimetableCatalogService {
           getSemesterEndMs(start.getTime(), dto.teachingWeeks),
         );
 
-        const hasOutOfBoundsMakeup = dto.makeupSaturdays?.some((entry) => {
-          const makeupDate = new Date(entry.date);
-
-          return makeupDate < start || makeupDate >= end;
+        const isValidCalendar = isValidSemesterCalendar({
+          startDate: dto.startDate,
+          teachingWeeks: dto.teachingWeeks,
+          excludedDates: dto.excludedDates ?? [],
+          makeupSaturdays: dto.makeupSaturdays ?? [],
         });
 
-        if (hasOutOfBoundsMakeup) {
+        if (!isValidCalendar) {
           throw new BadRequestException(
-            'Makeup Saturday must fall within semester teaching weeks',
+            'Makeup Saturdays must be distinct Saturdays within the semester teaching weeks',
           );
         }
 
