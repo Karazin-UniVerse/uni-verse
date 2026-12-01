@@ -23,15 +23,15 @@ pnpm --filter @universe/backend db:migrate:status
 
 - **Global guards**: `AtGuard` and `CsrfGuard` are registered globally (`APP_GUARD`). Every route except `GET /timetable/calendar/feed/:token` requires a valid JWT access token (via `Authorization: Bearer <token>` or the `accessToken` HTTP-only cookie). State-changing requests authenticated via cookies must also satisfy `CsrfGuard`.
 - **Role-based access control (`RolesGuard`)**: Protected endpoints enforce role requirements declaratively via `@UseGuards(RolesGuard)` and `@Roles(...)` using `Role` from `@universe/database`.
-- **Public ICS feed**: `GET /timetable/calendar/feed/:token` is marked `@Public()` and protected by `ThrottlerGuard` (`60` requests per `60` seconds), `ParseFeedTokenPipe` (`[A-Za-z0-9_-]{16,128}`), `Cache-Control: private, no-store`, and `Content-Disposition: inline; filename="universe-timetable.ics"`.
+- **Public ICS feed**: `GET /timetable/calendar/feed/:token` is marked `@Public()` and protected by `FeedTokenThrottlerGuard` (`60` requests per `60` seconds keyed by the SHA-256 digest of `:token`), `ParseFeedTokenPipe` (`[A-Za-z0-9_-]{16,128}`), `Cache-Control: private, no-store`, and `Content-Disposition: inline; filename="universe-timetable.ics"`.
 
 ## Endpoints & Authorization
 
 | Method   | Path                                                            | Access                     | Description                                                                                                                          |
 | -------- | --------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `POST`   | `/timetable/groups`                                             | `ADMIN`                    | Create an academic group with optional subgroups (up to 20 unique names).                                                            |
-| `GET`    | `/timetable/groups`                                             | `ADMIN` / `INSTRUCTOR` / `MOODLE_STUDENT` | List all academic groups with subgroups.                                                                              |
-| `GET`    | `/timetable/streams`                                            | `ADMIN` / `INSTRUCTOR` / `MOODLE_STUDENT` | List all lecture streams by name.                                                                                     |
+| `GET`    | `/timetable/groups`                                             | `ADMIN`                    | List all academic groups with subgroups.                                                                                             |
+| `GET`    | `/timetable/streams`                                            | `ADMIN`                    | List all lecture streams by name.                                                                                                    |
 | `GET`    | `/timetable/teachers`                                           | `ADMIN`                    | List instructors (`id`, `name`, `roles`) available for teaching assignments.                                                         |
 | `POST`   | `/timetable/curriculum-plans`                                   | `ADMIN`                    | Create a curriculum plan (optional `studySemester` 1–8; parity must match `semester`).                                               |
 | `GET`    | `/timetable/curriculum-plans`                                   | `ADMIN`                    | List active (non-archived) curriculum plans.                                                                                         |
@@ -48,7 +48,7 @@ pnpm --filter @universe/backend db:migrate:status
 | `GET`    | `/timetable/my/slot-preferences/:semesterCalendarId`            | `INSTRUCTOR`               | Get current instructor's Monday–Friday slot preferences for a semester.                                                              |
 | `PUT`    | `/timetable/my/slot-preferences/:semesterCalendarId`            | `INSTRUCTOR`               | Atomically replace current instructor's Monday–Friday slot preferences (max 35 slots).                                               |
 | `GET`    | `/timetable/semester-calendar/:semesterCalendarId/slot-preferences` | `ADMIN`                | List every instructor's Monday–Friday slot preferences for a semester.                                                               |
-| `POST`   | `/timetable/teachers/:teacherId/unavailability`                 | Self `INSTRUCTOR` / `ADMIN` | Submit an unavailability request (non-admins cannot overwrite confirmed unavailability).                                             |
+| `POST`   | `/timetable/teachers/:teacherId/unavailability`                 | Self `INSTRUCTOR` / `ADMIN` | Submit an unavailability request (non-admins cannot overwrite confirmed unavailability; admin edits preserve `isConfirmed`).         |
 | `PUT`    | `/timetable/unavailability/:id/confirm`                         | `ADMIN`                    | Confirm or reject a teacher unavailability request (optional `reason`, max `500` chars).                                             |
 | `POST`   | `/timetable/plans/:id/generate`                                 | `ADMIN`                    | Generate up to `maxCandidates` (`1..5`, timeout `1..10000` ms, max `200` demands) draft versions; optional `compactSaturdays`.       |
 | `PATCH`  | `/timetable/versions/:versionId/slots`                          | `ADMIN`                    | Move all non-cancelled recurring occurrences of an assignment in a `DRAFT` version after checking conflicts.                         |
@@ -101,7 +101,7 @@ Omit the optional subgroup to receive only group-wide and stream classes. Sendin
 
 1. **Solver execution & persistence**:
    - `POST /timetable/plans/:id/generate` runs the solver in a bounded worker pool (max `2` concurrent `worker_threads` workers; returns HTTP `429` when saturated).
-   - Rejects archived plans (`409`), missing calendars (`404`), and plans exceeding `200` demands (`400`).
+   - Rejects archived plans (`409`), missing calendars (`404`), empty plans with `0` active assignments (`400`), and plans exceeding `200` demands (`400`).
    - Loads `PUBLISHED` events from other plans within the calendar date window as `fixedEvents` and confirmed teacher unavailability within that window.
    - Replaces prior `DRAFT` versions for that `curriculumPlanId` and `semesterCalendarId` in a `Serializable` transaction using bulk `createMany`; `PUBLISHED` and `ARCHIVED` versions are preserved.
 2. **Atomic per-plan publication**:
@@ -118,7 +118,7 @@ Omit the optional subgroup to receive only group-wide and stream classes. Sendin
     - Group-wide classes: `assignment.groupId === user.academicGroupId && assignment.subgroupId === null`.
     - Subgroup classes: `user.academicSubgroupId !== null && assignment.subgroupId === user.academicSubgroupId`.
     - Stream classes: `assignment.stream.groups.some(group => group.id === user.academicGroupId)`.
-- **ICS generation**: Uses `event.stableKey` as the RFC 5545 `UID` base (`${stableKey}@timetable.universe.karazin.ua`) and honours `pairSpan` and `isCancelled`.
+- **ICS generation**: Uses `event.stableKey` (unique per version and immutable across draft slot adjustments and rescheduling) as the RFC 5545 `UID` base (`${stableKey}@timetable.universe.karazin.ua`) and honours `pairSpan` and `isCancelled`.
 - **Subscription tokens**:
   - Generated using `crypto.randomBytes(32).toString('base64url')` and stored at rest as SHA-256 hex digests (`tokenHash`).
   - `POST /timetable/calendar/tokens` runs inside a `Serializable` transaction: if an active subscription already exists, it returns `{ id, userId, token: null, createdAt }` without breaking existing feeds; otherwise it creates a new token and returns its plaintext `token` once.

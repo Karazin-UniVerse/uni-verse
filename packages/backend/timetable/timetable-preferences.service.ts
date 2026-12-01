@@ -246,7 +246,7 @@ export class TimetablePreferencesService {
             },
             update: {
               reason: dto.reason,
-              isConfirmed: false,
+              ...(isAdmin ? {} : { isConfirmed: false }),
             },
           });
         },
