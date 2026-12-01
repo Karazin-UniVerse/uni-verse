@@ -1,6 +1,6 @@
 import type { SlotPreference } from '@core/constants/timetable';
+import type { AcademicGroupResponse } from '@core/types/academic-groups';
 import type {
-  AcademicGroupResponse,
   SafeTeacherResponse,
   ScheduledEvent,
   TeacherSlotPreference,
