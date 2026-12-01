@@ -372,7 +372,7 @@ model SemesterCalendar {
   id              String   @id @default(uuid())
   academicYear    String
   semester        Int
-  startDate       DateTime
+  startDate       DateTime @db.Date
   teachingWeeks   Int
   excludedDates   String[] @default([])
   makeupSaturdays Json     @default("[]")
@@ -435,7 +435,7 @@ model TimetableEvent {
   timetableVersionId      String
   teachingAssignmentId    String
   stableKey               String
-  date                    DateTime
+  date                    DateTime      @db.Date
   pair                    Int
   pairSpan                Int           @default(1)
   meetingUrlOverride      String?
@@ -452,10 +452,10 @@ model TimetableEvent {
   rescheduleOccurrences TimetableRescheduleOccurrence[]
   rescheduleAudits      TimetableRescheduleAudit[]
 
+  @@unique([timetableVersionId, stableKey])
   @@index([timetableVersionId])
   @@index([teachingAssignmentId])
   @@index([date, pair])
-  @@index([stableKey])
   @@index([teacherIdSnapshot])
 }
 
@@ -474,7 +474,7 @@ model TimetableRescheduleRequest {
   id                  String                  @id @default(uuid())
   requesterId         String
   eventId             String
-  newDate             DateTime
+  newDate             DateTime                @db.Date
   newPair             Int
   scope               RescheduleScope
   reason              String                  @db.VarChar(1000)
@@ -501,9 +501,9 @@ model TimetableRescheduleOccurrence {
   id            String   @id @default(uuid())
   requestId     String
   eventId       String
-  oldDate       DateTime
+  oldDate       DateTime @db.Date
   oldPair       Int
-  newDate       DateTime
+  newDate       DateTime @db.Date
   newPair       Int
   sourceContext Json
   createdAt     DateTime @default(now())
@@ -521,9 +521,9 @@ model TimetableRescheduleAudit {
   requestId String?
   eventId   String
   reason    String   @db.VarChar(1000)
-  oldDate   DateTime
+  oldDate   DateTime @db.Date
   oldPair   Int
-  newDate   DateTime
+  newDate   DateTime @db.Date
   newPair   Int
   createdAt DateTime @default(now())
 
@@ -539,7 +539,7 @@ model TimetableRescheduleAudit {
 model TeacherUnavailability {
   id          String   @id @default(uuid())
   teacherId   String
-  date        DateTime
+  date        DateTime @db.Date
   pair        Int
   isConfirmed Boolean  @default(false)
   reason      String?

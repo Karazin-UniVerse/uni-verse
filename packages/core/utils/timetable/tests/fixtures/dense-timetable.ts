@@ -1,4 +1,4 @@
-import type { GenerateTimetableParams } from '../../../types/timetable.ts';
+import type { GenerateTimetableParams } from '../../../../types/timetable.ts';
 
 // Synthetic entity labels preserve the pilot workload shape without personal data.
 export const denseTimetable: GenerateTimetableParams = {

@@ -2,18 +2,19 @@ import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
 import {
   MAX_PAIRS_PER_SATURDAY,
+  TIMETABLE_CONFLICT_CODE,
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_WEEK_PARITY,
   TIMETABLE_WEEKDAY,
-} from '../../constants/timetable.ts';
+} from '../../../constants/timetable.ts';
 import type {
   ScheduledEvent,
   SemesterCalendarConfig,
   TeacherUnavailability,
   TeachingDemand,
-} from '../../types/timetable.ts';
-import { checkTimetableConflicts } from '../timetable-conflicts.ts';
-import { generateTimetableCandidates } from '../timetable-solver.ts';
+} from '../../../types/timetable.ts';
+import { checkTimetableConflicts } from '../conflicts.ts';
+import { generateTimetableCandidates } from '../solver.ts';
 
 const WEEKS = 16;
 
@@ -186,7 +187,6 @@ describe('timetable generator', () => {
 
     const result = generateTimetableCandidates({
       calendar: { ...calendar, teachingWeeks: 1 },
-      nominalWeeks: 1,
       options: { maxCandidates: 3 },
       demands: [
         {
@@ -219,7 +219,6 @@ describe('timetable generator', () => {
   test('isolates preferences per teacher and keeps unavailability and late limits mandatory', () => {
     const result = generateTimetableCandidates({
       calendar: { ...calendar, teachingWeeks: 1 },
-      nominalWeeks: 1,
       demands: [
         {
           id: 'teacher-a-lecture',
@@ -342,7 +341,6 @@ describe('timetable generator', () => {
         },
       ],
       calendar: { ...calendar, teachingWeeks: 1 },
-      nominalWeeks: 1,
       fixedEvents: [
         {
           id: 'LA',
@@ -420,7 +418,6 @@ describe('timetable generator', () => {
     const result = generateTimetableCandidates({
       demands,
       calendar: { ...calendar, teachingWeeks: 1 },
-      nominalWeeks: 1,
       unavailability,
     });
 
@@ -452,7 +449,6 @@ describe('timetable generator', () => {
         },
       ],
       calendar: { ...calendar, teachingWeeks: 1 },
-      nominalWeeks: 1,
       fixedEvents: [
         {
           id: 'P',
@@ -495,7 +491,6 @@ describe('timetable generator', () => {
         },
       ],
       calendar: { ...calendar, teachingWeeks: 2 },
-      nominalWeeks: 2,
       fixedEvents: [
         {
           id: 'L',
@@ -556,7 +551,6 @@ describe('timetable generator', () => {
     const result = generateTimetableCandidates({
       demands,
       calendar: { ...calendar, teachingWeeks: 1 },
-      nominalWeeks: 1,
       unavailability,
     });
 
@@ -597,7 +591,6 @@ describe('timetable generator', () => {
     const result = generateTimetableCandidates({
       demands: [...demands].reverse(),
       calendar: { ...calendar, teachingWeeks: 1 },
-      nominalWeeks: 1,
       unavailability,
     });
 
@@ -1790,5 +1783,105 @@ describe('timetable generator', () => {
       assert.ok(ranked.ok);
       assert.strictEqual(ranked.candidates[0].preferenceViolations?.length ?? 0, 0);
     });
+  });
+
+  describe('reserved elective slot', () => {
+    const lecture = (index: number, studySemester?: number): TeachingDemand => ({
+      id: `row-${index}`,
+      disciplineTitle: `Course ${index}`,
+      teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+      teacherId: `teacher-${index}`,
+      groupIds: ['group'],
+      academicHours: 32,
+      studySemester,
+    });
+    const demands = (studySemester?: number): TeachingDemand[] =>
+      Array.from({ length: 22 }, (_, index) => lecture(index, studySemester));
+    const usesReservedSlot = (events: ScheduledEvent[]): boolean =>
+      events.some(
+        (event) => new Date(`${event.date}T00:00:00Z`).getUTCDay() === 3 && event.pair === 3,
+      );
+
+    test('is used by a crowded semester that has no reservation', () => {
+      const result = generateTimetableCandidates({ calendar, demands: demands() });
+
+      assert.ok(result.ok);
+      assert.equal(usesReservedSlot(result.candidates[0].events), true);
+    });
+
+    test('stays free of classes in semesters 4 to 6', () => {
+      const result = generateTimetableCandidates({ calendar, demands: demands(5) });
+
+      assert.ok(result.ok);
+      assert.equal(usesReservedSlot(result.candidates[0].events), false);
+    });
+
+    test('is a hard conflict for a class placed there afterwards', () => {
+      const event: ScheduledEvent = {
+        id: 'moved',
+        teachingAssignmentId: 'row',
+        disciplineTitle: 'Course',
+        teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+        groupIds: ['group'],
+        date: '2026-09-09',
+        pair: 3,
+        studySemester: 4,
+      };
+
+      assert.deepEqual(
+        checkTimetableConflicts({ events: [event] }).hardConflicts.map(({ code }) => code),
+        [TIMETABLE_CONFLICT_CODE.RESERVED_SLOT_OCCUPIED],
+      );
+      assert.equal(
+        checkTimetableConflicts({ events: [{ ...event, studySemester: 3 }] }).isValid,
+        true,
+      );
+    });
+  });
+
+  test('preserves diagnostics.deficits on infeasible calendars with and without teacher preferences', () => {
+    const infeasibleCalendar: SemesterCalendarConfig = {
+      ...calendar,
+      excludedDates: ['2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10', '2026-09-11'],
+    };
+    const demands: TeachingDemand[] = [
+      {
+        id: 'd1',
+        disciplineTitle: 'Algorithms',
+        teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+        teacherId: 'teacher-1',
+        groupIds: ['KS11'],
+        academicHours: 32,
+      },
+    ];
+    const withoutPreferences = generateTimetableCandidates({
+      calendar: infeasibleCalendar,
+      demands,
+    });
+    const withPreferences = generateTimetableCandidates({
+      calendar: infeasibleCalendar,
+      demands,
+      preferences: [
+        {
+          teacherId: 'teacher-1',
+          semesterCalendarId: 'sem-1',
+          weekday: TIMETABLE_WEEKDAY.MONDAY,
+          pair: 1,
+          preference: 'PREFERRED',
+        },
+      ],
+    });
+
+    assert.strictEqual(withoutPreferences.ok, false);
+    assert.strictEqual(withoutPreferences.error, 'NO_FEASIBLE_SOLUTION');
+    assert.deepStrictEqual(withoutPreferences.diagnostics.deficits, [
+      { demandId: 'd1', required: 16, scheduled: 15 },
+    ]);
+
+    assert.strictEqual(withPreferences.ok, false);
+    assert.strictEqual(withPreferences.error, 'NO_FEASIBLE_SOLUTION');
+    assert.deepStrictEqual(withPreferences.diagnostics.deficits, [
+      { demandId: 'd1', required: 16, scheduled: 15 },
+    ]);
   });
 });

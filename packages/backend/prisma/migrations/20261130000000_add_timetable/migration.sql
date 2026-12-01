@@ -94,7 +94,7 @@ CREATE TABLE "SemesterCalendar" (
     "id" TEXT NOT NULL,
     "academicYear" TEXT NOT NULL,
     "semester" INTEGER NOT NULL,
-    "startDate" TIMESTAMP(3) NOT NULL,
+    "startDate" DATE NOT NULL,
     "teachingWeeks" INTEGER NOT NULL,
     "excludedDates" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "makeupSaturdays" JSONB NOT NULL DEFAULT '[]',
@@ -141,7 +141,7 @@ CREATE TABLE "TimetableEvent" (
     "timetableVersionId" TEXT NOT NULL,
     "teachingAssignmentId" TEXT NOT NULL,
     "stableKey" TEXT NOT NULL,
-    "date" TIMESTAMP(3) NOT NULL,
+    "date" DATE NOT NULL,
     "pair" INTEGER NOT NULL,
     "pairSpan" INTEGER NOT NULL DEFAULT 1,
     "meetingUrlOverride" TEXT,
@@ -160,7 +160,7 @@ CREATE TABLE "TimetableRescheduleRequest" (
     "id" TEXT NOT NULL,
     "requesterId" TEXT NOT NULL,
     "eventId" TEXT NOT NULL,
-    "newDate" TIMESTAMP(3) NOT NULL,
+    "newDate" DATE NOT NULL,
     "newPair" INTEGER NOT NULL,
     "scope" "RescheduleScope" NOT NULL,
     "reason" VARCHAR(1000) NOT NULL,
@@ -179,9 +179,9 @@ CREATE TABLE "TimetableRescheduleOccurrence" (
     "id" TEXT NOT NULL,
     "requestId" TEXT NOT NULL,
     "eventId" TEXT NOT NULL,
-    "oldDate" TIMESTAMP(3) NOT NULL,
+    "oldDate" DATE NOT NULL,
     "oldPair" INTEGER NOT NULL,
-    "newDate" TIMESTAMP(3) NOT NULL,
+    "newDate" DATE NOT NULL,
     "newPair" INTEGER NOT NULL,
     "sourceContext" JSONB NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -196,9 +196,9 @@ CREATE TABLE "TimetableRescheduleAudit" (
     "requestId" TEXT,
     "eventId" TEXT NOT NULL,
     "reason" VARCHAR(1000) NOT NULL,
-    "oldDate" TIMESTAMP(3) NOT NULL,
+    "oldDate" DATE NOT NULL,
     "oldPair" INTEGER NOT NULL,
-    "newDate" TIMESTAMP(3) NOT NULL,
+    "newDate" DATE NOT NULL,
     "newPair" INTEGER NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -209,7 +209,7 @@ CREATE TABLE "TimetableRescheduleAudit" (
 CREATE TABLE "TeacherUnavailability" (
     "id" TEXT NOT NULL,
     "teacherId" TEXT NOT NULL,
-    "date" TIMESTAMP(3) NOT NULL,
+    "date" DATE NOT NULL,
     "pair" INTEGER NOT NULL,
     "isConfirmed" BOOLEAN NOT NULL DEFAULT false,
     "reason" TEXT,
@@ -298,7 +298,7 @@ CREATE INDEX "TimetableEvent_teachingAssignmentId_idx" ON "TimetableEvent"("teac
 CREATE INDEX "TimetableEvent_date_pair_idx" ON "TimetableEvent"("date", "pair");
 
 -- CreateIndex
-CREATE INDEX "TimetableEvent_stableKey_idx" ON "TimetableEvent"("stableKey");
+CREATE UNIQUE INDEX "TimetableEvent_timetableVersionId_stableKey_key" ON "TimetableEvent"("timetableVersionId", "stableKey");
 
 -- CreateIndex
 CREATE INDEX "TimetableEvent_teacherIdSnapshot_idx" ON "TimetableEvent"("teacherIdSnapshot");
@@ -458,3 +458,12 @@ ALTER TABLE "TimetableRescheduleAudit" ADD CONSTRAINT "TimetableRescheduleAudit_
 
 -- AddCheckConstraint
 ALTER TABLE "TimetableRescheduleAudit" ADD CONSTRAINT "TimetableRescheduleAudit_reason_nonempty" CHECK (length(btrim("reason")) > 0);
+
+-- AddCheckConstraint
+ALTER TABLE "TimetableEvent" ADD CONSTRAINT "TimetableEvent_pair_range" CHECK ("pair" >= 1 AND "pair" <= 7 AND "pairSpan" >= 1);
+
+-- AddCheckConstraint
+ALTER TABLE "TeacherUnavailability" ADD CONSTRAINT "TeacherUnavailability_pair_range" CHECK ("pair" >= 1 AND "pair" <= 7);
+
+-- AddCheckConstraint
+ALTER TABLE "SemesterCalendar" ADD CONSTRAINT "SemesterCalendar_teachingWeeks_positive" CHECK ("teachingWeeks" >= 1);

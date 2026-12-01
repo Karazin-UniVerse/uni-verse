@@ -1,16 +1,18 @@
+import { MS_PER_MINUTE } from '../../constants/date.ts';
 import {
   DEFAULT_ICS_FOLD_LIMIT,
   DEFAULT_PAIR_DURATION_MINUTES,
   EUROPE_KYIV_VTIMEZONE,
   EXAM_PAIR_COUNT,
+  ICS_FIELD_LABELS,
   ICS_PRODID,
-  MS_PER_MINUTE,
+  ICS_UID_DOMAIN,
   TEACHING_TYPE_LABELS,
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_TIME_ZONE,
-} from '../constants/timetable.ts';
-import type { GenerateIcsOptions, IcsCalendarEvent } from '../types/timetable.ts';
-import { getPairInstants, isPairNumber } from './timetable-calendar.ts';
+} from '../../constants/timetable.ts';
+import type { GenerateIcsOptions, IcsCalendarEvent } from '../../types/timetable.ts';
+import { getPairInstants, isPairNumber } from './calendar.ts';
 
 const UTF8_ENCODER = new TextEncoder();
 
@@ -44,12 +46,6 @@ function stripDisallowedTextControls(value: string): string {
         isAllowedUrlCodePoint(codePoint) || codePoint === 9 || codePoint === 10 || codePoint === 13
       );
     })
-    .join('');
-}
-
-function stripDisallowedUrlChars(url: string): string {
-  return [...url]
-    .filter((char): boolean => isAllowedUrlCodePoint(char.codePointAt(0) ?? 0))
     .join('');
 }
 
@@ -92,9 +88,7 @@ export function escapeIcsText(value: string): string {
 }
 
 export function sanitizeIcsUrl(url: string): string {
-  const cleaned = stripDisallowedUrlChars(url).trim();
-
-  return isSafeMeetingUrl(cleaned) ? cleaned : '';
+  return isSafeMeetingUrl(url) ? url.trim() : '';
 }
 
 export function foldLine(line: string, maxOctets: number = DEFAULT_ICS_FOLD_LIMIT): string {
@@ -198,7 +192,7 @@ function formatEventSummary(event: IcsCalendarEvent): string {
     return event.disciplineTitle;
   }
 
-  const typeLabel = TEACHING_TYPE_LABELS[event.teachingType] ?? event.teachingType;
+  const typeLabel = TEACHING_TYPE_LABELS[event.teachingType];
 
   if (typeLabel && !event.disciplineTitle.startsWith(`[${typeLabel}]`)) {
     return `[${typeLabel}] ${event.disciplineTitle}`;
@@ -211,21 +205,17 @@ function buildEventDescription(event: IcsCalendarEvent, meetingUrl: string): str
   const descriptionLines: string[] = [];
 
   if (event.teacherName) {
-    descriptionLines.push(`Викладач: ${event.teacherName}`);
+    descriptionLines.push(`${ICS_FIELD_LABELS.TEACHER}: ${event.teacherName}`);
   }
 
   if (event.groupCodes && event.groupCodes.length > 0) {
-    const label = event.groupCodes.length > 1 ? 'Групи' : 'Група';
+    const label = event.groupCodes.length > 1 ? ICS_FIELD_LABELS.GROUPS : ICS_FIELD_LABELS.GROUP;
 
     descriptionLines.push(`${label}: ${event.groupCodes.join(', ')}`);
   }
 
   if (meetingUrl) {
-    descriptionLines.push(`Посилання: ${meetingUrl}`);
-  }
-
-  if (event.isCancelled) {
-    descriptionLines.push('Статус: Скасовано');
+    descriptionLines.push(`${ICS_FIELD_LABELS.LINK}: ${meetingUrl}`);
   }
 
   if (event.description) {
@@ -242,7 +232,7 @@ function formatIcsEvent(event: IcsCalendarEvent, dtstamp: string): string[] {
     return [];
   }
 
-  const rawUid = event.id.includes('@') ? event.id : `${event.id}@timetable.universe.karazin.ua`;
+  const rawUid = event.id.includes('@') ? event.id : `${event.id}@${ICS_UID_DOMAIN}`;
   const meetingUrl = event.meetingUrl ? sanitizeIcsUrl(event.meetingUrl) : '';
   const descriptionLines = buildEventDescription(event, meetingUrl);
   const rawSequence = event.sequence ?? 0;
@@ -294,7 +284,7 @@ export function generateIcsCalendar(options: GenerateIcsOptions): string {
   }
 
   lines.push(`X-WR-TIMEZONE:${TIMETABLE_TIME_ZONE}`);
-  lines.push(EUROPE_KYIV_VTIMEZONE);
+  lines.push(...EUROPE_KYIV_VTIMEZONE);
 
   for (const event of events) {
     lines.push(...formatIcsEvent(event, dtstamp));
@@ -302,8 +292,5 @@ export function generateIcsCalendar(options: GenerateIcsOptions): string {
 
   lines.push('END:VCALENDAR');
 
-  return `${lines
-    .flatMap((line): string[] => line.split('\r\n'))
-    .map((line): string => foldLine(line))
-    .join('\r\n')}\r\n`;
+  return `${lines.map((line): string => foldLine(line)).join('\r\n')}\r\n`;
 }
