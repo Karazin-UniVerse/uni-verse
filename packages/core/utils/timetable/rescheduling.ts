@@ -1,26 +1,27 @@
+import { SUNDAY } from '../../constants/date.ts';
 import {
   LAST_PAIR,
   RESCHEDULE_ERROR,
   RESCHEDULE_SCOPE,
-  SUNDAY,
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_WEEKDAY,
-} from '../constants/timetable.ts';
-import type { RescheduleError } from '../constants/timetable.ts';
+} from '../../constants/timetable.ts';
+import type { RescheduleError } from '../../constants/timetable.ts';
 import type {
   BuildRescheduleChangesParams,
   BuildRescheduleChangesResult,
   RescheduleOccurrenceChange,
   ScheduledEvent,
-} from '../types/timetable.ts';
-import type { ValidateOccurrenceMoveParams } from '../types/timetable-solver.ts';
+} from '../../types/timetable.ts';
+import type { ValidateOccurrenceMoveParams } from '../../types/timetable-solver.ts';
 import {
   formatIsoDate,
   getEventSpan,
   getPairInstants,
   getSemesterEndMs,
   parseIsoDate,
-} from './timetable-calendar.ts';
+  parseSemesterCalendar,
+} from './calendar.ts';
 
 function sameSeries(selected: ScheduledEvent, event: ScheduledEvent): boolean {
   const selectedMs = parseIsoDate(selected.date);
@@ -132,15 +133,13 @@ export function buildRescheduleChanges({
     return { ok: false, error: RESCHEDULE_ERROR.NO_CHANGE };
   }
 
-  const startMs = parseIsoDate(calendar.startDate);
+  const parsedCalendar = parseSemesterCalendar(calendar);
 
-  if (
-    startMs === null ||
-    !Number.isInteger(calendar.teachingWeeks) ||
-    calendar.teachingWeeks <= 0
-  ) {
+  if (!parsedCalendar.ok) {
     return { ok: false, error: RESCHEDULE_ERROR.OUTSIDE_CALENDAR };
   }
+
+  const { startMs } = parsedCalendar.data;
 
   const offset = targetMs - selectedMs;
   const endMs = getSemesterEndMs(startMs, calendar.teachingWeeks);

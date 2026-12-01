@@ -53,7 +53,8 @@ const meta = {
     },
     footer: {
       control: false,
-      description: 'Дії внизу вікна, поза прокручуваним вмістом',
+      description:
+        'Дії внизу вікна, поза прокручуваним вмістом (на мобільних екранах використовується column-reverse, щоб остання в DOM основна дія була візуально зверху)',
     },
   },
 } satisfies Meta<typeof Modal>;
