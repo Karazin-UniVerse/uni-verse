@@ -87,8 +87,12 @@ describe('Timetable DTOs', () => {
       ).rejects.toMatchObject({ status: 400 });
     });
 
-    it('should reject invalid academicYear, duplicate subgroups, blank subgroup, and oversized subgroups', async () => {
+    it('should reject invalid enums, academicYear, duplicate subgroups, blank subgroup, and oversized subgroups', async () => {
       for (const override of [
+        { degreeLevel: 'bachelor' },
+        { degreeLevel: 'SPECIALIST' },
+        { studyForm: 'full_time' },
+        { studyForm: 'REMOTE' },
         { academicYear: '2026-2027' },
         { subgroups: ['A', 'A'] },
         { subgroups: ['  '] },
