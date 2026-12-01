@@ -75,12 +75,33 @@ describe('timetable-write-lock', () => {
       });
     });
 
-    it('maps Prisma P2034 transaction conflict to ConflictException', async () => {
+    it('retries P2034 serialization conflicts and returns the result once an attempt succeeds', async () => {
       const prismaConflict = Object.assign(new Error('Write conflict'), {
         code: PRISMA_ERROR_CODE.TRANSACTION_CONFLICT,
       });
+      const transaction = jest
+        .fn()
+        .mockRejectedValueOnce(prismaConflict)
+        .mockResolvedValueOnce('recovered');
+      const prisma = { $transaction: transaction } as unknown as PrismaService;
+
+      const result = await runSerializableTransaction(
+        prisma,
+        async () => 'recovered',
+        { conflictMessage: 'Timetable was modified concurrently' },
+      );
+
+      expect(result).toBe('recovered');
+      expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('maps Prisma P2034 transaction conflict to ConflictException after exhausting retries', async () => {
+      const prismaConflict = Object.assign(new Error('Write conflict'), {
+        code: PRISMA_ERROR_CODE.TRANSACTION_CONFLICT,
+      });
+      const transaction = jest.fn().mockRejectedValue(prismaConflict);
       const prisma = {
-        $transaction: jest.fn().mockRejectedValue(prismaConflict),
+        $transaction: transaction,
       } as unknown as PrismaService;
 
       await expect(
@@ -90,6 +111,24 @@ describe('timetable-write-lock', () => {
       ).rejects.toThrow(
         new ConflictException('Timetable was modified concurrently'),
       );
+      expect(transaction).toHaveBeenCalledTimes(3);
+    });
+
+    it('maps Prisma P2028 transaction timeout to ConflictException without retrying', async () => {
+      const prismaTimeout = Object.assign(new Error('Transaction timeout'), {
+        code: PRISMA_ERROR_CODE.TRANSACTION_TIMEOUT,
+      });
+      const transaction = jest.fn().mockRejectedValue(prismaTimeout);
+      const prisma = {
+        $transaction: transaction,
+      } as unknown as PrismaService;
+
+      await expect(
+        runSerializableTransaction(prisma, async () => 'never', {
+          conflictMessage: 'Timetable lock timed out',
+        }),
+      ).rejects.toThrow(new ConflictException('Timetable lock timed out'));
+      expect(transaction).toHaveBeenCalledTimes(1);
     });
 
     it('rethrows non-P2034 errors untouched', async () => {
