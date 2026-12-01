@@ -298,7 +298,7 @@ CREATE INDEX "TimetableEvent_teachingAssignmentId_idx" ON "TimetableEvent"("teac
 CREATE INDEX "TimetableEvent_date_pair_idx" ON "TimetableEvent"("date", "pair");
 
 -- CreateIndex
-CREATE INDEX "TimetableEvent_stableKey_idx" ON "TimetableEvent"("stableKey");
+CREATE UNIQUE INDEX "TimetableEvent_timetableVersionId_stableKey_key" ON "TimetableEvent"("timetableVersionId", "stableKey");
 
 -- CreateIndex
 CREATE INDEX "TimetableEvent_teacherIdSnapshot_idx" ON "TimetableEvent"("teacherIdSnapshot");
