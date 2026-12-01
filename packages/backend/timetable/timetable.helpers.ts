@@ -3,11 +3,26 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import type {
+  AcademicStudyForm,
+  DegreeLevel,
+} from '@universe/core/constants/academic-groups';
 import {
   ISO_DATE_LENGTH,
   ISO_DATE_PATTERN,
-  TIMETABLE_WEEKDAY,
-} from '@universe/core/constants/timetable';
+} from '@universe/core/constants/date';
+import { TIMETABLE_WEEKDAY } from '@universe/core/constants/timetable';
+import type { AcademicGroupResponse } from '@universe/core/types/academic-groups';
+import type {
+  AutomaticMakeupDay,
+  ScheduledEvent,
+  TeacherUnavailability,
+  TeachingAssignmentResponse,
+} from '@universe/core/types/timetable';
+import {
+  formatIsoDate,
+  parseIsoDate,
+} from '@universe/core/utils/timetable/calendar';
 import {
   Prisma,
   type AcademicGroup,
@@ -17,12 +32,6 @@ import {
   type TeachingAssignment,
   type TimetableEvent,
 } from '@universe/database';
-import type {
-  AutomaticMakeupDay,
-  ScheduledEvent,
-  TeacherUnavailability,
-  TeachingAssignmentResponse,
-} from '@universe/core/types/timetable';
 
 export const TEACHER_SAFE_SELECT = {
   id: true,
@@ -51,8 +60,30 @@ type AssignmentWithRelations = TeachingAssignment & {
 
 export function toIsoDateString(value: Date | string): string {
   return value instanceof Date
-    ? value.toISOString().slice(0, 10)
-    : String(value).slice(0, 10);
+    ? formatIsoDate(value.getTime())
+    : String(value).slice(0, ISO_DATE_LENGTH);
+}
+
+export function toAcademicGroupResponse(
+  group: AcademicGroup & { subgroups?: AcademicSubgroup[] },
+): AcademicGroupResponse {
+  return {
+    id: group.id,
+    code: group.code,
+    degreeLevel: group.degreeLevel as DegreeLevel,
+    studyForm: group.studyForm as AcademicStudyForm,
+    entryYear: group.entryYear,
+    academicYear: group.academicYear,
+    ...(group.subgroups !== undefined
+      ? {
+          subgroups: group.subgroups.map((subgroup) => ({
+            id: subgroup.id,
+            name: subgroup.name,
+            academicGroupId: subgroup.academicGroupId,
+          })),
+        }
+      : {}),
+  };
 }
 
 export function buildGroupIds(
@@ -86,16 +117,7 @@ export function toTeachingAssignmentResponse(
     streamId: assignment.streamId,
     meetingUrl: assignment.meetingUrl,
     teacher: assignment.teacher ?? undefined,
-    group: assignment.group
-      ? {
-          id: assignment.group.id,
-          code: assignment.group.code,
-          degreeLevel: assignment.group.degreeLevel,
-          studyForm: assignment.group.studyForm,
-          entryYear: assignment.group.entryYear,
-          academicYear: assignment.group.academicYear,
-        }
-      : null,
+    group: assignment.group ? toAcademicGroupResponse(assignment.group) : null,
     subgroup: assignment.subgroup
       ? {
           id: assignment.subgroup.id,
@@ -143,14 +165,6 @@ export function parseMakeupSaturdays(
 
     const rawWeekday =
       'followsWeekday' in item ? item.followsWeekday : undefined;
-
-    if (rawWeekday === undefined) {
-      entries.push({
-        date: item.date,
-        followsWeekday: TIMETABLE_WEEKDAY.MONDAY,
-      });
-      continue;
-    }
 
     if (isValidMakeupWeekday(rawWeekday)) {
       entries.push({ date: item.date, followsWeekday: rawWeekday });
@@ -235,20 +249,20 @@ function parseAutomaticMakeupDayEntry(
     throw new ConflictException('Invalid source-day compensation metadata');
   }
 
-  const date = new Date(entry.date);
-  const source = new Date(entry.sourceDate);
-  const isInvalidDate =
-    !Number.isFinite(date.getTime()) ||
-    !Number.isFinite(source.getTime()) ||
-    date.toISOString().slice(0, ISO_DATE_LENGTH) !== entry.date ||
-    source.toISOString().slice(0, ISO_DATE_LENGTH) !== entry.sourceDate;
+  const dateMs = parseIsoDate(entry.date);
+  const sourceMs = parseIsoDate(entry.sourceDate);
+
+  if (dateMs === null || sourceMs === null) {
+    throw new ConflictException('Invalid source-day compensation metadata');
+  }
+
+  const sourceWeekday = new Date(sourceMs).getUTCDay();
   const isInvalidWeekday =
-    date.getUTCDay() !== TIMETABLE_WEEKDAY.SATURDAY ||
-    source.getUTCDay() < TIMETABLE_WEEKDAY.MONDAY ||
-    source.getUTCDay() > TIMETABLE_WEEKDAY.FRIDAY;
+    new Date(dateMs).getUTCDay() !== TIMETABLE_WEEKDAY.SATURDAY ||
+    sourceWeekday < TIMETABLE_WEEKDAY.MONDAY ||
+    sourceWeekday > TIMETABLE_WEEKDAY.FRIDAY;
 
   if (
-    isInvalidDate ||
     isInvalidWeekday ||
     targets.has(entry.date) ||
     sources.has(entry.sourceDate)
