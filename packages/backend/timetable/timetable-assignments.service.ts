@@ -11,13 +11,13 @@ import {
   TimetableStatus,
   type TeachingAssignment,
 } from '@universe/database';
-import { MS_PER_DAY } from '@universe/core/constants/timetable';
+import { MS_PER_DAY } from '@universe/core/constants/date';
 import type {
   ArchiveTeachingAssignmentResponse,
   TeachingAssignmentResponse,
 } from '@universe/core/types/timetable';
-import { getPairInstants } from '@universe/core/utils/timetable-calendar';
-import { checkTimetableConflicts } from '@universe/core/utils/timetable-conflicts';
+import { getPairInstants } from '@universe/core/utils/timetable/calendar';
+import { checkTimetableConflicts } from '@universe/core/utils/timetable/conflicts';
 import { PRISMA_ERROR_CODE } from '../constants/prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import { getPrismaErrorCode } from '../utils/prisma-error';
@@ -128,7 +128,7 @@ function buildAssignmentUpdateData(
   }
 
   if (dto.disciplineTitle !== undefined) {
-    data.disciplineTitle = dto.disciplineTitle.trim();
+    data.disciplineTitle = dto.disciplineTitle;
   }
 
   if (dto.teachingType !== undefined) {
@@ -198,7 +198,7 @@ export class TimetableAssignmentsService {
       .create({
         data: {
           curriculumPlanId: dto.curriculumPlanId,
-          disciplineTitle: dto.disciplineTitle.trim(),
+          disciplineTitle: dto.disciplineTitle,
           teachingType: dto.teachingType,
           academicHours: dto.academicHours,
           teacherId: dto.teacherId ?? null,
@@ -252,7 +252,7 @@ export class TimetableAssignmentsService {
           await this.reassignTeacherEvents(tx, id, dto.teacherId);
         }
 
-        const nextTitle = dto.disciplineTitle?.trim();
+        const nextTitle = dto.disciplineTitle;
 
         if (nextTitle !== undefined && nextTitle !== existing.disciplineTitle) {
           await tx.timetableEvent.updateMany({
@@ -375,13 +375,23 @@ export class TimetableAssignmentsService {
     }
 
     const changedIds = new Set(affected.map((event) => event.id));
-    const unavailability = await loadConfirmedUnavailability(tx);
+    const affectedTimes = affected.map((event) => event.date.getTime());
+    const unavailabilityRange = {
+      gte: new Date(Math.min(...affectedTimes)),
+      lt: new Date(Math.max(...affectedTimes) + MS_PER_DAY),
+    };
+    const unavailability = await loadConfirmedUnavailability(
+      tx,
+      unavailabilityRange,
+    );
     const makeupCache = new Map<string, Set<string>>();
     const versions = new Map(
       affected.map((event) => [event.timetableVersionId, event]),
     );
 
     for (const [versionId, representative] of versions) {
+      // For a draft, exclude published events of the same calendar and curriculum plan (this draft
+      // replaces them); for a published version, every other published event counts as occupancy.
       const occupancy = records.filter((event) => {
         if (event.timetableVersionId === versionId) {
           return true;

@@ -58,7 +58,7 @@ describe('TimetableCatalogController', () => {
     await app.close();
   });
 
-  it('blocks OPPORTUNITIES_USER from /groups and /streams while allowing MOODLE_STUDENT', async () => {
+  it('restricts /groups and /streams to ADMIN only', async () => {
     mockCatalogService.listAcademicGroups.mockResolvedValue([]);
     mockCatalogService.listAcademicStreams.mockResolvedValue([]);
 
@@ -67,6 +67,14 @@ describe('TimetableCatalogController', () => {
     await request(app.getHttpServer()).get('/timetable/streams').expect(403);
 
     activeRoles = [Role.MOODLE_STUDENT];
+    await request(app.getHttpServer()).get('/timetable/groups').expect(403);
+    await request(app.getHttpServer()).get('/timetable/streams').expect(403);
+
+    activeRoles = [Role.INSTRUCTOR];
+    await request(app.getHttpServer()).get('/timetable/groups').expect(403);
+    await request(app.getHttpServer()).get('/timetable/streams').expect(403);
+
+    activeRoles = [Role.ADMIN];
     await request(app.getHttpServer()).get('/timetable/groups').expect(200);
     await request(app.getHttpServer()).get('/timetable/streams').expect(200);
   });
