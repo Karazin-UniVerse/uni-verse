@@ -1,7 +1,7 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DEFAULT_NOMINAL_WEEKS, ELECTIVE_RESERVED_SLOT } from '@core/constants/timetable';
-import { isReservedSlot } from '@core/utils/study-semester';
+import { isReservedSlot } from '@core/utils/timetable/study-semester';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import {
   semesterCalendarQueryOptions,
