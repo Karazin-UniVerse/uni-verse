@@ -298,6 +298,7 @@ describe('TimetableGenerationService', () => {
     const draftVersion = {
       id: 'ver-1',
       status: TimetableStatus.DRAFT,
+      semesterCalendarId: baseCalendar.id,
       automaticMakeupDates: [],
       automaticMakeupDays: [],
       semesterCalendar: baseCalendar,
@@ -441,6 +442,16 @@ describe('TimetableGenerationService', () => {
         date: '2026-09-08',
         pair: 2,
       });
+      expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            NOT: {
+              timetableVersion: { semesterCalendarId: 'cal-1' },
+              teachingAssignment: { curriculumPlanId: { in: ['plan-1'] } },
+            },
+          }),
+        }),
+      );
       expect(mockPrisma.timetableEvent.update).toHaveBeenCalledWith({
         where: { id: 'evt-1' },
         data: {
