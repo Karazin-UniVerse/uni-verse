@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { TIMETABLE_ASSIGNMENT_TEACHING_TYPE } from '@core/constants/timetable';
-import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/timetable';
+import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import { useLanguage, type FormatMessage } from '@uni-hub/i18n/LanguageContext';
 import { invalidateTeachingAssignments } from '@uni-hub/queries/timetable/cache';
 import {

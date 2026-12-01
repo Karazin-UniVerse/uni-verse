@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button, CheckBox, Select, TextInput } from '@una';
 import { ACADEMIC_HOURS_PER_PAIR, MAX_ACADEMIC_HOURS } from '@core/constants/timetable';
-import type { AcademicGroupResponse } from '@core/types/timetable';
+import type { AcademicGroupResponse } from '@core/types/academic-groups';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { getSelectedGroupOrStream, type WorkloadRow } from './workload';
 import styles from './TimetableManagement.module.scss';
