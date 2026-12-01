@@ -3,14 +3,10 @@
 import { useEffect, useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, TextInput } from '@una';
+import { ISO_DATE_LENGTH, MS_PER_DAY, SUNDAY } from '@core/constants/date';
 import { RESPONSE_CODES } from '@core/constants/response-codes';
-import {
-  DEFAULT_NOMINAL_WEEKS,
-  ISO_DATE_LENGTH,
-  MS_PER_DAY,
-  SUNDAY,
-} from '@core/constants/timetable';
-import { getSemesterEndMs, parseIsoDate } from '@core/utils/timetable-calendar';
+import { DEFAULT_NOMINAL_WEEKS } from '@core/constants/timetable';
+import { getSemesterEndMs, parseIsoDate } from '@core/utils/timetable/calendar';
 import { useLanguage, type FormatMessage } from '@uni-hub/i18n/LanguageContext';
 import { invalidateSemesterCalendar } from '@uni-hub/queries/timetable/cache';
 import { semesterCalendarQueryOptions } from '@uni-hub/queries/timetable/queries';

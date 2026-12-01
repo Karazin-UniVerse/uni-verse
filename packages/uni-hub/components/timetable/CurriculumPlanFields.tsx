@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { Select, TextInput } from '@una';
 import { MAX_STUDY_SEMESTER } from '@core/constants/timetable';
-import { getSemesterOfYear } from '@core/utils/study-semester';
+import { getSemesterOfYear } from '@core/utils/timetable/study-semester';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import type { CurriculumPlanFieldsProps } from './CurriculumPlanDialog.types';
 import dialog from './dialog.module.scss';

@@ -1,8 +1,8 @@
 import React from 'react';
 import { ExternalLink, SlidersHorizontal } from 'lucide-react';
 import { Button, Tag } from '@una';
-import type { AcademicGroupResponse } from '@core/types/timetable';
-import { isSafeMeetingUrl } from '@core/utils/timetable-ics';
+import type { AcademicGroupResponse } from '@core/types/academic-groups';
+import { isSafeMeetingUrl } from '@core/utils/timetable/ics';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { getTargetBadges, getTeachingTypeKey, getTeachingTypeLabel } from './helpers';
 import type { PreviewEvent } from './SchedulePreview.types';
