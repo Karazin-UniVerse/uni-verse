@@ -1,13 +1,15 @@
 import {
-  ACADEMIC_HOURS_PER_PAIR,
-  ACADEMIC_YEAR_PATTERN,
   DAYS_PER_WEEK,
-  EXAM_PAIR_COUNT,
-  FIRST_LATE_PAIR,
   ISO_DATE_LENGTH,
   ISO_DATE_PATTERN,
-  LAST_PAIR,
   MS_PER_DAY,
+} from '../../constants/date.ts';
+import {
+  ACADEMIC_HOURS_PER_PAIR,
+  ACADEMIC_YEAR_PATTERN,
+  EXAM_PAIR_COUNT,
+  FIRST_LATE_PAIR,
+  LAST_PAIR,
   PAIR_SCHEDULE,
   TIMETABLE_PHASE_ORDER,
   TIMETABLE_SKIP_REASON,
@@ -16,8 +18,8 @@ import {
   TIMETABLE_VALIDATION_ERROR,
   TIMETABLE_WEEK_PARITY,
   TIMETABLE_WEEKDAY,
-} from '../constants/timetable.ts';
-import type { PairNumber, TimetableValidationError } from '../constants/timetable.ts';
+} from '../../constants/timetable.ts';
+import type { PairNumber, TimetableValidationError } from '../../constants/timetable.ts';
 import type {
   DatedSlotOccurrence,
   ExpandSlotParams,
@@ -29,12 +31,12 @@ import type {
   SkippedSlotOccurrence,
   WeeklyPairCountsParams,
   WeeklyPairCountsResult,
-} from '../types/timetable.ts';
+} from '../../types/timetable.ts';
 import type {
   CollectMakeupsParams,
   CreateScheduledEventParams,
   ValidatedCalendarInputs,
-} from '../types/timetable-solver.ts';
+} from '../../types/timetable-solver.ts';
 
 const TIME_ZONE_FORMAT = new Intl.DateTimeFormat('en-US', {
   timeZone: TIMETABLE_TIME_ZONE,
@@ -119,8 +121,16 @@ export function getPairsFromAcademicHours(academicHours: number): PairsFromHours
 }
 
 /**
- * Expands a pair total into per-week pair counts for the patterns the dean office approved.
- * Any other total is reported as unsupported instead of inventing week assignments.
+ * Expands a pair total into per-week pair counts for the five dean-office approved patterns
+ * (SG-259 curriculum workload spec):
+ * 1. `pairs === weeks`: one pair every week.
+ * 2. `pairs === parityWeeks`: every other week (`NUMERATOR` or `DENOMINATOR`).
+ * 3. `weeks % 4 === 0 && pairs === (3 * weeks) / 4`: half the semester weekly, the other half
+ *    every other week (`WEEKLY_FIRST` or `ALTERNATING_FIRST`).
+ * 4. `pairs === weeks + parityWeeks`: weekly, with a second pair on parity weeks.
+ * 5. `weeks % 4 === 0 && pairs === weeks + 2`: weekly, with two extra pairs in weeks 0 and `weeks / 2`.
+ *
+ * Any other total returns `UNSUPPORTED_PATTERN` instead of inventing week assignments.
  */
 export function getWeeklyPairCounts({
   pairs,
@@ -258,6 +268,27 @@ function parseDates(dates: string[]): number[] | null {
   return parsed;
 }
 
+export function parseSemesterCalendar(
+  calendar: SemesterCalendarConfig,
+): { ok: true; data: ValidatedCalendarInputs } | { ok: false; error: TimetableValidationError } {
+  const startMs = parseIsoDate(calendar.startDate);
+  const excludedMs = parseDates(calendar.excludedDates);
+  const makeupMs = parseDates(calendar.makeupSaturdays.map(({ date }): string => date));
+
+  if (startMs === null || excludedMs === null || makeupMs === null) {
+    return { ok: false, error: TIMETABLE_VALIDATION_ERROR.INVALID_DATE };
+  }
+
+  if (!Number.isInteger(calendar.teachingWeeks) || calendar.teachingWeeks <= 0) {
+    return { ok: false, error: TIMETABLE_VALIDATION_ERROR.INVALID_SEMESTER_CONFIG };
+  }
+
+  return {
+    ok: true,
+    data: { startMs, excluded: new Set(excludedMs), makeupMs },
+  };
+}
+
 function validateSlotInputs({
   weekday,
   pair,
@@ -282,17 +313,13 @@ function validateSlotInputs({
     return { ok: false, error: TIMETABLE_VALIDATION_ERROR.INVALID_PAIR_NUMBER };
   }
 
-  const startMs = parseIsoDate(calendar.startDate);
-  const excludedMs = parseDates(calendar.excludedDates);
-  const makeupMs = parseDates(calendar.makeupSaturdays.map(({ date }): string => date));
+  const parsedCalendar = parseSemesterCalendar(calendar);
 
-  if (startMs === null || excludedMs === null || makeupMs === null) {
-    return { ok: false, error: TIMETABLE_VALIDATION_ERROR.INVALID_DATE };
+  if (!parsedCalendar.ok) {
+    return parsedCalendar;
   }
 
   const hasValidCounts =
-    Number.isInteger(calendar.teachingWeeks) &&
-    calendar.teachingWeeks > 0 &&
     weeklyCounts.length === calendar.teachingWeeks &&
     weeklyCounts.every((count): boolean => Number.isInteger(count) && count >= 0);
 
@@ -300,10 +327,7 @@ function validateSlotInputs({
     return { ok: false, error: TIMETABLE_VALIDATION_ERROR.INVALID_SEMESTER_CONFIG };
   }
 
-  return {
-    ok: true,
-    data: { startMs, excluded: new Set(excludedMs), makeupMs },
-  };
+  return parsedCalendar;
 }
 
 function collectMakeupSaturdays({
@@ -349,24 +373,16 @@ function collectMakeupSaturdays({
 }
 
 export function isValidSemesterCalendar(calendar: SemesterCalendarConfig): boolean {
-  const startMs = parseIsoDate(calendar.startDate);
-  const excludedMs = parseDates(calendar.excludedDates);
-  const makeupMs = parseDates(calendar.makeupSaturdays.map(({ date }): string => date));
+  const parsed = parseSemesterCalendar(calendar);
 
-  if (
-    startMs === null ||
-    excludedMs === null ||
-    makeupMs === null ||
-    !Number.isInteger(calendar.teachingWeeks) ||
-    calendar.teachingWeeks <= 0
-  ) {
+  if (!parsed.ok) {
     return false;
   }
 
   return collectMakeupSaturdays({
     makeupSaturdays: calendar.makeupSaturdays,
-    makeupMs,
-    startMs,
+    makeupMs: parsed.data.makeupMs,
+    startMs: parsed.data.startMs,
     teachingWeeks: calendar.teachingWeeks,
     weekday: TIMETABLE_WEEKDAY.MONDAY,
   }).ok;
@@ -480,6 +496,28 @@ export function getEventSpan(event: ScheduledEvent): number {
   );
 }
 
+export function getScheduledEventId(
+  teachingAssignmentId: string,
+  date: string,
+  pair: number,
+): string {
+  return `${teachingAssignmentId}-${date}-${pair}`;
+}
+
+export function moveToMakeupSaturday(
+  event: ScheduledEvent,
+  date: string,
+  pair: number,
+): ScheduledEvent {
+  return {
+    ...event,
+    id: getScheduledEventId(event.teachingAssignmentId, date, pair),
+    date,
+    pair,
+    isMakeupSaturday: true,
+  };
+}
+
 /** Builds a clean `ScheduledEvent` from a `TeachingDemand`, copying `studySemester` and dropping demand-only fields. */
 export function createScheduledEvent({
   demand,
@@ -488,7 +526,7 @@ export function createScheduledEvent({
   isMakeupSaturday,
 }: CreateScheduledEventParams): ScheduledEvent {
   return {
-    id: `${demand.id}-${date}-${pair}`,
+    id: getScheduledEventId(demand.id, date, pair),
     teachingAssignmentId: demand.id,
     disciplineTitle: demand.disciplineTitle,
     teachingType: demand.teachingType,
