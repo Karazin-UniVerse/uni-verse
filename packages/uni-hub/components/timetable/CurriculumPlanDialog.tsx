@@ -2,7 +2,7 @@ import React, { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button, Modal } from '@una';
 import type { CreateCurriculumPlanRequest } from '@core/types/timetable';
-import { isValidAcademicYear } from '@core/utils/timetable-calendar';
+import { isValidAcademicYear } from '@core/utils/timetable/calendar';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { invalidateCurriculumPlans } from '@uni-hub/queries/timetable/cache';
 import { timetableApi } from '@uni-hub/services/api.timetable';
