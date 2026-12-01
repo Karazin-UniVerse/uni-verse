@@ -1,5 +1,4 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import {
   IsInt,
   IsNotEmpty,
@@ -13,12 +12,11 @@ import {
   SEMESTERS_PER_YEAR,
 } from '@universe/core/constants/timetable';
 import type { GetSemesterCalendarQueryRequest } from '@universe/core/types/timetable';
+import { Trim } from './decorators';
 
 export class SemesterScopeDto implements GetSemesterCalendarQueryRequest {
   @ApiProperty({ description: 'Academic year, e.g. 2026/2027' })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Matches(ACADEMIC_YEAR_PATTERN)

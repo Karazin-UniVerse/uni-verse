@@ -145,14 +145,11 @@ describe('parseMakeupSaturdays', () => {
     expect(parseMakeupSaturdayDates(null)).toEqual(new Set());
   });
 
-  it('keeps valid followsWeekday, defaults omitted weekday to Monday, and ignores invalid entries', () => {
+  it('keeps valid followsWeekday and ignores entries with missing or invalid weekday', () => {
     expect(parseMakeupSaturdays(calendar)).toEqual([
       { date: '2027-10-09', followsWeekday: 3 },
-      { date: '2027-10-16', followsWeekday: 1 },
     ]);
-    expect(parseMakeupSaturdayDates(calendar)).toEqual(
-      new Set(['2027-10-09', '2027-10-16']),
-    );
+    expect(parseMakeupSaturdayDates(calendar)).toEqual(new Set(['2027-10-09']));
   });
 
   it('returns nothing without a calendar', () => {

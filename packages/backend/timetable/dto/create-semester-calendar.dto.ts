@@ -3,19 +3,15 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsDateString,
   IsInt,
-  Matches,
   Max,
   Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import {
-  ISO_DATE_PATTERN,
-  MAX_TEACHING_WEEKS,
-} from '@universe/core/constants/timetable';
+import { MAX_TEACHING_WEEKS } from '@universe/core/constants/timetable';
 import type { CreateSemesterCalendarRequest } from '@universe/core/types/timetable';
+import { IsIsoDate } from './decorators';
 import { MakeupSaturdayDto } from './makeup-saturday.dto';
 import { SemesterScopeDto } from './semester-scope.dto';
 
@@ -26,10 +22,7 @@ export class CreateSemesterCalendarDto
   @ApiProperty({
     description: 'Semester start date (ISO date string YYYY-MM-DD)',
   })
-  @Matches(ISO_DATE_PATTERN, {
-    message: 'Date must be formatted as YYYY-MM-DD',
-  })
-  @IsDateString({ strict: true })
+  @IsIsoDate()
   startDate: string;
 
   @ApiProperty({
@@ -50,11 +43,7 @@ export class CreateSemesterCalendarDto
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(100)
-  @Matches(ISO_DATE_PATTERN, {
-    each: true,
-    message: 'Date must be formatted as YYYY-MM-DD',
-  })
-  @IsDateString({ strict: true }, { each: true })
+  @IsIsoDate({ each: true })
   excludedDates?: string[];
 
   @ApiPropertyOptional({

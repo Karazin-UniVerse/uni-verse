@@ -1,5 +1,4 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsInt,
@@ -12,6 +11,7 @@ import {
 } from 'class-validator';
 import { MAX_STUDY_SEMESTER } from '@universe/core/constants/timetable';
 import type { CreateCurriculumPlanRequest } from '@universe/core/types/timetable';
+import { Trim } from './decorators';
 import { SemesterScopeDto } from './semester-scope.dto';
 
 export class CreateCurriculumPlanDto
@@ -19,18 +19,14 @@ export class CreateCurriculumPlanDto
   implements CreateCurriculumPlanRequest
 {
   @ApiProperty({ description: 'Faculty name', maxLength: 200 })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
   faculty: string;
 
   @ApiProperty({ description: 'Curriculum plan title', maxLength: 200 })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
