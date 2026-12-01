@@ -1,21 +1,21 @@
+import { MS_PER_DAY, SUNDAY } from '../../constants/date.ts';
 import {
   ELECTIVE_RESERVED_SLOT,
   EXAM_PAIR_COUNT,
-  FIRST_LATE_PAIR,
   FIRST_PAIR,
   LAST_PAIR,
   LAST_PREFERRED_SATURDAY_PAIR,
   MAX_PAIRS_PER_SATURDAY,
   MAX_PREFERRED_DAILY_PAIRS,
   MIN_EXAM_FREE_DAYS,
-  MS_PER_DAY,
-  SUNDAY,
+  OCCUPANCY_KIND,
   TIMETABLE_CONFLICT_CODE,
   TIMETABLE_SOFT_PENALTY_CODE,
   TIMETABLE_SOFT_WEIGHT,
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_WEEKDAY,
-} from '../constants/timetable.ts';
+} from '../../constants/timetable.ts';
+import type { OccupancyKind } from '../../constants/timetable.ts';
 import type {
   CheckTimetableConflictsParams,
   ConflictReport,
@@ -25,10 +25,10 @@ import type {
   SoftPenalty,
   TeacherUnavailability,
   TeachingDemand,
-} from '../types/timetable.ts';
-import type { DayOccupancy, EventSlot } from '../types/timetable-solver.ts';
+} from '../../types/timetable.ts';
+import type { DayOccupancy, EventSlot } from '../../types/timetable-solver.ts';
+import { getEventSpan, getLastAllowedPair, parseIsoDate } from './calendar.ts';
 import { isReservedSlot } from './study-semester.ts';
-import { getEventSpan, parseIsoDate } from './timetable-calendar.ts';
 
 export function toEventSlot(event: ScheduledEvent): EventSlot | null {
   const dateMs = parseIsoDate(event.date);
@@ -106,16 +106,6 @@ export function hasStudentIntersection(
   }
 
   return true;
-}
-
-/** Two records of one event ID and stream describe a single lesson. */
-function isSameStreamClass(first: ScheduledEvent, second: ScheduledEvent): boolean {
-  return (
-    first.id === second.id &&
-    first.streamId !== undefined &&
-    first.streamId === second.streamId &&
-    first.teachingAssignmentId === second.teachingAssignmentId
-  );
 }
 
 function getDuplicateIdConflicts(events: ScheduledEvent[]): HardConflict[] {
@@ -258,7 +248,7 @@ function getEventCalendarConflicts(slot: EventSlot): HardConflict[] {
     });
   }
 
-  if (lastPair >= FIRST_LATE_PAIR && !event.hasLateSlotAuthorization) {
+  if (lastPair > getLastAllowedPair(event.hasLateSlotAuthorization)) {
     conflicts.push({
       code: TIMETABLE_CONFLICT_CODE.UNAUTHORIZED_LATE_SLOT,
       message: `Pair ${lastPair} requires dean authorization`,
@@ -383,17 +373,14 @@ function getExamIntervalConflicts(slots: EventSlot[]): HardConflict[] {
   const conflicts: HardConflict[] = [];
   const reportedPairs = new Set<string>();
 
-  for (const { label, exams } of examsByBucket.values()) {
+  for (const [key, { label, exams }] of examsByBucket.entries()) {
     const sorted = [...exams].sort((first, second): number => first.dateMs - second.dateMs);
 
     for (let index = 0; index < sorted.length - 1; index += 1) {
       const previous = sorted[index];
       const next = sorted[index + 1];
 
-      if (
-        isSameStreamClass(previous.event, next.event) ||
-        !hasStudentIntersection(previous.event, next.event)
-      ) {
+      if (!hasStudentIntersection(previous.event, next.event)) {
         continue;
       }
 
@@ -407,9 +394,9 @@ function getExamIntervalConflicts(slots: EventSlot[]): HardConflict[] {
         reportedPairs.add(pairKey);
         conflicts.push({
           code: TIMETABLE_CONFLICT_CODE.EXAM_INTERVAL_VIOLATION,
-          message: `Group ${label} needs ${MIN_EXAM_FREE_DAYS} exam-free day(s) between exams`,
+          message: `Participant ${label} needs ${MIN_EXAM_FREE_DAYS} exam-free day(s) between exams`,
           eventIds: [previous.event.id, next.event.id],
-          details: { groupId: label, freeDays },
+          details: { participant: key, freeDays },
         });
       }
     }
@@ -418,44 +405,44 @@ function getExamIntervalConflicts(slots: EventSlot[]): HardConflict[] {
   return conflicts;
 }
 
-function getOccupancyLabels(
+function getOccupancyEntries(
   event: ScheduledEvent,
   subgroupsByGroup: Map<string, Set<string>>,
   includeParticipantIds: boolean,
-): string[] {
-  const labels: string[] = [];
+): Array<{ kind: OccupancyKind; id: string }> {
+  const entries: Array<{ kind: OccupancyKind; id: string }> = [];
 
   if (event.teacherId !== undefined) {
-    labels.push(`teacher ${event.teacherId}`);
+    entries.push({ kind: OCCUPANCY_KIND.TEACHER, id: event.teacherId });
   }
 
   if (event.subgroupId !== undefined) {
-    labels.push(`subgroup ${event.subgroupId}`);
+    entries.push({ kind: OCCUPANCY_KIND.SUBGROUP, id: event.subgroupId });
   } else {
     for (const groupId of event.groupIds) {
       const subgroups = subgroupsByGroup.get(groupId);
 
       if (subgroups) {
         for (const subgroupId of subgroups) {
-          labels.push(`subgroup ${subgroupId}`);
+          entries.push({ kind: OCCUPANCY_KIND.SUBGROUP, id: subgroupId });
         }
       } else {
-        labels.push(`group ${groupId}`);
+        entries.push({ kind: OCCUPANCY_KIND.GROUP, id: groupId });
       }
     }
   }
 
   if (includeParticipantIds) {
     for (const studentId of event.studentIds ?? []) {
-      labels.push(`student ${studentId}`);
+      entries.push({ kind: OCCUPANCY_KIND.STUDENT, id: studentId });
     }
 
     if (event.streamId !== undefined) {
-      labels.push(`stream ${event.streamId}`);
+      entries.push({ kind: OCCUPANCY_KIND.STREAM, id: event.streamId });
     }
   }
 
-  return labels;
+  return entries;
 }
 
 export function getDayOccupancies(
@@ -466,10 +453,15 @@ export function getDayOccupancies(
   const occupancies = new Map<string, DayOccupancy>();
 
   for (const { event, firstPair, lastPair } of slots) {
-    for (const label of getOccupancyLabels(event, subgroupsByGroup, includeParticipantIds)) {
-      const key = `${label}|${event.date}`;
+    for (const { kind, id } of getOccupancyEntries(
+      event,
+      subgroupsByGroup,
+      includeParticipantIds,
+    )) {
+      const key = `${kind}:${id}|${event.date}`;
       const occupancy = occupancies.get(key) ?? {
-        label,
+        kind,
+        id,
         date: event.date,
         pairs: new Set<number>(),
         eventIds: new Set<string>(),
@@ -501,9 +493,10 @@ function getSaturdayCapacityConflicts(
 
   const conflicts: HardConflict[] = [];
 
-  for (const { label, date, pairs, eventIds } of getDayOccupancies(saturdaySlots, true)) {
+  for (const { kind, id, date, pairs, eventIds } of getDayOccupancies(saturdaySlots, true)) {
+    const label = `${kind} ${id}`;
     const hasNonFixed =
-      !fixedEventIds || [...eventIds].some((id): boolean => !fixedEventIds.has(id));
+      !fixedEventIds || [...eventIds].some((eventId): boolean => !fixedEventIds.has(eventId));
 
     if (pairs.size > MAX_PAIRS_PER_SATURDAY && hasNonFixed) {
       conflicts.push({
@@ -528,7 +521,8 @@ export function hasSaturdayCapacityConflict(
 function getLoadAndWindowPenalties(slots: EventSlot[]): SoftPenalty[] {
   const penalties: SoftPenalty[] = [];
 
-  for (const { label, date, pairs, eventIds } of getDayOccupancies(slots)) {
+  for (const { kind, id, date, pairs, eventIds } of getDayOccupancies(slots)) {
+    const label = `${kind} ${id}`;
     const pairNumbers = [...pairs];
     const excess = pairs.size - MAX_PREFERRED_DAILY_PAIRS;
     const windows = Math.max(...pairNumbers) - Math.min(...pairNumbers) + 1 - pairs.size;
