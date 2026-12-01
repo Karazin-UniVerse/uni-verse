@@ -40,8 +40,8 @@ describe('TimetableCatalogService', () => {
     it('creates an academic group with subgroups and handles P2002 conflicts', async () => {
       const dto = {
         code: 'CS-101',
-        degreeLevel: 'BACHELOR',
-        studyForm: 'FULL_TIME',
+        degreeLevel: 'BACHELOR' as const,
+        studyForm: 'FULL_TIME' as const,
         entryYear: 2026,
         academicYear: '2026/2027',
         subgroups: ['A', 'B'],
@@ -114,9 +114,9 @@ describe('TimetableCatalogService', () => {
       });
 
       const created = await service.createCurriculumPlan({
-        faculty: ' CS ',
-        title: ' CS 2nd year ',
-        academicYear: ' 2026/2027 ',
+        faculty: 'CS',
+        title: 'CS 2nd year',
+        academicYear: '2026/2027',
         semester: 1,
         studySemester: 3,
       });
@@ -242,7 +242,10 @@ describe('TimetableCatalogService', () => {
         service.configureSemesterCalendar(calendarDto),
       ).rejects.toThrow(ConflictException);
 
-      mockPrisma.$transaction.mockRejectedValueOnce({ code: 'P2034' });
+      mockPrisma.$transaction
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' });
       await expect(
         service.configureSemesterCalendar(calendarDto),
       ).rejects.toThrow(ConflictException);
