@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AcademicGroupResponse } from '@core/types/timetable';
+import type { AcademicGroupResponse } from '@core/types/academic-groups';
 import {
   getSelectedGroupOrStream,
   groupWorkloadByTitle,

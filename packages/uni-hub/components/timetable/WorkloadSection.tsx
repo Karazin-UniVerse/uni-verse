@@ -1,5 +1,6 @@
 import React from 'react';
-import type { AcademicStreamResponse, SafeTeacherResponse } from '@core/types/timetable';
+import type { AcademicStreamResponse } from '@core/types/academic-groups';
+import type { SafeTeacherResponse } from '@core/types/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { GroupsStatusBanner } from './GroupsStatusBanner';
 import type { WorkloadEditor } from './useWorkloadEditor';
