@@ -30,7 +30,6 @@
   margin: 0;
   padding: 0;
   color: inherit;
-  z-index: var(--z-sticky-cell);
   background: var(--bg-color);
   border: 1px solid var(--border-color);
   border-radius: var(--border-radius-large);
@@ -188,5 +187,16 @@
 
   to {
     transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dialog {
+    animation: none;
+  }
+
+  .closeBtn {
+    transition: none;
   }
 }
