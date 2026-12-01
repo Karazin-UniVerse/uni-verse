@@ -1,9 +1,6 @@
 import React from 'react';
-import type {
-  AcademicGroupResponse,
-  SafeTeacherResponse,
-  TeacherSlotPreference,
-} from '@core/types/timetable';
+import type { AcademicGroupResponse } from '@core/types/academic-groups';
+import type { SafeTeacherResponse, TeacherSlotPreference } from '@core/types/timetable';
 import { AdjustSlotDialog } from './AdjustSlotDialog';
 import { DraftResults } from './DraftResults';
 import type { TimetableDraftController } from './useTimetableDraft';
