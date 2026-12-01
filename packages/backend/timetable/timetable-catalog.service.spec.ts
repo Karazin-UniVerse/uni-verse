@@ -251,7 +251,24 @@ describe('TimetableCatalogService', () => {
       ).rejects.toThrow(ConflictException);
     });
 
-    it('rejects makeup Saturdays out of range, shortened calendars, excluded dates, or removed makeup Saturdays', async () => {
+    it('rejects non-Saturday, duplicate, or out-of-range makeup Saturdays and published conflicts', async () => {
+      await expect(
+        service.configureSemesterCalendar({
+          ...calendarDto,
+          makeupSaturdays: [{ date: '2026-09-15', followsWeekday: 1 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.configureSemesterCalendar({
+          ...calendarDto,
+          makeupSaturdays: [
+            { date: '2026-09-12', followsWeekday: 1 },
+            { date: '2026-09-12', followsWeekday: 2 },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
       await expect(
         service.configureSemesterCalendar({
           ...calendarDto,

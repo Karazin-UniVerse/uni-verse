@@ -21,7 +21,10 @@ import type {
   SafeTeacherResponse,
   SemesterCalendarResponse,
 } from '@universe/core/types/timetable';
-import { getSemesterEndMs } from '@universe/core/utils/timetable/calendar';
+import {
+  getSemesterEndMs,
+  isValidSemesterCalendar,
+} from '@universe/core/utils/timetable/calendar';
 import { getSemesterOfYear } from '@universe/core/utils/timetable/study-semester';
 import { PRISMA_ERROR_CODE } from '../constants/prisma';
 import { PrismaService } from '../prisma/prisma.service';
@@ -280,15 +283,16 @@ export class TimetableCatalogService {
           getSemesterEndMs(start.getTime(), dto.teachingWeeks),
         );
 
-        const hasOutOfBoundsMakeup = dto.makeupSaturdays?.some((entry) => {
-          const makeupDate = new Date(entry.date);
-
-          return makeupDate < start || makeupDate >= end;
+        const isValidCalendar = isValidSemesterCalendar({
+          startDate: dto.startDate,
+          teachingWeeks: dto.teachingWeeks,
+          excludedDates: dto.excludedDates ?? [],
+          makeupSaturdays: dto.makeupSaturdays ?? [],
         });
 
-        if (hasOutOfBoundsMakeup) {
+        if (!isValidCalendar) {
           throw new BadRequestException(
-            'Makeup Saturday must fall within semester teaching weeks',
+            'Makeup Saturdays must be distinct Saturdays within the semester teaching weeks',
           );
         }
 
