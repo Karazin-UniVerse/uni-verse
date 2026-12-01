@@ -14,6 +14,11 @@ import type {
   TimetableValidationError,
   TimetableWeekParity,
 } from '../constants/timetable.ts';
+import type {
+  AcademicGroupResponse,
+  AcademicStreamResponse,
+  AcademicSubgroupResponse,
+} from './academic-groups.ts';
 import type { ScheduleEventType } from './index.ts';
 
 export type RescheduleProposalInput = {
@@ -144,9 +149,9 @@ export type ExpandSlotResult =
   | { ok: false; error: TimetableValidationError };
 
 /**
- * One class on one date and pair. A shared stream class is a single event listing every
- * participating group, e.g. groupIds: ['KS11', 'KS12'] with a streamId; duplicate records of
- * the same stream and `teachingAssignmentId` are not treated as conflicting.
+ * One class on one date and pair. A shared stream class must be represented as a single event
+ * listing every participating group (for example `groupIds: ['KS11', 'KS12']` with a `streamId`);
+ * duplicate records for the same event or overlapping stream occurrences are treated as conflicts.
  */
 export type ScheduledEvent = {
   id: string;
@@ -183,6 +188,7 @@ export type CheckTimetableConflictsParams = {
 
 export type HardConflict = {
   code: TimetableConflictCode;
+  /** Developer-facing diagnostic; never displayed directly to users (map `code` via i18n). */
   message: string;
   eventIds: string[];
   details?: Record<string, unknown>;
@@ -191,6 +197,7 @@ export type HardConflict = {
 export type SoftPenalty = {
   code: TimetableSoftPenaltyCode;
   score: number;
+  /** Developer-facing diagnostic; never displayed directly to users (map `code` via i18n). */
   message: string;
   eventIds: string[];
 };
@@ -229,7 +236,6 @@ export type TeachingDemand = {
 export type GenerateTimetableOptions = {
   maxCandidates?: number;
   timeoutMs?: number;
-  nominalWeeks?: number;
 };
 
 export type SlotPreferenceItem = {
@@ -259,7 +265,6 @@ export type GenerateTimetableParams = {
   calendar: SemesterCalendarConfig;
   unavailability?: TeacherUnavailability[];
   options?: GenerateTimetableOptions;
-  nominalWeeks?: number;
   /** Already published occupancy: respected by the solver, never returned as candidate events. */
   fixedEvents?: ScheduledEvent[];
   preferences?: TeacherSlotPreference[];
@@ -344,15 +349,6 @@ export type ConfirmTeacherUnavailabilityRequest = {
   reason?: string;
 };
 
-export type CreateAcademicGroupRequest = {
-  code: string;
-  degreeLevel: string;
-  studyForm: string;
-  entryYear: number;
-  academicYear: string;
-  subgroups?: string[];
-};
-
 export type CreateCurriculumPlanRequest = {
   faculty: string;
   title: string;
@@ -422,27 +418,6 @@ export type SafeTeacherResponse = {
   id: string;
   name: string | null;
   roles?: string[];
-};
-
-export type AcademicSubgroupResponse = {
-  id: string;
-  name: string;
-  academicGroupId: string;
-};
-
-export type AcademicGroupResponse = {
-  id: string;
-  code: string;
-  degreeLevel?: string;
-  studyForm?: string;
-  entryYear?: number;
-  academicYear?: string;
-  subgroups?: AcademicSubgroupResponse[];
-};
-
-export type AcademicStreamResponse = {
-  id: string;
-  name: string;
 };
 
 export type TeachingAssignmentResponse = {
@@ -531,8 +506,3 @@ export type CalendarSubscriptionTokenResponse = {
   token: string | null;
   createdAt?: string;
 };
-
-export interface SetAcademicMembershipRequest {
-  academicGroupId: string | null;
-  academicSubgroupId?: string | null;
-}

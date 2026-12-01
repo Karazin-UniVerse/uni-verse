@@ -2,8 +2,8 @@ import {
   ELECTIVE_RESERVED_SLOT,
   ELECTIVE_RESERVED_STUDY_SEMESTERS,
   SEMESTERS_PER_YEAR,
-} from '../constants/timetable.ts';
-import type { ReservedSlotParams } from '../types/timetable-solver.ts';
+} from '../../constants/timetable.ts';
+import type { ReservedSlotParams } from '../../types/timetable-solver.ts';
 
 /** Whether a class would occupy the slot kept free for the students' elective in this semester. */
 export function isReservedSlot({
