@@ -2,19 +2,27 @@ import {
   DEFAULT_TIMEOUT_MS,
   FIRST_PAIR,
   LAST_PAIR,
-  TIMETABLE_SOFT_PENALTY_CODE,
   TIMETABLE_TEACHING_TYPE,
-} from '../constants/timetable.ts';
+} from '../../constants/timetable.ts';
 import type {
   GenerateTimetableParams,
   GenerateTimetableResult,
   ScheduledEvent,
   TimetableCandidate,
-} from '../types/timetable.ts';
-import type { CompactParams, PlacementParams, RelocateParams } from '../types/timetable-solver.ts';
-import { getEventSpan, getLastAllowedPair } from './timetable-calendar.ts';
-import { checkTimetableConflicts, hasSaturdayCapacityConflict } from './timetable-conflicts.ts';
-import { generateTimetableCandidates } from './timetable-solver.ts';
+} from '../../types/timetable.ts';
+import type {
+  CompactParams,
+  PlacementParams,
+  RelocateParams,
+} from '../../types/timetable-solver.ts';
+import { getEventSpan, getLastAllowedPair, moveToMakeupSaturday } from './calendar.ts';
+import {
+  checkTimetableConflicts,
+  getPrecedencePenalties,
+  hasSaturdayCapacityConflict,
+  toEventSlots,
+} from './conflicts.ts';
+import { generateTimetableCandidates } from './solver.ts';
 
 const sumPairs = (events: ScheduledEvent[]): number =>
   events.reduce((total, event): number => total + getEventSpan(event), 0);
@@ -24,13 +32,9 @@ function getPrecedenceViolatorIds(
   fixedIds: ReadonlySet<string>,
 ): Set<string> {
   return new Set(
-    checkTimetableConflicts({ events })
-      .softPenalties.filter(
-        ({ code, eventIds }): boolean =>
-          code === TIMETABLE_SOFT_PENALTY_CODE.PRACTICE_BEFORE_LECTURE &&
-          !fixedIds.has(eventIds[0]),
-      )
-      .map(({ eventIds }): string => eventIds[0]),
+    getPrecedencePenalties(toEventSlots(events))
+      .map(({ eventIds }): string => eventIds[0])
+      .filter((id): boolean => !fixedIds.has(id)),
   );
 }
 
@@ -48,13 +52,7 @@ function tryPlacement({
     return null;
   }
 
-  const moved: ScheduledEvent = {
-    ...event,
-    id: `${event.teachingAssignmentId}-${date}-${pair}`,
-    date,
-    pair,
-    isMakeupSaturday: true,
-  };
+  const moved = moveToMakeupSaturday(event, date, pair);
   const sameDay = [...context.fixedEvents, ...working].filter(
     (existing): boolean => existing.date === date && existing.id !== event.id,
   );
