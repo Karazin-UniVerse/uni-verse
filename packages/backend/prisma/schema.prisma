@@ -452,10 +452,10 @@ model TimetableEvent {
   rescheduleOccurrences TimetableRescheduleOccurrence[]
   rescheduleAudits      TimetableRescheduleAudit[]
 
+  @@unique([timetableVersionId, stableKey])
   @@index([timetableVersionId])
   @@index([teachingAssignmentId])
   @@index([date, pair])
-  @@index([stableKey])
   @@index([teacherIdSnapshot])
 }
 
