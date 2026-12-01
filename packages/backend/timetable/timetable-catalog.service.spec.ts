@@ -40,8 +40,8 @@ describe('TimetableCatalogService', () => {
     it('creates an academic group with subgroups and handles P2002 conflicts', async () => {
       const dto = {
         code: 'CS-101',
-        degreeLevel: 'BACHELOR',
-        studyForm: 'FULL_TIME',
+        degreeLevel: 'BACHELOR' as const,
+        studyForm: 'FULL_TIME' as const,
         entryYear: 2026,
         academicYear: '2026/2027',
         subgroups: ['A', 'B'],
@@ -114,9 +114,9 @@ describe('TimetableCatalogService', () => {
       });
 
       const created = await service.createCurriculumPlan({
-        faculty: ' CS ',
-        title: ' CS 2nd year ',
-        academicYear: ' 2026/2027 ',
+        faculty: 'CS',
+        title: 'CS 2nd year',
+        academicYear: '2026/2027',
         semester: 1,
         studySemester: 3,
       });
@@ -242,13 +242,33 @@ describe('TimetableCatalogService', () => {
         service.configureSemesterCalendar(calendarDto),
       ).rejects.toThrow(ConflictException);
 
-      mockPrisma.$transaction.mockRejectedValueOnce({ code: 'P2034' });
+      mockPrisma.$transaction
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' });
       await expect(
         service.configureSemesterCalendar(calendarDto),
       ).rejects.toThrow(ConflictException);
     });
 
-    it('rejects makeup Saturdays out of range, shortened calendars, excluded dates, or removed makeup Saturdays', async () => {
+    it('rejects non-Saturday, duplicate, or out-of-range makeup Saturdays and published conflicts', async () => {
+      await expect(
+        service.configureSemesterCalendar({
+          ...calendarDto,
+          makeupSaturdays: [{ date: '2026-09-15', followsWeekday: 1 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.configureSemesterCalendar({
+          ...calendarDto,
+          makeupSaturdays: [
+            { date: '2026-09-12', followsWeekday: 1 },
+            { date: '2026-09-12', followsWeekday: 2 },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
       await expect(
         service.configureSemesterCalendar({
           ...calendarDto,

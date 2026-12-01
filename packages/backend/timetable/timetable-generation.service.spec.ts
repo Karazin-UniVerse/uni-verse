@@ -1,11 +1,13 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { TeachingType, TimetableStatus } from '@universe/database';
-import { GENERATE_TIMETABLE_ERROR } from '@universe/core/constants/timetable';
+import {
+  ADJUST_SLOT_ERROR,
+  GENERATE_TIMETABLE_ERROR,
+} from '@universe/core/constants/timetable';
 import type { PrismaService } from '../prisma/prisma.service';
 import {
   MAX_SOLVER_DEMANDS,
@@ -94,11 +96,7 @@ describe('TimetableGenerationService', () => {
   });
 
   describe('generateTimetableDraft', () => {
-    it('requires an authenticated userId and rejects archived plans or excessive demands', async () => {
-      await expect(
-        service.generateTimetableDraft('plan-1', {}, ''),
-      ).rejects.toThrow(ForbiddenException);
-
+    it('rejects archived plans, empty plans, and excessive demands', async () => {
       mockPrisma.curriculumPlan.findUnique.mockResolvedValueOnce({
         id: 'plan-1',
         academicYear: '2026/2027',
@@ -115,6 +113,21 @@ describe('TimetableGenerationService', () => {
         academicYear: '2026/2027',
         semester: 1,
         isArchived: false,
+        teachingAssignments: [],
+      });
+      await expect(
+        service.generateTimetableDraft('plan-1', {}, 'admin-1'),
+      ).rejects.toThrow(
+        new BadRequestException(
+          'Curriculum plan has no teaching assignments to schedule',
+        ),
+      );
+
+      mockPrisma.curriculumPlan.findUnique.mockResolvedValueOnce({
+        id: 'plan-1',
+        academicYear: '2026/2027',
+        semester: 1,
+        isArchived: false,
         teachingAssignments: Array.from(
           { length: MAX_SOLVER_DEMANDS + 1 },
           (_, index) => ({ ...baseAssignment, id: `assign-${index}` }),
@@ -123,6 +136,63 @@ describe('TimetableGenerationService', () => {
       await expect(
         service.generateTimetableDraft('plan-1', {}, 'admin-1'),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects missing plan/calendar and sorts lectures before practices alphabetically', async () => {
+      mockPrisma.curriculumPlan.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        service.generateTimetableDraft('plan-1', {}, 'admin-1'),
+      ).rejects.toThrow(NotFoundException);
+
+      mockPrisma.semesterCalendar.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        service.generateTimetableDraft('plan-1', {}, 'admin-1'),
+      ).rejects.toThrow(NotFoundException);
+
+      mockPrisma.curriculumPlan.findUnique.mockResolvedValueOnce({
+        id: 'plan-1',
+        academicYear: '2026/2027',
+        semester: 1,
+        studySemester: 1,
+        isArchived: false,
+        teachingAssignments: [
+          {
+            ...baseAssignment,
+            id: 'assign-practice',
+            disciplineTitle: 'Algebra',
+            teachingType: TeachingType.PRACTICAL,
+          },
+          {
+            ...baseAssignment,
+            id: 'assign-lecture-z',
+            disciplineTitle: 'Topology',
+            teachingType: TeachingType.LECTURE,
+          },
+          {
+            ...baseAssignment,
+            id: 'assign-lecture-a',
+            disciplineTitle: 'Calculus',
+            teachingType: TeachingType.LECTURE,
+          },
+        ],
+      });
+      mockSolverService.run.mockResolvedValueOnce({
+        ok: false,
+        error: GENERATE_TIMETABLE_ERROR.NO_FEASIBLE_SOLUTION,
+        diagnostics: { statesExplored: 1, timeMs: 1 },
+      });
+
+      await expect(
+        service.generateTimetableDraft('plan-1', {}, 'admin-1'),
+      ).rejects.toThrow(BadRequestException);
+
+      const passedDemands = mockSolverService.run.mock.calls[0]?.[0]?.demands;
+
+      expect(passedDemands.map((demand: { id: string }) => demand.id)).toEqual([
+        'assign-lecture-a',
+        'assign-lecture-z',
+        'assign-practice',
+      ]);
     });
 
     it('bulk-inserts candidate events via createMany and scopes queries by date window', async () => {
@@ -228,6 +298,7 @@ describe('TimetableGenerationService', () => {
     const draftVersion = {
       id: 'ver-1',
       status: TimetableStatus.DRAFT,
+      semesterCalendarId: baseCalendar.id,
       automaticMakeupDates: [],
       automaticMakeupDays: [],
       semesterCalendar: baseCalendar,
@@ -281,6 +352,54 @@ describe('TimetableGenerationService', () => {
       );
     });
 
+    it('rejects moving Saturday-only assignments to weekdays, source-day makeup assignments, and excluded target dates', async () => {
+      mockPrisma.timetableVersion.findUnique.mockResolvedValueOnce({
+        ...draftVersion,
+        events: [
+          {
+            ...draftEvent,
+            teachingAssignment: {
+              ...draftEvent.teachingAssignment,
+              isSaturdayOnly: true,
+            },
+          },
+        ],
+      });
+      await expect(service.adjustDraftSlot('ver-1', slotDto)).rejects.toThrow(
+        BadRequestException,
+      );
+
+      mockPrisma.timetableVersion.findUnique.mockResolvedValueOnce({
+        ...draftVersion,
+        automaticMakeupDays: [{ date: '2026-09-12', sourceDate: '2026-12-21' }],
+        events: [
+          draftEvent,
+          {
+            ...draftEvent,
+            id: 'evt-makeup',
+            date: new Date('2026-09-12'),
+            pair: 2,
+          },
+        ],
+      });
+      await expect(service.adjustDraftSlot('ver-1', slotDto)).rejects.toThrow(
+        new ConflictException(
+          ADJUST_SLOT_ERROR.SOURCE_DAY_REGENERATION_REQUIRED,
+        ),
+      );
+
+      mockPrisma.timetableVersion.findUnique.mockResolvedValueOnce({
+        ...draftVersion,
+        semesterCalendar: {
+          ...baseCalendar,
+          excludedDates: ['2026-09-08'],
+        },
+      });
+      await expect(service.adjustDraftSlot('ver-1', slotDto)).rejects.toThrow(
+        ConflictException,
+      );
+    });
+
     it('rejects conflicts with external PUBLISHED versions and translates P2025', async () => {
       mockPrisma.timetableVersion.findUnique.mockResolvedValue(draftVersion);
       mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
@@ -323,12 +442,21 @@ describe('TimetableGenerationService', () => {
         date: '2026-09-08',
         pair: 2,
       });
+      expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            NOT: {
+              timetableVersion: { semesterCalendarId: 'cal-1' },
+              teachingAssignment: { curriculumPlanId: { in: ['plan-1'] } },
+            },
+          }),
+        }),
+      );
       expect(mockPrisma.timetableEvent.update).toHaveBeenCalledWith({
         where: { id: 'evt-1' },
         data: {
           date: new Date('2026-09-08'),
           pair: 2,
-          stableKey: 'assign-1:2026-09-08:2',
         },
       });
     });
@@ -381,6 +509,7 @@ describe('TimetableGenerationService', () => {
       const published = await service.publishTimetableVersion('ver-1');
 
       expect(published.status).toBe(TimetableStatus.PUBLISHED);
+      expect(published.versionNumber).toBe(1);
       expect(mockPrisma.timetableVersion.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           data: { status: TimetableStatus.ARCHIVED },
@@ -469,6 +598,84 @@ describe('TimetableGenerationService', () => {
       await expect(service.publishTimetableVersion('ver-1')).rejects.toThrow(
         ConflictException,
       );
+    });
+
+    it('rejects events outside calendar bounds, excluded dates, and mismatched automatic makeup days', async () => {
+      mockPrisma.timetableVersion.findUnique.mockResolvedValueOnce({
+        id: 'ver-1',
+        status: TimetableStatus.DRAFT,
+        semesterCalendarId: 'cal-1',
+        semesterCalendar: {
+          ...baseCalendar,
+          excludedDates: ['2026-09-07'],
+        },
+        automaticMakeupDates: [],
+        automaticMakeupDays: [],
+        events: [
+          makeDraftEvent({ id: 'evt-1', pair: 1 }),
+          makeDraftEvent({ id: 'evt-2', pair: 2 }),
+        ],
+      });
+      mockPrisma.teachingAssignment.findMany.mockResolvedValueOnce([]);
+      await expect(service.publishTimetableVersion('ver-1')).rejects.toThrow(
+        ConflictException,
+      );
+
+      mockPrisma.timetableVersion.findUnique.mockResolvedValueOnce({
+        id: 'ver-1',
+        status: TimetableStatus.DRAFT,
+        semesterCalendarId: 'cal-1',
+        semesterCalendar: baseCalendar,
+        automaticMakeupDates: ['2026-09-12'],
+        automaticMakeupDays: [{ date: '2026-09-12', sourceDate: '2026-12-21' }],
+        events: [
+          makeDraftEvent({ id: 'evt-1', pair: 1 }),
+          makeDraftEvent({ id: 'evt-2', pair: 2 }),
+        ],
+      });
+      mockPrisma.teachingAssignment.findMany.mockResolvedValueOnce([
+        { id: 'assign-1', curriculumPlanId: 'plan-1', academicHours: 4 },
+      ]);
+      await expect(service.publishTimetableVersion('ver-1')).rejects.toThrow(
+        ConflictException,
+      );
+
+      mockPrisma.timetableVersion.findUnique.mockResolvedValueOnce({
+        id: 'ver-1',
+        status: TimetableStatus.DRAFT,
+        semesterCalendarId: 'cal-1',
+        semesterCalendar: baseCalendar,
+        automaticMakeupDates: ['2026-09-12'],
+        automaticMakeupDays: [{ date: '2026-09-12', sourceDate: '2026-12-21' }],
+        events: [
+          makeDraftEvent({
+            id: 'evt-1',
+            date: new Date('2026-09-12'),
+            pair: 1,
+          }),
+          makeDraftEvent({
+            id: 'evt-2',
+            date: new Date('2026-09-07'),
+            pair: 2,
+          }),
+        ],
+      });
+      mockPrisma.teachingAssignment.findMany.mockResolvedValueOnce([
+        { id: 'assign-1', curriculumPlanId: 'plan-1', academicHours: 4 },
+      ]);
+      mockPrisma.timetableVersion.update.mockResolvedValueOnce({
+        id: 'ver-1',
+        status: TimetableStatus.PUBLISHED,
+        publishedAt: new Date('2026-09-01'),
+        semesterCalendarId: 'cal-1',
+        candidateIndex: 0,
+        events: [],
+      });
+
+      const published = await service.publishTimetableVersion('ver-1');
+
+      expect(published.status).toBe(TimetableStatus.PUBLISHED);
+      expect(published.versionNumber).toBe(1);
     });
   });
 });

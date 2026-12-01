@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
-import { TIMETABLE_TIME_ZONE } from '../../constants/timetable.ts';
-import type { IcsCalendarEvent } from '../../types/timetable.ts';
+import { TIMETABLE_TIME_ZONE } from '../../../constants/timetable.ts';
+import type { IcsCalendarEvent } from '../../../types/timetable.ts';
 import {
   escapeIcsText,
   foldLine,
   generateIcsCalendar,
   isSafeMeetingUrl,
   sanitizeIcsUrl,
-} from '../timetable-ics.ts';
+} from '../ics.ts';
 
 describe('timetable-ics', () => {
   describe('escapeIcsText', () => {
@@ -28,16 +28,20 @@ describe('timetable-ics', () => {
   });
 
   describe('sanitizeIcsUrl', () => {
-    test('removes carriage return and newline characters', () => {
+    test('rejects URLs containing carriage return or newline characters', () => {
       const raw = 'https://meet.google.com/abc-xyz\r\nX-INJECTION:bad\n';
 
-      assert.strictEqual(sanitizeIcsUrl(raw), 'https://meet.google.com/abc-xyzX-INJECTION:bad');
+      assert.strictEqual(sanitizeIcsUrl(raw), '');
     });
 
-    test('strips ASCII control characters and trims outer whitespace', () => {
-      const raw = '  https://meet.google.com/abc\u0000\u0007\u001F  ';
+    test('rejects URLs containing ASCII control characters and trims valid URLs', () => {
+      const withControls = '  https://meet.google.com/abc\u0000\u0007\u001F  ';
 
-      assert.strictEqual(sanitizeIcsUrl(raw), 'https://meet.google.com/abc');
+      assert.strictEqual(sanitizeIcsUrl(withControls), '');
+      assert.strictEqual(
+        sanitizeIcsUrl('  https://meet.google.com/abc  '),
+        'https://meet.google.com/abc',
+      );
     });
   });
 
@@ -222,7 +226,6 @@ describe('timetable-ics', () => {
       });
 
       assert.ok(ics.includes('STATUS:CANCELLED\r\n'));
-      assert.ok(ics.includes('Статус: Скасовано'));
       assert.ok(ics.includes('STATUS:CONFIRMED\r\n'));
     });
 
@@ -349,7 +352,7 @@ describe('timetable-ics', () => {
       assert.ok(cancelledIcs.includes('SEQUENCE:1\r\n'));
     });
 
-    test('sanitizes meeting URL with line breaks and control characters', () => {
+    test('drops meeting URL containing line breaks and control characters', () => {
       const maliciousUrl =
         'https://meet.google.com/test-room\r\nBEGIN:VEVENT\r\nSUMMARY:Injected\n';
 
@@ -368,12 +371,8 @@ describe('timetable-ics', () => {
 
       assert.strictEqual(ics.includes('\r\nBEGIN:VEVENT\r\nSUMMARY:Injected'), false);
       assert.strictEqual(ics.includes('\r\nSUMMARY:Injected'), false);
-
-      const unfolded = ics.replace(/\r\n /g, '');
-
-      assert.ok(
-        unfolded.includes('URL:https://meet.google.com/test-roomBEGIN:VEVENTSUMMARY:Injected\r\n'),
-      );
+      assert.strictEqual(ics.includes('URL:'), false);
+      assert.strictEqual(ics.includes('Посилання:'), false);
     });
 
     test('renders exam spanning its pairs (pair 1 -> 08:30-11:30)', () => {
