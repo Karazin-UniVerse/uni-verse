@@ -1,3 +1,5 @@
+import type { ScheduleEventType } from '../types/index.ts';
+
 export const ACADEMIC_HOURS_PER_PAIR = 2 as const;
 
 export const DEFAULT_NOMINAL_WEEKS = 16 as const;
@@ -30,6 +32,12 @@ export const GENERATE_TIMETABLE_ERROR = {
 
 export type GenerateTimetableErrorCode =
   (typeof GENERATE_TIMETABLE_ERROR)[keyof typeof GENERATE_TIMETABLE_ERROR];
+
+export const ADJUST_SLOT_ERROR = {
+  SOURCE_DAY_REGENERATION_REQUIRED: 'SOURCE_DAY_REGENERATION_REQUIRED',
+} as const;
+
+export type AdjustSlotError = (typeof ADJUST_SLOT_ERROR)[keyof typeof ADJUST_SLOT_ERROR];
 
 export const RESCHEDULE_SCOPE = { ONCE: 'ONCE', SERIES: 'SERIES' } as const;
 
@@ -160,9 +168,11 @@ export const MAX_PREFERRED_DAILY_PAIRS = 4 as const;
 
 export const MIN_EXAM_FREE_DAYS = 1 as const;
 
-export const FIRST_PAIR = 1 as const;
+const PAIR_NUMBERS = Object.keys(PAIR_SCHEDULE).map(Number);
 
-export const LAST_PAIR = 7 as const;
+export const FIRST_PAIR = Math.min(...PAIR_NUMBERS);
+
+export const LAST_PAIR = Math.max(...PAIR_NUMBERS);
 
 export const FIRST_LATE_PAIR = 6 as const;
 
@@ -172,6 +182,19 @@ export const LAST_PREFERRED_SATURDAY_PAIR = 3 as const;
 // A short semester may add any number of Saturdays, but one group or teacher gets at most this
 // many pairs on a single Saturday.
 export const MAX_PAIRS_PER_SATURDAY = 5 as const;
+
+// Two typical weekdays fit onto one makeup Saturday before guided Saturday rotation is required.
+export const SOURCE_DAYS_PER_SATURDAY = 2 as const;
+
+export const OCCUPANCY_KIND = {
+  TEACHER: 'teacher',
+  SUBGROUP: 'subgroup',
+  GROUP: 'group',
+  STUDENT: 'student',
+  STREAM: 'stream',
+} as const;
+
+export type OccupancyKind = (typeof OCCUPANCY_KIND)[keyof typeof OCCUPANCY_KIND];
 
 export const TIMETABLE_ASSIGNMENT_TEACHING_TYPE = {
   LECTURE: 'LECTURE',
@@ -191,13 +214,7 @@ export const TIMETABLE_TEACHING_TYPE = {
 export type TimetableTeachingType =
   (typeof TIMETABLE_TEACHING_TYPE)[keyof typeof TIMETABLE_TEACHING_TYPE];
 
-export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export const ACADEMIC_YEAR_PATTERN = /^\d{4}\/\d{4}$/;
-export const ISO_DATE_LENGTH = 10 as const;
-export const DAYS_PER_WEEK = 7 as const;
-export const MS_PER_MINUTE = 60_000 as const;
-export const MS_PER_DAY = 86_400_000 as const;
-export const SUNDAY = 0 as const;
 
 export const MAX_TEACHING_WEEKS = 52 as const;
 export const MAX_ACADEMIC_HOURS = 400 as const;
@@ -212,9 +229,14 @@ export const DEFAULT_TIMEOUT_MS = 5000 as const;
 
 // A short-semester attempt with a given Saturday count gets at most this share of the remaining time.
 export const SATURDAY_ATTEMPT_TIME_SHARE = 4 as const;
+
+// Weekday slot heuristic tiers:
+// - pairs 1..MAX_STANDARD_PAIR: cost equals the pair number
+// - pair MID_STANDARD_PAIR (5): flat cost MID_PAIR_COST
+// - late pairs >= FIRST_LATE_PAIR (6..7): LATE_PAIR_PENALTY + pair
 export const MAX_STANDARD_PAIR = 4 as const;
 export const MID_STANDARD_PAIR = 5 as const;
-export const WEEKDAY_PENALTY_MULTIPLIER = 10 as const;
+export const MID_PAIR_COST = 10 as const;
 export const LATE_PAIR_PENALTY = 30 as const;
 export const SATURDAY_LATE_PENALTY_MULTIPLIER = 50 as const;
 
@@ -236,29 +258,47 @@ export const PREFERENCE_HEURISTIC_COST: Readonly<Record<SlotPreference, number>>
   [SLOT_PREFERENCE.UNDESIRABLE]: UNDESIRABLE_SLOT_HEURISTIC_PENALTY,
 } as const;
 
-export const DEFAULT_ICS_FOLD_LIMIT = 75 as const;
-export const DEFAULT_PAIR_DURATION_MINUTES = 80 as const;
-export const ICS_PRODID = '-//Karazin UniVerse//Timetable//UK' as const;
+const [FIRST_PAIR_START_HOURS, FIRST_PAIR_START_MINUTES] = PAIR_SCHEDULE[1].start
+  .split(':')
+  .map(Number);
+const [FIRST_PAIR_END_HOURS, FIRST_PAIR_END_MINUTES] = PAIR_SCHEDULE[1].end.split(':').map(Number);
 
-export const TEACHING_TYPE_LABELS: Readonly<Record<string, string>> = {
+export const DEFAULT_ICS_FOLD_LIMIT = 75 as const;
+export const DEFAULT_PAIR_DURATION_MINUTES =
+  FIRST_PAIR_END_HOURS * 60 +
+  FIRST_PAIR_END_MINUTES -
+  (FIRST_PAIR_START_HOURS * 60 + FIRST_PAIR_START_MINUTES);
+export const ICS_PRODID = '-//Karazin UniVerse//Timetable//UK' as const;
+export const ICS_UID_DOMAIN = 'timetable.universe.karazin.ua' as const;
+export const ICS_DEFAULT_CALENDAR_NAME = 'UniVerse Timetable' as const;
+
+// The ICS feed is intentionally Ukrainian-only (matching ICS_PRODID ending in UK).
+export const TEACHING_TYPE_LABELS: Readonly<
+  Record<TimetableTeachingType | ScheduleEventType, string>
+> = {
   LECTURE: 'Лекція',
   PRACTICAL: 'Практика',
   LABORATORY: 'Лабораторна',
   SEMINAR: 'Семінар',
   EXAM: 'Іспит',
   lecture: 'Лекція',
-  practical: 'Практика',
   practice: 'Практика',
-  laboratory: 'Лабораторна',
   lab: 'Лабораторна',
   seminar: 'Семінар',
   consultation: 'Консультація',
   exam: 'Іспит',
 };
 
-export const EUROPE_KYIV_VTIMEZONE = [
+export const ICS_FIELD_LABELS = {
+  TEACHER: 'Викладач',
+  GROUP: 'Група',
+  GROUPS: 'Групи',
+  LINK: 'Посилання',
+} as const;
+
+export const EUROPE_KYIV_VTIMEZONE: readonly string[] = [
   'BEGIN:VTIMEZONE',
-  'TZID:Europe/Kyiv',
+  `TZID:${TIMETABLE_TIME_ZONE}`,
   'BEGIN:DAYLIGHT',
   'TZNAME:EEST',
   'TZOFFSETFROM:+0200',
@@ -274,6 +314,6 @@ export const EUROPE_KYIV_VTIMEZONE = [
   'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
   'END:STANDARD',
   'END:VTIMEZONE',
-].join('\r\n');
+];
 
 export const SATURDAY_ROTATION_TEACHING_WEEKS: readonly number[] = [14, 15];
