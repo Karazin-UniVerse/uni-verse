@@ -4,9 +4,9 @@ import {
   RESCHEDULE_ERROR,
   RESCHEDULE_SCOPE,
   TIMETABLE_TEACHING_TYPE,
-} from '../../constants/timetable.ts';
-import type { ScheduledEvent } from '../../types/timetable.ts';
-import { buildRescheduleChanges } from '../timetable-rescheduling.ts';
+} from '../../../constants/timetable.ts';
+import type { ScheduledEvent } from '../../../types/timetable.ts';
+import { buildRescheduleChanges } from '../rescheduling.ts';
 
 const event: ScheduledEvent = {
   id: 'selected',
@@ -194,6 +194,14 @@ test('handles malformed dates, invalid calendar, exam spans, and Saturday exams 
       ...baseParams,
       newDate: '2099-01-01',
       calendar: { ...calendar, startDate: 'invalid-date' },
+    }),
+    { ok: false, error: RESCHEDULE_ERROR.OUTSIDE_CALENDAR },
+  );
+
+  assert.deepStrictEqual(
+    buildRescheduleChanges({
+      ...baseParams,
+      calendar: { ...calendar, excludedDates: ['not-a-date'] },
     }),
     { ok: false, error: RESCHEDULE_ERROR.OUTSIDE_CALENDAR },
   );
