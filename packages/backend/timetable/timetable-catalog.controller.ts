@@ -18,6 +18,8 @@ import { Role } from '@universe/database';
 import type {
   AcademicGroupResponse,
   AcademicStreamResponse,
+} from '@universe/core/types/academic-groups';
+import type {
   CurriculumPlanResponse,
   SafeTeacherResponse,
   SemesterCalendarResponse,
@@ -57,7 +59,7 @@ export class TimetableCatalogController {
   }
 
   @UseGuards(RolesGuard)
-  @Roles(Role.ADMIN, Role.INSTRUCTOR, Role.MOODLE_STUDENT)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'List all academic groups' })
   @ApiResponse({
     status: 200,
@@ -71,7 +73,7 @@ export class TimetableCatalogController {
   }
 
   @UseGuards(RolesGuard)
-  @Roles(Role.ADMIN, Role.INSTRUCTOR, Role.MOODLE_STUDENT)
+  @Roles(Role.ADMIN)
   @ApiOperation({ summary: 'List all lecture streams' })
   @ApiResponse({
     status: 200,

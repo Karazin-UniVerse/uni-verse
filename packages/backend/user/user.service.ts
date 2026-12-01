@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { User, Role } from '@universe/database';
-import type { SetAcademicMembershipRequest } from '@universe/core/types/timetable';
+import type { SetAcademicMembershipRequest } from '@universe/core/types/academic-groups';
 import * as bcrypt from 'bcrypt';
 import { BCRYPT_SALT_ROUNDS } from '../constants/auth';
 import { PRISMA_ERROR_CODE } from '../constants/prisma';

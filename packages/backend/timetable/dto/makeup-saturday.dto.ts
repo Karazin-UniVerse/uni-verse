@@ -1,19 +1,14 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsDateString, IsInt, Matches, Max, Min } from 'class-validator';
-import {
-  ISO_DATE_PATTERN,
-  TIMETABLE_WEEKDAY,
-} from '@universe/core/constants/timetable';
+import { IsInt, Max, Min } from 'class-validator';
+import { TIMETABLE_WEEKDAY } from '@universe/core/constants/timetable';
 import type { MakeupSaturdayRequest } from '@universe/core/types/timetable';
+import { IsIsoDate } from './decorators';
 
 export class MakeupSaturdayDto implements MakeupSaturdayRequest {
   @ApiProperty({
     description: 'ISO date string (YYYY-MM-DD) of the makeup Saturday',
   })
-  @Matches(ISO_DATE_PATTERN, {
-    message: 'Date must be formatted as YYYY-MM-DD',
-  })
-  @IsDateString({ strict: true })
+  @IsIsoDate()
   date: string;
 
   @ApiProperty({

@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { isSafeMeetingUrl } from '@core/utils/timetable-ics';
+import { isSafeMeetingUrl } from '@core/utils/timetable/ics';
 import { useToast } from '@una';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { invalidateMySchedule } from '@uni-hub/queries/timetable/cache';
