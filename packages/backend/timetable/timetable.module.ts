@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { FeedTokenThrottlerGuard } from './guards/feed-token-throttler.guard';
 import { TimetableAssignmentsController } from './timetable-assignments.controller';
 import { TimetableAssignmentsService } from './timetable-assignments.service';
 import { TimetableCatalogController } from './timetable-catalog.controller';
@@ -28,6 +29,7 @@ import { TimetableSolverService } from './timetable-solver';
   ],
   providers: [
     RolesGuard,
+    FeedTokenThrottlerGuard,
     TimetableSolverService,
     TimetableCatalogService,
     TimetableAssignmentsService,

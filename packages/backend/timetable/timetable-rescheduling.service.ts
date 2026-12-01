@@ -11,8 +11,8 @@ import type {
   ReschedulePreviewResponse,
   RescheduleProposalInput,
 } from '@universe/core/types/timetable';
-import { checkTimetableConflicts } from '@universe/core/utils/timetable-conflicts';
-import { buildRescheduleChanges } from '@universe/core/utils/timetable-rescheduling';
+import { checkTimetableConflicts } from '@universe/core/utils/timetable/conflicts';
+import { buildRescheduleChanges } from '@universe/core/utils/timetable/rescheduling';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   EVENT_ASSIGNMENT_INCLUDE,
