@@ -220,6 +220,7 @@ export type CollectTypicalSourceLoadParams = {
   counts: number[][];
   teachingWeeks: number;
   startMs: number;
+  nominalWeeks?: number;
 };
 
 export type CollectEligibleSaturdayTargetsParams = {
