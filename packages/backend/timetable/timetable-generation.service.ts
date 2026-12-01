@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,8 +13,7 @@ import {
 } from '@universe/database';
 import {
   ACADEMIC_HOURS_PER_PAIR,
-  MAX_SOLVER_CANDIDATES,
-  MAX_SOLVER_TIMEOUT_MS,
+  ADJUST_SLOT_ERROR,
   TIMETABLE_WEEKDAY,
 } from '@universe/core/constants/timetable';
 import type {
@@ -33,11 +31,11 @@ import {
   getPairsFromAcademicHours,
   getSemesterEndMs,
   moveWithinTeachingWeek,
-} from '@universe/core/utils/timetable-calendar';
+} from '@universe/core/utils/timetable/calendar';
 import {
   checkTimetableConflicts,
   getPrecedenceConflicts,
-} from '@universe/core/utils/timetable-conflicts';
+} from '@universe/core/utils/timetable/conflicts';
 import { PRISMA_ERROR_CODE } from '../constants/prisma';
 import { PrismaService } from '../prisma/prisma.service';
 import { getPrismaErrorCode } from '../utils/prisma-error';
@@ -138,30 +136,6 @@ function buildSortedDemands(
 
       return first.disciplineTitle.localeCompare(second.disciplineTitle);
     });
-}
-
-function validateGenerateOptions(options?: GenerateTimetableDto): void {
-  if (
-    options?.maxCandidates !== undefined &&
-    (!Number.isInteger(options.maxCandidates) ||
-      options.maxCandidates < 1 ||
-      options.maxCandidates > MAX_SOLVER_CANDIDATES)
-  ) {
-    throw new BadRequestException(
-      `maxCandidates must be between 1 and ${MAX_SOLVER_CANDIDATES}`,
-    );
-  }
-
-  if (
-    options?.timeoutMs !== undefined &&
-    (!Number.isInteger(options.timeoutMs) ||
-      options.timeoutMs < 1 ||
-      options.timeoutMs > MAX_SOLVER_TIMEOUT_MS)
-  ) {
-    throw new BadRequestException(
-      `timeoutMs must be between 1 and ${MAX_SOLVER_TIMEOUT_MS}`,
-    );
-  }
 }
 
 async function assertWorkloadComplete({
@@ -298,12 +272,6 @@ export class TimetableGenerationService {
     options: GenerateTimetableDto,
     userId: string,
   ): Promise<GenerateTimetableDraftResult> {
-    if (!userId) {
-      throw new ForbiddenException('Authenticated user required');
-    }
-
-    validateGenerateOptions(options);
-
     const plan = await this.prisma.curriculumPlan.findUnique({
       where: { id: planId },
       include: {
@@ -347,6 +315,12 @@ export class TimetableGenerationService {
     }
 
     const assignments = plan.teachingAssignments;
+
+    if (assignments.length === 0) {
+      throw new BadRequestException(
+        'Curriculum plan has no teaching assignments to schedule',
+      );
+    }
 
     if (assignments.length > MAX_SOLVER_DEMANDS) {
       throw new BadRequestException(
@@ -430,84 +404,94 @@ export class TimetableGenerationService {
       assignments.map((assignment) => [assignment.id, assignment]),
     );
     const generationId = crypto.randomUUID();
-    const versionIds: string[] = [];
-    const candidateSummaries: GeneratedCandidateSummary[] = [];
-    const persistedCandidates: TimetableCandidate[] = [];
+    const { versionIds, candidateSummaries, persistedCandidates } =
+      await runSerializableTransaction(
+        this.prisma,
+        async (tx) => {
+          await lockTimetableWrites(tx, `plan:${planId}`);
 
-    await runSerializableTransaction(
-      this.prisma,
-      async (tx) => {
-        await lockTimetableWrites(tx, `plan:${planId}`);
-
-        // Older drafts of this plan are replaced by the new ones; published versions stay.
-        await tx.timetableVersion.deleteMany({
-          where: {
-            status: TimetableStatus.DRAFT,
-            semesterCalendarId: calendar.id,
-            events: {
-              some: { teachingAssignment: { curriculumPlanId: planId } },
-            },
-          },
-        });
-
-        for (const [candidateIndex, candidate] of result.candidates.entries()) {
-          const version = await tx.timetableVersion.create({
-            data: {
-              semesterCalendarId: calendar.id,
+          // Older drafts of this plan are replaced by the new ones; published versions stay.
+          await tx.timetableVersion.deleteMany({
+            where: {
               status: TimetableStatus.DRAFT,
-              candidateIndex,
-              generationId,
-              automaticMakeupDates: candidate.automaticMakeupDates ?? [],
-              automaticMakeupDays: candidate.automaticMakeupDays ?? [],
-              createdById: userId,
+              semesterCalendarId: calendar.id,
+              events: {
+                some: { teachingAssignment: { curriculumPlanId: planId } },
+              },
             },
           });
 
-          const eventsCreate = candidate.events.map((event) => {
-            const assignment = assignmentMap.get(event.teachingAssignmentId);
+          const createdVersionIds: string[] = [];
+          const createdCandidateSummaries: GeneratedCandidateSummary[] = [];
+          const createdCandidates: TimetableCandidate[] = [];
 
-            return {
-              timetableVersionId: version.id,
-              teachingAssignmentId: event.teachingAssignmentId,
-              stableKey: `${event.teachingAssignmentId}:${event.date}:${event.pair}`,
-              date: new Date(event.date),
-              pair: event.pair,
-              pairSpan: event.pairSpan ?? 1,
-              meetingUrlOverride: null,
-              disciplineTitleSnapshot:
-                assignment?.disciplineTitle ?? event.disciplineTitle,
-              teachingTypeSnapshot: (assignment?.teachingType ??
-                event.teachingType) as TeachingType,
-              teacherIdSnapshot:
-                assignment?.teacherId ?? event.teacherId ?? null,
-              isCancelled: false,
-            };
-          });
+          for (const [
+            candidateIndex,
+            candidate,
+          ] of result.candidates.entries()) {
+            const version = await tx.timetableVersion.create({
+              data: {
+                semesterCalendarId: calendar.id,
+                status: TimetableStatus.DRAFT,
+                candidateIndex,
+                generationId,
+                automaticMakeupDates: candidate.automaticMakeupDates ?? [],
+                automaticMakeupDays: candidate.automaticMakeupDays ?? [],
+                createdById: userId,
+              },
+            });
 
-          if (eventsCreate.length > 0) {
-            await tx.timetableEvent.createMany({ data: eventsCreate });
+            const eventsCreate = candidate.events.map((event) => {
+              const assignment = assignmentMap.get(event.teachingAssignmentId);
+
+              return {
+                timetableVersionId: version.id,
+                teachingAssignmentId: event.teachingAssignmentId,
+                stableKey: `${event.teachingAssignmentId}:${event.date}:${event.pair}`,
+                date: new Date(event.date),
+                pair: event.pair,
+                pairSpan: event.pairSpan ?? 1,
+                meetingUrlOverride: null,
+                disciplineTitleSnapshot:
+                  assignment?.disciplineTitle ?? event.disciplineTitle,
+                teachingTypeSnapshot: (assignment?.teachingType ??
+                  event.teachingType) as TeachingType,
+                teacherIdSnapshot:
+                  assignment?.teacherId ?? event.teacherId ?? null,
+                isCancelled: false,
+              };
+            });
+
+            if (eventsCreate.length > 0) {
+              await tx.timetableEvent.createMany({ data: eventsCreate });
+            }
+
+            createdVersionIds.push(version.id);
+            createdCandidateSummaries.push({
+              versionId: version.id,
+              candidateIndex,
+              penaltyScore: candidate.penaltyScore,
+              eventCount: candidate.events.length,
+            });
+            createdCandidates.push({
+              ...candidate,
+              versionId: version.id,
+              candidateIndex,
+            });
           }
 
-          versionIds.push(version.id);
-          candidateSummaries.push({
-            versionId: version.id,
-            candidateIndex,
-            penaltyScore: candidate.penaltyScore,
-            eventCount: candidate.events.length,
-          });
-          persistedCandidates.push({
-            ...candidate,
-            versionId: version.id,
-            candidateIndex,
-          });
-        }
-      },
-      {
-        conflictMessage:
-          'Timetable changed concurrently; retry generating drafts',
-        timeout: 15_000,
-      },
-    );
+          return {
+            versionIds: createdVersionIds,
+            candidateSummaries: createdCandidateSummaries,
+            persistedCandidates: createdCandidates,
+          };
+        },
+        {
+          conflictMessage:
+            'Timetable changed concurrently; retry generating drafts',
+          timeout: 15_000,
+        },
+      );
 
     return {
       generationId,
@@ -593,7 +577,9 @@ export class TimetableGenerationService {
               mappedDates.has(toIsoDateString(event.date)),
           )
         ) {
-          throw new ConflictException('SOURCE_DAY_REGENERATION_REQUIRED');
+          throw new ConflictException(
+            ADJUST_SLOT_ERROR.SOURCE_DAY_REGENERATION_REQUIRED,
+          );
         }
 
         const changes = new Map(
@@ -621,7 +607,6 @@ export class TimetableGenerationService {
               {
                 date,
                 pair: dto.toPair,
-                stableKey: `${event.teachingAssignmentId}:${toIsoDateString(date)}:${dto.toPair}`,
               },
             ];
           }),
@@ -871,7 +856,7 @@ export class TimetableGenerationService {
             id: published.id,
             curriculumPlanId: planIds[0] ?? '',
             status: published.status,
-            versionNumber: published.candidateIndex ?? 1,
+            versionNumber: (published.candidateIndex ?? 0) + 1,
             events: published.events.map((event) => {
               const enriched =
                 event.teachingAssignment !== undefined
