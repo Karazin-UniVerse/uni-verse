@@ -1838,4 +1838,50 @@ describe('timetable generator', () => {
       );
     });
   });
+
+  test('preserves diagnostics.deficits on infeasible calendars with and without teacher preferences', () => {
+    const infeasibleCalendar: SemesterCalendarConfig = {
+      ...calendar,
+      excludedDates: ['2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10', '2026-09-11'],
+    };
+    const demands: TeachingDemand[] = [
+      {
+        id: 'd1',
+        disciplineTitle: 'Algorithms',
+        teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+        teacherId: 'teacher-1',
+        groupIds: ['KS11'],
+        academicHours: 32,
+      },
+    ];
+    const withoutPreferences = generateTimetableCandidates({
+      calendar: infeasibleCalendar,
+      demands,
+    });
+    const withPreferences = generateTimetableCandidates({
+      calendar: infeasibleCalendar,
+      demands,
+      preferences: [
+        {
+          teacherId: 'teacher-1',
+          semesterCalendarId: 'sem-1',
+          weekday: TIMETABLE_WEEKDAY.MONDAY,
+          pair: 1,
+          preference: 'PREFERRED',
+        },
+      ],
+    });
+
+    assert.strictEqual(withoutPreferences.ok, false);
+    assert.strictEqual(withoutPreferences.error, 'NO_FEASIBLE_SOLUTION');
+    assert.deepStrictEqual(withoutPreferences.diagnostics.deficits, [
+      { demandId: 'd1', required: 16, scheduled: 15 },
+    ]);
+
+    assert.strictEqual(withPreferences.ok, false);
+    assert.strictEqual(withPreferences.error, 'NO_FEASIBLE_SOLUTION');
+    assert.deepStrictEqual(withPreferences.diagnostics.deficits, [
+      { demandId: 'd1', required: 16, scheduled: 15 },
+    ]);
+  });
 });

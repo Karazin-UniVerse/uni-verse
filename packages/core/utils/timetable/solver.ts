@@ -1394,7 +1394,7 @@ function generateWithPreferences(
     return { ok: true, candidates: candidates.slice(0, maxCandidates), diagnostics };
   }
 
-  return { ...relaxed, diagnostics };
+  return { ...relaxed, diagnostics: { ...relaxed.diagnostics, ...diagnostics } };
 }
 
 function generateSaturdayRotation(params: GenerateTimetableParams): GenerateTimetableResult {
