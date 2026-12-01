@@ -1,12 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import {
-  IsDateString,
   IsEnum,
   IsInt,
   IsNotEmpty,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
@@ -14,16 +11,15 @@ import {
 import { RescheduleScope } from '@universe/database';
 import {
   FIRST_PAIR,
-  ISO_DATE_PATTERN,
   LAST_PAIR,
   MAX_RESCHEDULE_REASON_LENGTH,
 } from '@universe/core/constants/timetable';
 import type { RescheduleEventRequest } from '@universe/core/types/timetable';
+import { IsIsoDate, Trim } from './decorators';
 
 export class RescheduleEventDto implements RescheduleEventRequest {
   @ApiProperty({ description: 'ISO date YYYY-MM-DD' })
-  @Matches(ISO_DATE_PATTERN)
-  @IsDateString({ strict: true })
+  @IsIsoDate()
   newDate: string;
 
   @ApiProperty({ minimum: FIRST_PAIR, maximum: LAST_PAIR })
@@ -37,9 +33,7 @@ export class RescheduleEventDto implements RescheduleEventRequest {
   scope: RescheduleScope;
 
   @ApiProperty({ maxLength: MAX_RESCHEDULE_REASON_LENGTH })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(MAX_RESCHEDULE_REASON_LENGTH)
