@@ -170,9 +170,9 @@ export const MIN_EXAM_FREE_DAYS = 1 as const;
 
 const PAIR_NUMBERS = Object.keys(PAIR_SCHEDULE).map(Number);
 
-export const FIRST_PAIR = Math.min(...PAIR_NUMBERS);
+export const FIRST_PAIR: PairNumber = Math.min(...PAIR_NUMBERS) as PairNumber;
 
-export const LAST_PAIR = Math.max(...PAIR_NUMBERS);
+export const LAST_PAIR: PairNumber = Math.max(...PAIR_NUMBERS) as PairNumber;
 
 export const FIRST_LATE_PAIR = 6 as const;
 
