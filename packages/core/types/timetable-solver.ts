@@ -42,13 +42,11 @@ export type CandidateSlot = {
 
 export type TimetableSearchParams = GenerateTimetableParams & {
   rotationMakeupDays?: AutomaticMakeupDay[];
-  nominalWeeks?: number;
 };
 
 export type DemandWeeklyCountsParams = {
   demand: TeachingDemand;
   teachingWeeks: number;
-  nominalWeeks?: number;
 };
 
 export type SchedulableDemandLayer = {
@@ -220,7 +218,6 @@ export type CollectTypicalSourceLoadParams = {
   counts: number[][];
   teachingWeeks: number;
   startMs: number;
-  nominalWeeks?: number;
 };
 
 export type CollectEligibleSaturdayTargetsParams = {
