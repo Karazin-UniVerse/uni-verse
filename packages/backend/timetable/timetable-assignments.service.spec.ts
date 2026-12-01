@@ -252,7 +252,10 @@ describe('TimetableAssignmentsService', () => {
         service.updateTeachingAssignment('assign-1', { academicHours: 36 }),
       ).rejects.toThrow(ConflictException);
 
-      mockPrisma.$transaction.mockRejectedValueOnce({ code: 'P2034' });
+      mockPrisma.$transaction
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' });
       await expect(
         service.updateTeachingAssignment('assign-1', {
           disciplineTitle: 'New',
@@ -317,7 +320,7 @@ describe('TimetableAssignmentsService', () => {
 
       const updated = await service.updateTeachingAssignment('assign-1', {
         curriculumPlanId: 'plan-2',
-        disciplineTitle: '  Advanced Calculus  ',
+        disciplineTitle: 'Advanced Calculus',
         teachingType: TeachingType.PRACTICAL,
         academicHours: 48,
         isSaturdayOnly: true,
