@@ -167,7 +167,10 @@ describe('TimetableRescheduleRequestsService', () => {
       }),
     );
 
-    prisma.$transaction.mockRejectedValueOnce({ code: 'P2034' });
+    prisma.$transaction
+      .mockRejectedValueOnce({ code: 'P2034' })
+      .mockRejectedValueOnce({ code: 'P2034' })
+      .mockRejectedValueOnce({ code: 'P2034' });
     await expect(service.approve('request-1', 'admin-1')).rejects.toThrow(
       ConflictException,
     );

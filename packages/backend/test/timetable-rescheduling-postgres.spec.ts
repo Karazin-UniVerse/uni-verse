@@ -9,6 +9,7 @@ import { AtGuard } from '../auth/guards/at.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { VALIDATION_PIPE_OPTIONS } from '../constants/validation';
 import { PrismaService } from '../prisma/prisma.service';
+import { FeedTokenThrottlerGuard } from '../timetable/guards/feed-token-throttler.guard';
 import { TimetableCatalogService } from '../timetable/timetable-catalog.service';
 import { TimetableFeedController } from '../timetable/timetable-feed.controller';
 import { TimetableFeedService } from '../timetable/timetable-feed.service';
@@ -275,6 +276,7 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
       providers: [
         UserService,
         RolesGuard,
+        FeedTokenThrottlerGuard,
         { provide: PrismaService, useValue: client1 },
         { provide: TimetableFeedService, useValue: feed1 },
       ],
