@@ -1,5 +1,6 @@
 import type React from 'react';
 import {
+  ICS_DEFAULT_CALENDAR_NAME,
   LAST_PAIR,
   PAIR_SCHEDULE,
   TIMETABLE_TIME_ZONE,
@@ -7,7 +8,7 @@ import {
 } from '@core/constants/timetable';
 import type { ScheduleEventType } from '@core/types';
 import type { IcsCalendarEvent } from '@core/types/timetable';
-import { generateIcsCalendar } from '@core/utils/timetable-ics';
+import { generateIcsCalendar } from '@core/utils/timetable/ics';
 import type { TranslationKey } from '@uni-hub/i18n/translations';
 import { getTeachingTypeLabelKey, getWeekdayNames, PAIR_NUMBERS } from '@uni-hub/utils/timetable';
 
@@ -90,7 +91,10 @@ export const getPairNumber = (date: Date): PairNumber => {
   const clock = kyivClockFormatter.format(date);
   const minutes = toMinutes(clock);
 
-  return PAIR_NUMBERS.find((pair) => minutes < toMinutes(PAIR_SCHEDULE[pair].end)) ?? LAST_PAIR;
+  return (
+    PAIR_NUMBERS.find((pair) => minutes < toMinutes(PAIR_SCHEDULE[pair].end)) ??
+    (LAST_PAIR as PairNumber)
+  );
 };
 
 /** Returns all bell-schedule pairs occupied by an event, accounting for multi-pair spans. */
@@ -195,7 +199,7 @@ export const generateICSContent = (
 
   return generateIcsCalendar({
     events: icsEvents,
-    calendarName: options?.calendarName ?? 'Karazin UniVerse Schedule',
+    calendarName: options?.calendarName ?? ICS_DEFAULT_CALENDAR_NAME,
     now: options?.now,
   });
 };

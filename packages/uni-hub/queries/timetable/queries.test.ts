@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
+import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import type {
-  AcademicGroupResponse,
-  AcademicStreamResponse,
   CurriculumPlanResponse,
   IcsCalendarEvent,
   SafeTeacherResponse,

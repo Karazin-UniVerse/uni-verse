@@ -1,6 +1,6 @@
 import React from 'react';
 import { FileEdit, Video } from 'lucide-react';
-import { isSafeMeetingUrl } from '@core/utils/timetable-ics';
+import { isSafeMeetingUrl } from '@core/utils/timetable/ics';
 import { Button } from '@una';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import styles from './ScheduleView.module.scss';
