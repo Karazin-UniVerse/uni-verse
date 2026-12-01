@@ -5,9 +5,8 @@ import {
   TIMETABLE_TEACHING_TYPE,
   type TimetableAssignmentTeachingType,
 } from '@core/constants/timetable';
+import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import type {
-  AcademicGroupResponse,
-  AcademicStreamResponse,
   CreateTeachingAssignmentRequest,
   TeacherSlotPreference,
   TeachingAssignmentResponse,

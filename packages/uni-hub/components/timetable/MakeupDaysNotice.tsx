@@ -1,7 +1,8 @@
 import React from 'react';
-import { ISO_DATE_LENGTH, TIMETABLE_WEEK_PARITY } from '@core/constants/timetable';
+import { ISO_DATE_LENGTH } from '@core/constants/date';
+import { TIMETABLE_WEEK_PARITY } from '@core/constants/timetable';
 import type { AutomaticMakeupDay } from '@core/types/timetable';
-import { parseIsoDate } from '@core/utils/timetable-calendar';
+import { parseIsoDate } from '@core/utils/timetable/calendar';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { DAY_LABEL_KEYS, getSourceWeekParity } from './helpers';
 import styles from './TimetableManagement.module.scss';
