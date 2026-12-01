@@ -40,7 +40,7 @@ describe('TimetableFeedService', () => {
       );
     });
 
-    it('projects only membership columns on User and filters student subgroup classes', async () => {
+    it('projects only membership columns on User and scopes findMany where to group, stream, and own subgroup', async () => {
       mockPrisma.user.findUnique.mockResolvedValue({
         id: 'student-1',
         academicGroupId: 'group-1',
@@ -69,28 +69,6 @@ describe('TimetableFeedService', () => {
             stream: { groups: [{ code: 'CS-102' }] },
           },
         },
-        {
-          id: 'evt-other-sub',
-          teachingAssignmentId: 'assign-2',
-          stableKey: 'assign-2:2026-09-07:2',
-          date: new Date('2026-09-07'),
-          pair: 2,
-          pairSpan: 1,
-          meetingUrlOverride: null,
-          disciplineTitleSnapshot: 'Lab B',
-          teachingTypeSnapshot: TeachingType.LABORATORY,
-          teacherIdSnapshot: null,
-          isCancelled: false,
-          teachingAssignment: {
-            teacherId: null,
-            subgroupId: 'sub-2',
-            meetingUrl: null,
-            teacher: null,
-            group: { code: 'CS-101' },
-            subgroup: { id: 'sub-2', name: 'B' },
-            stream: null,
-          },
-        },
       ]);
 
       const events = await service.getMyScheduleEvents('student-1');
@@ -103,6 +81,25 @@ describe('TimetableFeedService', () => {
           academicSubgroupId: true,
         },
       });
+      expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            timetableVersion: { status: 'PUBLISHED' },
+            OR: [
+              { teacherIdSnapshot: 'student-1' },
+              {
+                teachingAssignment: {
+                  OR: [
+                    { groupId: 'group-1', subgroupId: null },
+                    { stream: { groups: { some: { id: 'group-1' } } } },
+                    { subgroupId: 'sub-1' },
+                  ],
+                },
+              },
+            ],
+          },
+        }),
+      );
       expect(events).toEqual([
         expect.objectContaining({
           id: 'evt-group',
@@ -298,7 +295,10 @@ describe('TimetableFeedService', () => {
         { count: 1 },
       );
 
-      mockPrisma.$transaction.mockRejectedValueOnce({ code: 'P2034' });
+      mockPrisma.$transaction
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' })
+        .mockRejectedValueOnce({ code: 'P2034' });
       await expect(service.rotateSubscriptionToken('user-1')).rejects.toThrow(
         ConflictException,
       );

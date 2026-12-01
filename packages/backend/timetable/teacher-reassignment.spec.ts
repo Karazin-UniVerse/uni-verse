@@ -19,6 +19,7 @@ describe('teacher reassignment and title sync', () => {
     id: 'e',
     timetableVersionId: 'version',
     teachingAssignmentId: 'a',
+    stableKey: 'a:2035-09-03:1',
     teacherIdSnapshot: 'old',
     date: new Date('2035-09-03'),
     pair: 1,
