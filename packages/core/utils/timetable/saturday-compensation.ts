@@ -83,21 +83,8 @@ export function computeSlotHeuristicCost({ demand, pair }: SlotHeuristicParams):
 export function getDemandWeeklyCounts({
   demand,
   teachingWeeks,
-  nominalWeeks,
 }: DemandWeeklyCountsParams): number[] {
   const pairs = demand.academicHours / ACADEMIC_HOURS_PER_PAIR;
-
-  if (nominalWeeks !== undefined) {
-    const explicit = getWeeklyPairCounts({
-      pairs,
-      weeks: nominalWeeks,
-      parity: demand.parity,
-      order: demand.order,
-    });
-
-    return explicit.ok ? explicit.counts : getEvenWeeklyPairCounts(pairs, nominalWeeks);
-  }
-
   const native = getWeeklyPairCounts({
     pairs,
     weeks: teachingWeeks,
@@ -124,12 +111,11 @@ function collectTypicalSourceLoad({
   counts,
   teachingWeeks,
   startMs,
-  nominalWeeks = DEFAULT_NOMINAL_WEEKS,
 }: CollectTypicalSourceLoadParams): { sourceDates: string[]; typicalDayLoad: number } {
   const sourceDates: string[] = [];
   const sourceLoads = new Map<string, number>();
 
-  for (let week = teachingWeeks; week < nominalWeeks; week += 1) {
+  for (let week = teachingWeeks; week < DEFAULT_NOMINAL_WEEKS; week += 1) {
     for (let day = TIMETABLE_WEEKDAY.MONDAY; day <= TIMETABLE_WEEKDAY.FRIDAY; day += 1) {
       sourceDates.push(formatIsoDate(getTeachingWeekdayMs(startMs, week, day)));
     }
@@ -209,7 +195,6 @@ export function buildGuidedMakeupDays(
     getDemandWeeklyCounts({
       demand,
       teachingWeeks: calendar.teachingWeeks,
-      nominalWeeks: params.nominalWeeks,
     }),
   );
   const { sourceDates, typicalDayLoad } = collectTypicalSourceLoad({
@@ -217,7 +202,6 @@ export function buildGuidedMakeupDays(
     counts,
     teachingWeeks: calendar.teachingWeeks,
     startMs,
-    nominalWeeks: params.nominalWeeks,
   });
 
   if (typicalDayLoad * SOURCE_DAYS_PER_SATURDAY <= MAX_PAIRS_PER_SATURDAY) {
