@@ -20,6 +20,7 @@ import { useGamificationStore } from '@uni-hub/store/useGamificationStore';
 import { useMoodleStore } from '@uni-hub/store/useMoodleStore';
 import { useOpportunitiesStore } from '@uni-hub/store/useOpportunitiesStore';
 import { moodleKeys } from '@uni-hub/queries/moodle/queryKeys';
+import { invalidateTimetableAll } from '@uni-hub/queries/timetable/cache';
 import { useQueryClient } from '@tanstack/react-query';
 import { NAV_KEY, type NavKey } from '../constants';
 import { useDashboardData } from '../hooks/useDashboardData';
@@ -36,6 +37,7 @@ const PAGE_TITLE_KEYS: Record<NavKey, TranslationKey> = {
   [NAV_KEY.Overview]: 'nav.overview',
   [NAV_KEY.Study]: 'nav.study',
   [NAV_KEY.Schedule]: 'nav.schedule',
+  [NAV_KEY.Timetable]: 'nav.timetable',
   [NAV_KEY.Opportunities]: 'nav.opportunities',
   [NAV_KEY.ConnectMoodle]: 'nav.connectMoodle',
 };
@@ -46,7 +48,7 @@ export const DashboardShell: React.FC<{ children: React.ReactNode }> = ({ childr
   const queryClient = useQueryClient();
   const features = useFeatures();
   const logout = useLogout();
-  const { userId } = useCurrentUser();
+  const { userId, roles } = useCurrentUser();
 
   useAuthProtection(userId);
   useDailyStreak(userId);
@@ -91,6 +93,7 @@ export const DashboardShell: React.FC<{ children: React.ReactNode }> = ({ childr
     navItems: NAV_ITEMS,
     features,
     isMoodleLinked,
+    roles,
   });
 
   useEffect(() => {
@@ -127,6 +130,7 @@ export const DashboardShell: React.FC<{ children: React.ReactNode }> = ({ childr
 
     try {
       await invalidateOpportunities(queryClient, { throwOnError: true });
+      await invalidateTimetableAll(queryClient, { throwOnError: true });
       await dashboard.refresh();
     } catch {
       toast.error(formatMessage('dashboard.loadError'));
@@ -163,8 +167,14 @@ export const DashboardShell: React.FC<{ children: React.ReactNode }> = ({ childr
         soundEnabled={soundEnabled}
         onLogout={handleLogout}
         isMoodleLinked={isMoodleLinked}
+        roles={roles}
       />
-      <MobileBottomNav activeKey={activeKey} onSelectKey={selectKey} soundEnabled={soundEnabled} />
+      <MobileBottomNav
+        activeKey={activeKey}
+        onSelectKey={selectKey}
+        soundEnabled={soundEnabled}
+        roles={roles}
+      />
 
       <div
         className={styles.main}
