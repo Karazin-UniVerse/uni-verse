@@ -6,17 +6,15 @@ import {
   LAST_PREFERRED_SATURDAY_PAIR,
   MAX_PAIRS_PER_SATURDAY,
   MAX_STANDARD_PAIR,
+  MID_PAIR_COST,
   MID_STANDARD_PAIR,
+  OCCUPANCY_KIND,
   SATURDAY_LATE_PENALTY_MULTIPLIER,
+  SOURCE_DAYS_PER_SATURDAY,
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_WEEKDAY,
-  WEEKDAY_PENALTY_MULTIPLIER,
-} from '../constants/timetable.ts';
-import type {
-  AutomaticMakeupDay,
-  GenerateTimetableParams,
-  ScheduledEvent,
-} from '../types/timetable.ts';
+} from '../../constants/timetable.ts';
+import type { AutomaticMakeupDay, ScheduledEvent } from '../../types/timetable.ts';
 import type {
   CollectEligibleSaturdayTargetsParams,
   CollectTypicalSourceLoadParams,
@@ -25,7 +23,9 @@ import type {
   MissingPlacementParams,
   SaturdayCompletionContext,
   SlotHeuristicParams,
-} from '../types/timetable-solver.ts';
+  SolverSearchStats,
+  TimetableSearchParams,
+} from '../../types/timetable-solver.ts';
 import {
   createScheduledEvent,
   formatIsoDate,
@@ -35,16 +35,31 @@ import {
   getPairsFromAcademicHours,
   getTeachingWeekdayMs,
   getWeeklyPairCounts,
+  moveToMakeupSaturday,
   parseIsoDate,
-} from './timetable-calendar.ts';
+} from './calendar.ts';
 import {
   checkTimetableConflicts,
   getDayOccupancies,
   hasSaturdayCapacityConflict,
   hasStudentIntersection,
   toEventSlots,
-} from './timetable-conflicts.ts';
+} from './conflicts.ts';
 
+export function hasTimedOut(stats: SolverSearchStats): boolean {
+  if (Date.now() - stats.startTime < stats.timeoutMs) {
+    return false;
+  }
+
+  stats.timedOut = true;
+
+  return true;
+}
+
+/**
+ * Weekday slot heuristic cost: pairs 1..4 cost their pair number, pair 5 costs flat MID_PAIR_COST,
+ * and late pairs 6..7 cost LATE_PAIR_PENALTY + pair.
+ */
 export function computeSlotHeuristicCost({ demand, pair }: SlotHeuristicParams): number {
   if (demand.isSaturdayOnly) {
     if (pair > LAST_PREFERRED_SATURDAY_PAIR) {
@@ -59,7 +74,7 @@ export function computeSlotHeuristicCost({ demand, pair }: SlotHeuristicParams):
   }
 
   if (pair === MID_STANDARD_PAIR) {
-    return WEEKDAY_PENALTY_MULTIPLIER;
+    return MID_PAIR_COST;
   }
 
   return LATE_PAIR_PENALTY + pair;
@@ -109,11 +124,12 @@ function collectTypicalSourceLoad({
   counts,
   teachingWeeks,
   startMs,
+  nominalWeeks = DEFAULT_NOMINAL_WEEKS,
 }: CollectTypicalSourceLoadParams): { sourceDates: string[]; typicalDayLoad: number } {
   const sourceDates: string[] = [];
   const sourceLoads = new Map<string, number>();
 
-  for (let week = teachingWeeks; week < DEFAULT_NOMINAL_WEEKS; week += 1) {
+  for (let week = teachingWeeks; week < nominalWeeks; week += 1) {
     for (let day = TIMETABLE_WEEKDAY.MONDAY; day <= TIMETABLE_WEEKDAY.FRIDAY; day += 1) {
       sourceDates.push(formatIsoDate(getTeachingWeekdayMs(startMs, week, day)));
     }
@@ -171,7 +187,7 @@ function collectEligibleSaturdayTargets({
 }
 
 export function buildGuidedMakeupDays(
-  params: GenerateTimetableParams,
+  params: TimetableSearchParams,
 ): AutomaticMakeupDay[] | undefined {
   const { demands, calendar } = params;
 
@@ -189,12 +205,11 @@ export function buildGuidedMakeupDays(
     return undefined;
   }
 
-  const explicitNominalWeeks = params.options?.nominalWeeks ?? params.nominalWeeks;
   const counts = demands.map((demand): number[] =>
     getDemandWeeklyCounts({
       demand,
       teachingWeeks: calendar.teachingWeeks,
-      nominalWeeks: explicitNominalWeeks,
+      nominalWeeks: params.nominalWeeks,
     }),
   );
   const { sourceDates, typicalDayLoad } = collectTypicalSourceLoad({
@@ -202,9 +217,10 @@ export function buildGuidedMakeupDays(
     counts,
     teachingWeeks: calendar.teachingWeeks,
     startMs,
+    nominalWeeks: params.nominalWeeks,
   });
 
-  if (typicalDayLoad * 2 <= MAX_PAIRS_PER_SATURDAY) {
+  if (typicalDayLoad * SOURCE_DAYS_PER_SATURDAY <= MAX_PAIRS_PER_SATURDAY) {
     return undefined;
   }
 
@@ -222,16 +238,6 @@ export function buildGuidedMakeupDays(
         sourceDate,
       }))
     : undefined;
-}
-
-function isTimedOut(context: SaturdayCompletionContext): boolean {
-  if (Date.now() - context.stats.startTime >= context.stats.timeoutMs) {
-    context.stats.timedOut = true;
-
-    return true;
-  }
-
-  return false;
 }
 
 function countMemberOccupiedSaturdayPairs({
@@ -327,12 +333,16 @@ function hasEntityReachedSaturdayLimit(sameDay: ScheduledEvent[], event: Schedul
       continue;
     }
 
-    if (event.teacherId !== undefined && occupancy.label === `teacher ${event.teacherId}`) {
+    if (
+      event.teacherId !== undefined &&
+      occupancy.kind === OCCUPANCY_KIND.TEACHER &&
+      occupancy.id === event.teacherId
+    ) {
       return true;
     }
 
     if (
-      !occupancy.label.startsWith('teacher ') &&
+      occupancy.kind !== OCCUPANCY_KIND.TEACHER &&
       sameDay.some(
         (existing): boolean =>
           occupancy.eventIds.has(existing.id) && hasStudentIntersection(event, existing),
@@ -345,13 +355,18 @@ function hasEntityReachedSaturdayLimit(sameDay: ScheduledEvent[], event: Schedul
   return false;
 }
 
+/** Fast search-time overlap check (non-exam makeup events placed here span a single pair). */
 function hasEventPlacementOverlap(
   context: SaturdayCompletionContext,
   event: ScheduledEvent,
 ): boolean {
+  const eventEndPair = event.pair + getEventSpan(event);
   const isUnavailable = context.confirmedUnavailability.some(
     (entry): boolean =>
-      entry.teacherId === event.teacherId && entry.date === event.date && entry.pair === event.pair,
+      entry.teacherId === event.teacherId &&
+      entry.date === event.date &&
+      entry.pair >= event.pair &&
+      entry.pair < eventEndPair,
   );
 
   if (isUnavailable) {
@@ -361,7 +376,7 @@ function hasEventPlacementOverlap(
   return [...context.fixedEvents, ...context.events].some(
     (existing): boolean =>
       existing.date === event.date &&
-      existing.pair <= event.pair &&
+      existing.pair < eventEndPair &&
       existing.pair + getEventSpan(existing) > event.pair &&
       (existing.id === event.id ||
         (event.teacherId !== undefined && existing.teacherId === event.teacherId) ||
@@ -449,7 +464,7 @@ function tryPlaceMissingOnDate({
 }
 
 export function completeMissing(context: SaturdayCompletionContext, missingIndex: number): boolean {
-  if (isTimedOut(context)) {
+  if (hasTimedOut(context.stats)) {
     return false;
   }
 
@@ -511,7 +526,7 @@ export function completeSourceDays(
 ): boolean {
   context.stats.statesExplored += 1;
 
-  if (isTimedOut(context)) {
+  if (hasTimedOut(context.stats)) {
     return false;
   }
 
@@ -530,12 +545,9 @@ export function completeSourceDays(
 
   for (let target = firstTarget; target < context.sourceSaturdayDates.length; target += 1) {
     const date = context.sourceSaturdayDates[target];
-    const replacements = sourceEvents.map((event): ScheduledEvent => ({
-      ...event,
-      id: `${event.teachingAssignmentId}-${date}-${event.pair}`,
-      date,
-      isMakeupSaturday: true,
-    }));
+    const replacements = sourceEvents.map((event): ScheduledEvent =>
+      moveToMakeupSaturday(event, date, event.pair),
+    );
     const combined = [...context.fixedEvents, ...context.events, ...replacements];
 
     if (
