@@ -1,54 +1,28 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsDateString,
   IsInt,
-  IsNotEmpty,
-  IsString,
-  Matches,
   Max,
   Min,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import {
-  ACADEMIC_YEAR_PATTERN,
-  ISO_DATE_PATTERN,
-  MAX_TEACHING_WEEKS,
-  SEMESTERS_PER_YEAR,
-} from '@universe/core/constants/timetable';
+import { MAX_TEACHING_WEEKS } from '@universe/core/constants/timetable';
 import type { CreateSemesterCalendarRequest } from '@universe/core/types/timetable';
+import { IsIsoDate } from './decorators';
 import { MakeupSaturdayDto } from './makeup-saturday.dto';
+import { SemesterScopeDto } from './semester-scope.dto';
 
-export class CreateSemesterCalendarDto implements CreateSemesterCalendarRequest {
-  @ApiProperty({ description: 'Academic year, e.g. 2026/2027' })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @IsNotEmpty()
-  @Matches(ACADEMIC_YEAR_PATTERN)
-  academicYear: string;
-
-  @ApiProperty({
-    description: 'Semester (1 or 2)',
-    minimum: 1,
-    maximum: SEMESTERS_PER_YEAR,
-  })
-  @IsInt()
-  @Min(1)
-  @Max(SEMESTERS_PER_YEAR)
-  semester: number;
-
+export class CreateSemesterCalendarDto
+  extends SemesterScopeDto
+  implements CreateSemesterCalendarRequest
+{
   @ApiProperty({
     description: 'Semester start date (ISO date string YYYY-MM-DD)',
   })
-  @Matches(ISO_DATE_PATTERN, {
-    message: 'Date must be formatted as YYYY-MM-DD',
-  })
-  @IsDateString({ strict: true })
+  @IsIsoDate()
   startDate: string;
 
   @ApiProperty({
@@ -69,11 +43,7 @@ export class CreateSemesterCalendarDto implements CreateSemesterCalendarRequest 
   @ValidateIf((_, value) => value !== undefined)
   @IsArray()
   @ArrayMaxSize(100)
-  @Matches(ISO_DATE_PATTERN, {
-    each: true,
-    message: 'Date must be formatted as YYYY-MM-DD',
-  })
-  @IsDateString({ strict: true }, { each: true })
+  @IsIsoDate({ each: true })
   excludedDates?: string[];
 
   @ApiPropertyOptional({

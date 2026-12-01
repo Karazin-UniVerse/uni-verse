@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsString,
@@ -14,39 +15,42 @@ import {
   ValidateIf,
 } from 'class-validator';
 import {
+  ACADEMIC_STUDY_FORM,
+  DEGREE_LEVEL,
+  type AcademicStudyForm,
+  type DegreeLevel,
+} from '@universe/core/constants/academic-groups';
+import {
   ACADEMIC_YEAR_PATTERN,
   MAX_ENTRY_YEAR,
   MIN_ENTRY_YEAR,
 } from '@universe/core/constants/timetable';
-import type { CreateAcademicGroupRequest } from '@universe/core/types/timetable';
+import type { CreateAcademicGroupRequest } from '@universe/core/types/academic-groups';
+import { Trim } from './decorators';
 
 export class CreateAcademicGroupDto implements CreateAcademicGroupRequest {
   @ApiProperty({ description: 'Group code, e.g. CS-101', maxLength: 100 })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   code: string;
 
-  @ApiProperty({ description: 'Degree level, e.g. BACHELOR', maxLength: 100 })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  degreeLevel: string;
+  @ApiProperty({
+    description: 'Degree level',
+    enum: Object.values(DEGREE_LEVEL),
+  })
+  @Trim()
+  @IsIn(Object.values(DEGREE_LEVEL))
+  degreeLevel: DegreeLevel;
 
-  @ApiProperty({ description: 'Study form, e.g. FULL_TIME', maxLength: 100 })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  studyForm: string;
+  @ApiProperty({
+    description: 'Study form',
+    enum: Object.values(ACADEMIC_STUDY_FORM),
+  })
+  @Trim()
+  @IsIn(Object.values(ACADEMIC_STUDY_FORM))
+  studyForm: AcademicStudyForm;
 
   @ApiProperty({
     description: 'Entry year, e.g. 2026',
@@ -59,9 +63,7 @@ export class CreateAcademicGroupDto implements CreateAcademicGroupRequest {
   entryYear: number;
 
   @ApiProperty({ description: 'Academic year, e.g. 2026/2027' })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Matches(ACADEMIC_YEAR_PATTERN)
