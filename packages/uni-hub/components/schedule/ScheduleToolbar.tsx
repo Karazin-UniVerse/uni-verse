@@ -1,17 +1,26 @@
 import React from 'react';
-import { Download } from 'lucide-react';
-import { Button, RadioButton } from '@una';
+import { CalendarDays, Download } from 'lucide-react';
+import { Button } from '@una';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { handleRadioGroupKeyDown } from './helpers';
 import styles from './ScheduleView.module.scss';
 
-import type { ScheduleToolbarProps } from './ScheduleView.types';
+import type { ScheduleToolbarProps, ScheduleViewMode } from './ScheduleView.types';
+
+const VIEW_MODES: readonly ScheduleViewMode[] = ['month', 'week', 'day'];
 
 export const ScheduleToolbar: React.FC<ScheduleToolbarProps> = ({
   viewMode,
   onViewModeChange,
   onExportICS,
+  onSubscribeCalendar,
 }) => {
   const { formatMessage } = useLanguage();
+  const modeOptions: ReadonlyArray<readonly [ScheduleViewMode, string]> = [
+    ['month', formatMessage('schedule.modeMonth')],
+    ['week', formatMessage('schedule.modeWeek')],
+    ['day', formatMessage('schedule.modeDay')],
+  ];
 
   return (
     <div className={styles.toolbar}>
@@ -20,29 +29,44 @@ export const ScheduleToolbar: React.FC<ScheduleToolbarProps> = ({
         role="radiogroup"
         aria-label={formatMessage('schedule.viewModeAria')}
       >
-        {(
-          [
-            ['month', formatMessage('schedule.modeMonth')],
-            ['week', formatMessage('schedule.modeWeek')],
-            ['day', formatMessage('schedule.modeDay')],
-          ] as const
-        ).map(([value, label]) => (
-          <label key={value} className={styles.radioLabel}>
-            <RadioButton
-              variant="primary"
-              name="schedule-view"
-              value={value}
-              checked={viewMode === value}
-              onChange={() => onViewModeChange(value)}
-            />
-            {label}
-          </label>
-        ))}
+        {modeOptions.map(([value, label], index) => {
+          const isSelected = viewMode === value;
+
+          return (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              tabIndex={isSelected ? 0 : -1}
+              className={styles.viewOption}
+              onClick={() => onViewModeChange(value)}
+              onKeyDown={(event) =>
+                handleRadioGroupKeyDown({
+                  event,
+                  options: VIEW_MODES,
+                  currentIndex: index,
+                  onSelect: onViewModeChange,
+                })
+              }
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
 
-      <Button type="button" variant="primary" onClick={onExportICS}>
-        <Download size={16} /> {formatMessage('schedule.exportICal')}
-      </Button>
+      <div className={styles.toolbarButtons}>
+        {onSubscribeCalendar && (
+          <Button type="button" variant="secondary" onClick={onSubscribeCalendar}>
+            <CalendarDays size={16} aria-hidden="true" />{' '}
+            {formatMessage('schedule.subscribeCalendar')}
+          </Button>
+        )}
+        <Button type="button" variant="primary" onClick={onExportICS}>
+          <Download size={16} aria-hidden="true" /> {formatMessage('schedule.exportICal')}
+        </Button>
+      </div>
     </div>
   );
 };
