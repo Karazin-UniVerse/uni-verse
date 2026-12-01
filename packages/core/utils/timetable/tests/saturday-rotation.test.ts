@@ -4,9 +4,9 @@ import {
   TIMETABLE_PHASE_ORDER,
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_WEEK_PARITY,
-} from '../../constants/timetable.ts';
-import type { TeachingDemand } from '../../types/timetable.ts';
-import { generateTimetableCandidates } from '../timetable-solver.ts';
+} from '../../../constants/timetable.ts';
+import type { TeachingDemand } from '../../../types/timetable.ts';
+import { generateTimetableCandidates } from '../solver.ts';
 import { denseTimetable } from './fixtures/dense-timetable.ts';
 
 const demand: TeachingDemand = {
