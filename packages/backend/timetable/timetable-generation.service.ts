@@ -633,13 +633,21 @@ export class TimetableGenerationService {
           tx,
           dateWindow,
         );
+        const activeProjected = projected.filter((event) => !event.isCancelled);
+        const planIds = [
+          ...new Set(
+            activeProjected
+              .map((event) => event.teachingAssignment?.curriculumPlanId)
+              .filter((id): id is string => Boolean(id)),
+          ),
+        ];
         const otherPublishedRecords = await tx.timetableEvent.findMany({
-          where: {
-            isCancelled: false,
-            timetableVersionId: { not: versionId },
-            date: dateWindow,
-            timetableVersion: { status: TimetableStatus.PUBLISHED },
-          },
+          where: this.buildOtherPublishedWhere({
+            versionId,
+            semesterCalendarId: version.semesterCalendarId,
+            planIds,
+            dateWindow,
+          }),
           include: {
             timetableVersion: { include: { semesterCalendar: true } },
             ...EVENT_ASSIGNMENT_INCLUDE,
@@ -649,7 +657,6 @@ export class TimetableGenerationService {
           otherPublishedRecords,
           version.semesterCalendar,
         );
-        const activeProjected = projected.filter((event) => !event.isCancelled);
         const draftScheduled = activeProjected.map((event) =>
           toScheduledEvent(event, makeupDates),
         );
