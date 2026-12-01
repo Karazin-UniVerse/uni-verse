@@ -110,11 +110,9 @@ describe('TimetableSolverService', () => {
       status: HttpStatus.TOO_MANY_REQUESTS,
     });
 
-    try {
-      await service.run(sampleParams, false);
-    } catch (error) {
-      expect(error).toBeInstanceOf(HttpException);
-    }
+    await expect(service.run(sampleParams, false)).rejects.toBeInstanceOf(
+      HttpException,
+    );
 
     const okResult: GenerateTimetableResult = {
       ok: true,
