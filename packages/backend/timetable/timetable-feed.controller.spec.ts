@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import {
   BadRequestException,
   HttpStatus,
@@ -116,24 +117,35 @@ describe('TimetableFeedController', () => {
     );
   });
 
-  it('FeedTokenThrottlerGuard tracks by bounded token param instead of IP', async () => {
+  it('FeedTokenThrottlerGuard tracks by SHA-256 digest of bounded token param instead of IP', async () => {
     const guard = Object.create(
       FeedTokenThrottlerGuard.prototype,
     ) as FeedTokenThrottlerGuard & {
       getTracker: (request: Request) => Promise<string>;
     };
-    const oversizedToken = 'a'.repeat(200);
+    const token = 'token_abc_123456';
+    const expectedHash = crypto
+      .createHash('sha256')
+      .update(token)
+      .digest('hex');
+    const boundedHash = crypto
+      .createHash('sha256')
+      .update('a'.repeat(128))
+      .digest('hex');
 
     await expect(
       guard.getTracker({
-        params: { token: 'token_abc_123456' },
+        params: { token },
       } as unknown as Request),
-    ).resolves.toBe('token_abc_123456');
+    ).resolves.toBe(expectedHash);
     await expect(
       guard.getTracker({
-        params: { token: oversizedToken },
+        params: { token: 'a'.repeat(200) },
       } as unknown as Request),
-    ).resolves.toHaveLength(128);
+    ).resolves.toBe(boundedHash);
+    await expect(
+      guard.getTracker({ params: { token: '' } } as unknown as Request),
+    ).resolves.toBe('anonymous');
     await expect(
       guard.getTracker({ params: {} } as unknown as Request),
     ).resolves.toBe('anonymous');
