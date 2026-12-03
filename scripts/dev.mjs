@@ -31,11 +31,6 @@ const REMOTE_BACKENDS = {
     url: 'https://api.universemvp.tech',
     tag: 'Recommended for Frontend Devs',
   },
-  stage: {
-    name: 'Direct Cloud Run API (europe-west3.run.app)',
-    url: 'https://universe-backend-1038900190823.europe-west3.run.app',
-    tag: 'Direct Google Cloud Run endpoint',
-  },
   local: {
     name: 'Local Backend (http://localhost:3001)',
     url: 'http://localhost:3001',
@@ -49,7 +44,7 @@ const DATABASE_OPTIONS = {
     url: 'postgresql://postgres:postgres@localhost:5432/universe?schema=public',
   },
   stage: {
-    name: 'Remote Cloud PostgreSQL (Supabase)',
+    name: 'Remote PostgreSQL (STAGE_DATABASE_URL)',
     url: process.env.STAGE_DATABASE_URL || '',
   },
 };
@@ -161,23 +156,17 @@ async function main() {
         `      ${c.dim}No local backend or database required.${c.reset}`,
     );
     console.log(
-      `  ${c.cyan}[2] Direct Cloud Run API${c.reset} (${c.dim}https://universe-backend-1038900190823.europe-west3.run.app${c.reset})\n` +
-        `      ${c.dim}Direct endpoint bypassing Cloudflare proxy.${c.reset}`,
-    );
-    console.log(
-      `  ${c.yellow}[3] Local Backend${c.reset} (${c.dim}http://localhost:3001${c.reset})\n` +
+      `  ${c.yellow}[2] Local Backend${c.reset} (${c.dim}http://localhost:3001${c.reset})\n` +
         `      ${c.dim}Runs NestJS API locally (requires database).${c.reset}`,
     );
 
-    const backendAnswer = await rl.question(`\nSelect backend [1-3] (default: 1): `);
+    const backendAnswer = await rl.question(`\nSelect backend [1-2] (default: 1): `);
     const backendChoice = backendAnswer.trim() || '1';
 
     let selectedBackend;
     let isLocalBackend = false;
 
     if (backendChoice === '2') {
-      selectedBackend = REMOTE_BACKENDS.stage;
-    } else if (backendChoice === '3') {
       selectedBackend = REMOTE_BACKENDS.local;
       isLocalBackend = true;
     } else {
@@ -196,7 +185,7 @@ async function main() {
           `      ${c.dim}Requires local PostgreSQL server or Docker container running.${c.reset}`,
       );
       console.log(
-        `  ${c.cyan}[2] Remote Cloud Database${c.reset} (${c.dim}Supabase / Cloud PostgreSQL${c.reset})\n` +
+        `  ${c.cyan}[2] Remote Cloud Database${c.reset} (${c.dim}STAGE_DATABASE_URL, e.g. the VPS database over an SSH tunnel${c.reset})\n` +
           `      ${c.dim}Connects local backend directly to the cloud database.${c.reset}`,
       );
       console.log(`  ${c.magenta}[3] Custom PostgreSQL Connection String${c.reset}`);

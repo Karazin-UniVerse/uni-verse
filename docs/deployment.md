@@ -64,6 +64,11 @@ GOOGLE_ALLOWED_DOMAINS=karazin.ua,student.karazin.ua
 
 Add the `GRIP_*` and `GEMINI_API_KEYS` values from `.env.example` when the Grip
 gateway runs on this server. Ask the Project coordinator for private values.
+Leave out `GRIP_TRUSTED_PROXY_ADDRESSES`: `docker-compose.yml` sets it so that
+the backend trusts Caddy, which passes the client IP from Cloudflare's
+`CF-Connecting-IP` header. Caddy accepts that header only from Cloudflare's
+ranges, listed in `deploy/Caddyfile`; update them when
+[Cloudflare's list](https://www.cloudflare.com/ips/) changes.
 
 ## One-time server setup
 
@@ -71,9 +76,10 @@ gateway runs on this server. Ask the Project coordinator for private values.
    SSH port, `80` and `443` in UFW.
 2. Create `/opt/universe/.env` (mode `600`) as above.
 3. In Cloudflare, add a Configuration Rule that sets SSL to **Full (strict)**
-   for `universemvp.tech`, `www.universemvp.tech` and `api.universemvp.tech`
-   (keep the zone-wide mode: other hosts such as `moodle` have their own
-   origins), create an Origin certificate for `universemvp.tech` and `*.universemvp.tech`, and save it as
+   for `universemvp.tech`, `www.universemvp.tech` and `api.universemvp.tech`.
+   Keep the zone-wide mode at **Full**: zone-wide strict mode would break
+   `moodle`, whose origin certificate has expired. Create an Origin
+   certificate for `universemvp.tech` and `*.universemvp.tech`, and save it as
    `/opt/universe/certs/origin.pem` and `/opt/universe/certs/origin.key`
    (mode `600`). Point the `universemvp.tech`, `www.universemvp.tech` (redirects
    to the apex) and `api.universemvp.tech` records (proxied) to the server.
