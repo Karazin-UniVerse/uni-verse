@@ -150,9 +150,9 @@ export function useTimetableDraft({
 
       setDraftResult(result);
       setSelectedCandidateIndex(0);
-    } catch (failure) {
+    } catch (error) {
       setDraftResult(null);
-      onError(describeGenerationError(failure, formatMessage));
+      onError(describeGenerationError(error, formatMessage));
     }
   }, [canGenerate, formatMessage, generateMutation, onError]);
 
@@ -275,9 +275,9 @@ export function useTimetableDraft({
           },
       );
       setAdjustingState(null);
-    } catch (failure) {
+    } catch (error) {
       if (adjustTokenRef.current === requestToken) {
-        setAdjustmentError(describeAdjustError(failure, formatMessage));
+        setAdjustmentError(describeAdjustError(error, formatMessage));
       }
     } finally {
       if (adjustTokenRef.current === requestToken) {
