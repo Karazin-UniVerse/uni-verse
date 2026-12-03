@@ -182,7 +182,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-8);
-  padding-top: 16px;
+  padding-top: 24px;
   margin-top: 18px;
   border-top: 1px solid var(--card-border);
   flex-wrap: wrap;
@@ -242,6 +242,9 @@
 .ownerRole {
   font-size: 11px;
   color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cardActions {
