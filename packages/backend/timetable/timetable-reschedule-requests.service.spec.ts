@@ -224,6 +224,62 @@ describe('TimetableRescheduleRequestsService', () => {
     expect(rescheduling.apply).not.toHaveBeenCalled();
   });
 
+  it('matches JSON-serialized Date fields and arrays in sourceContext on approval', async () => {
+    const eventDate = new Date('2026-10-12T00:00:00.000Z');
+    const startDate = new Date('2026-09-01T00:00:00.000Z');
+
+    tx.timetableRescheduleRequest.findUnique.mockResolvedValue({
+      ...baseRequest,
+      occurrences: [
+        {
+          ...baseRequest.occurrences[0],
+          sourceContext: {
+            id: 'event-1',
+            date: eventDate.toISOString(),
+            timetableVersion: {
+              semesterCalendar: { startDate: startDate.toISOString() },
+              automaticMakeupDates: ['2026-10-17'],
+            },
+          },
+        },
+      ],
+    });
+    tx.timetableEvent.findMany.mockResolvedValue([
+      {
+        id: 'event-1',
+        date: eventDate,
+        optionalUnused: undefined,
+        timetableVersion: {
+          semesterCalendar: { startDate },
+          automaticMakeupDates: ['2026-10-17'],
+        },
+      },
+    ]);
+    tx.timetableRescheduleRequest.update.mockResolvedValue({
+      ...baseRequest,
+      status: 'APPROVED',
+      decidedAt: new Date('2026-10-02T10:00:00.000Z'),
+    });
+    rescheduling.buildProposal.mockResolvedValueOnce({
+      changes: [
+        {
+          eventId: 'event-1',
+          oldDate: '2027-10-04',
+          oldPair: 1,
+          newDate: '2027-10-05',
+          newPair: 2,
+        },
+      ],
+    });
+
+    await expect(
+      service.approve('request-1', 'admin-1'),
+    ).resolves.toMatchObject({
+      status: 'APPROVED',
+    });
+    expect(rescheduling.apply).toHaveBeenCalledTimes(1);
+  });
+
   it.each([new BadRequestException('stale'), new ForbiddenException('stale')])(
     'turns a stale proposal failure on approval into a 409',
     async (failure) => {
