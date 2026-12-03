@@ -59,6 +59,21 @@ const withoutId = (ids: ReadonlySet<string>, id: string): Set<string> => {
 const isTemporaryRow = (id: string, tempRowIds: ReadonlySet<string>): boolean =>
   tempRowIds.has(id) || id.startsWith('row-');
 
+// Backend assignment updates serialize on a timetable write lock, so mutations run one at a time.
+const runSequentially = <T>(items: Iterable<T>, task: (item: T) => Promise<void>): Promise<void> =>
+  [...items].reduce<Promise<void>>(
+    (chain, item) => chain.then(() => task(item)),
+    Promise.resolve(),
+  );
+
+const replaceRowId = (rows: WorkloadRow[], previousId: string, nextId?: string): WorkloadRow[] => {
+  if (!nextId) {
+    return rows;
+  }
+
+  return rows.map((row) => (row.id === previousId ? { ...row, id: nextId } : row));
+};
+
 const formatSaveError = (failure: unknown, formatMessage: FormatMessage): string => {
   if (failure instanceof Error && failure.message) {
     return formatMessage('timetable.saveWorkloadErrorDetail', { message: failure.message });
@@ -230,16 +245,16 @@ export function useWorkloadEditor({
         return false;
       }
 
-      for (const id of snapshot.deletedRowIds) {
+      await runSequentially(snapshot.deletedRowIds, async (id) => {
         await timetableApi.deleteTeachingAssignment(id);
         updateDraft((current, currentRows) => ({
           ...current,
           rows: currentRows,
           deletedRowIds: withoutId(current.deletedRowIds, id),
         }));
-      }
+      });
 
-      for (const row of dirtyRows) {
+      await runSequentially(dirtyRows, async (row) => {
         const payload = toAssignmentPayload(row, targetPlanId);
 
         if (isTemporaryRow(row.id, snapshot.tempRowIds)) {
@@ -248,23 +263,21 @@ export function useWorkloadEditor({
 
           updateDraft((current, currentRows) => ({
             ...current,
-            rows: createdId
-              ? currentRows.map((existing) =>
-                  existing.id === row.id ? { ...existing, id: createdId } : existing,
-                )
-              : currentRows,
+            rows: replaceRowId(currentRows, row.id, createdId),
             dirtyRowIds: withoutId(current.dirtyRowIds, row.id),
             tempRowIds: withoutId(current.tempRowIds, row.id),
           }));
-        } else {
-          await timetableApi.updateTeachingAssignment(row.id, payload);
-          updateDraft((current, currentRows) => ({
-            ...current,
-            rows: currentRows,
-            dirtyRowIds: withoutId(current.dirtyRowIds, row.id),
-          }));
+
+          return;
         }
-      }
+
+        await timetableApi.updateTeachingAssignment(row.id, payload);
+        updateDraft((current, currentRows) => ({
+          ...current,
+          rows: currentRows,
+          dirtyRowIds: withoutId(current.dirtyRowIds, row.id),
+        }));
+      });
 
       return true;
     },
@@ -284,8 +297,8 @@ export function useWorkloadEditor({
 
     try {
       return await saveMutation.mutateAsync(planId);
-    } catch (failure) {
-      onError(formatSaveError(failure, formatMessage));
+    } catch (error) {
+      onError(formatSaveError(error, formatMessage));
 
       return false;
     }
