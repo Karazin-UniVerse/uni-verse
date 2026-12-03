@@ -107,3 +107,5 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/deploy.yml
+    # Without inherit, the called job gets empty secrets even from its own `develop` environment.
+    secrets: inherit
