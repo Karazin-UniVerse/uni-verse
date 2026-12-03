@@ -4,7 +4,8 @@
   gap: var(--space-8);
   min-width: 0;
 
-  p {
+  p,
+  output {
     margin: 0;
     font-size: var(--font-xs);
   }
