@@ -165,7 +165,7 @@ pnpm grip:remove
 
 - **Branches & PRs:** Working PRs target `develop` (never `main`); for stacked PRs (`gh stack`), the first PR targets `develop` and each later PR targets the branch below it. Use Conventional Commits, include the ticket code in the title (e.g. `RS-258: ...`), link the Notion task, and attach visual evidence for UI changes.
 - **Git Hooks:** Husky runs Oxlint, Stylelint, Prettier, and syncs `GEMINI.md` / `.claude/skills/` on commit; pushing runs the mandatory [Grip pre-push quiz](docs/grip.md) (`pnpm grip:setup`).
-- **CI & Quality Gates:** GitHub Actions runs CI, CodeQL, SonarCloud, Code Freeze checks, and Cloud Run deployments. Quality bars live in [CONSTRAINTS.md](CONSTRAINTS.md).
+- **CI & Quality Gates:** GitHub Actions runs CI, CodeQL, SonarCloud, Code Freeze checks, and VPS deployments. Quality bars live in [CONSTRAINTS.md](CONSTRAINTS.md).
 - **Engineering Rules & Skills:** Canonical rules live in [AGENTS.md](AGENTS.md) and `docs/ai/`; shared skills live in `.agents/skills/`.
 
 ---
@@ -178,7 +178,7 @@ pnpm grip:remove
 | [CONTRIBUTING.md](CONTRIBUTING.md)         | Branching, merge criteria, Code Freeze & release cycle        |
 | [CONSTRAINTS.md](CONSTRAINTS.md)           | Enforced repository quality bars and security constraints     |
 | [docs/ai/workflow.md](docs/ai/workflow.md) | Git workflow, stacked PRs, PR metadata & pre-commit checklist |
-| [docs/deployment.md](docs/deployment.md)   | Google Cloud Run deployment & GitHub Actions setup            |
+| [docs/deployment.md](docs/deployment.md)   | VPS deployment & GitHub Actions setup                         |
 | [docs/grip.md](docs/grip.md)               | Mandatory Grip interactive pre-push quiz setup                |
 | [docs/graphify.md](docs/graphify.md)       | Local codebase structural knowledge graphs                    |
 | [docs/knip.md](docs/knip.md)               | Unused-code and dependency auditing                           |

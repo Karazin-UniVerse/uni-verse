@@ -6,7 +6,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: cloud-run-develop
+  group: vps-develop
   cancel-in-progress: false
   queue: max
 
@@ -20,15 +20,12 @@ jobs:
       url: ${{ vars.FRONTEND_URL }}
     permissions:
       contents: read
-      id-token: write
+      packages: write
     env:
-      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-      GCP_REGION: ${{ vars.GCP_REGION }}
-      GCP_ARTIFACT_REPOSITORY: ${{ vars.GCP_ARTIFACT_REPOSITORY }}
-      GCP_BACKEND_SERVICE: ${{ vars.GCP_BACKEND_SERVICE }}
-      GCP_FRONTEND_SERVICE: ${{ vars.GCP_FRONTEND_SERVICE }}
-      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-      GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      VPS_HOST: ${{ vars.VPS_HOST }}
+      VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT }}
+      VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
       NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
       FRONTEND_URL: ${{ vars.FRONTEND_URL }}
       GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
@@ -43,11 +40,16 @@ jobs:
 
       - name: Validate deployment configuration
         run: |
-          for variable in GCP_PROJECT_ID GCP_REGION GCP_ARTIFACT_REPOSITORY \
-            GCP_BACKEND_SERVICE GCP_FRONTEND_SERVICE GCP_WORKLOAD_IDENTITY_PROVIDER \
-            GCP_DEPLOY_SERVICE_ACCOUNT NEXT_PUBLIC_API_URL FRONTEND_URL; do
+          for variable in VPS_HOST VPS_SSH_PORT VPS_KNOWN_HOSTS VPS_SSH_KEY NEXT_PUBLIC_API_URL FRONTEND_URL; do
             if [[ -z "${!variable}" ]]; then
-              echo "::error::Missing develop environment variable: $variable"
+              echo "::error::Missing develop environment variable or secret: $variable"
+              exit 1
+            fi
+          done
+
+          for variable in NEXT_PUBLIC_API_URL FRONTEND_URL GOOGLE_CLIENT_ID CORS_ALLOWED_ORIGINS; do
+            if [[ "${!variable}" == *$'\n'* || "${!variable}" == *$'\r'* ]]; then
+              echo "::error::$variable must be a single line."
               exit 1
             fi
           done
@@ -63,11 +65,6 @@ jobs:
           fi
 
           if [[ -n "$CORS_ALLOWED_ORIGINS" ]]; then
-            if [[ "$CORS_ALLOWED_ORIGINS" == *'|'* ]]; then
-              echo '::error::CORS_ALLOWED_ORIGINS must not contain the | character.'
-              exit 1
-            fi
-
             node -e '
               const raw = process.env.CORS_ALLOWED_ORIGINS || "";
               for (const entry of raw.split(",").map((item) => item.trim()).filter(Boolean)) {
@@ -86,9 +83,7 @@ jobs:
             '
           fi
 
-          registry="${GCP_REGION}-docker.pkg.dev"
-          image_prefix="${registry}/${GCP_PROJECT_ID}/${GCP_ARTIFACT_REPOSITORY}"
-          echo "REGISTRY=$registry" >> "$GITHUB_ENV"
+          image_prefix="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "BACKEND_IMAGE=${image_prefix}/backend:${GITHUB_SHA}" >> "$GITHUB_ENV"
           echo "FRONTEND_IMAGE=${image_prefix}/frontend:${GITHUB_SHA}" >> "$GITHUB_ENV"
 
@@ -106,141 +101,55 @@ jobs:
             --build-arg NEXT_PUBLIC_FEATURE_PANEL=true \
             --tag "$FRONTEND_IMAGE" .
 
-      - name: Authenticate to Google Cloud
-        uses: google-github-actions/auth@v3
-        with:
-          project_id: ${{ env.GCP_PROJECT_ID }}
-          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ env.GCP_DEPLOY_SERVICE_ACCOUNT }}
-
-      - name: Set up Google Cloud CLI
-        uses: google-github-actions/setup-gcloud@v3
-
       - name: Push images
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gcloud auth configure-docker "$REGISTRY" --quiet
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$BACKEND_IMAGE"
           docker push "$FRONTEND_IMAGE"
 
-      - name: Update services and check availability
+      - name: Deploy to VPS and check availability
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ensure_develop_fresh() {
-            latest_sha="$(git ls-remote origin refs/heads/develop | cut -f1)"
-            if [[ "$latest_sha" != "$GITHUB_SHA" ]]; then
-              echo "::notice::develop has advanced ($latest_sha != $GITHUB_SHA); skipping obsolete deployment."
-              exit 0
-            fi
-          }
-
-          ensure_develop_fresh
-
-          backend_digest="$(gcloud artifacts docker images describe "$BACKEND_IMAGE" \
-            --project="$GCP_PROJECT_ID" --format='value(image_summary.digest)')"
-          frontend_digest="$(gcloud artifacts docker images describe "$FRONTEND_IMAGE" \
-            --project="$GCP_PROJECT_ID" --format='value(image_summary.digest)')"
-          [[ "$backend_digest" == sha256:* && "$frontend_digest" == sha256:* ]]
-
-          snapshot_traffic() {
-            gcloud run services describe "$1" \
-              --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
-              --format='json(status.traffic)' |
-              node -e '
-                const fs = require("node:fs");
-                const targets = JSON.parse(fs.readFileSync(0, "utf8")).status.traffic;
-                const revisions = new Map();
-                for (const target of targets) {
-                  if (!target.percent) continue;
-                  if (!target.revisionName) throw new Error("Traffic target has no resolved revision");
-                  revisions.set(target.revisionName, (revisions.get(target.revisionName) || 0) + target.percent);
-                }
-                if ([...revisions.values()].reduce((sum, percent) => sum + percent, 0) !== 100) {
-                  throw new Error("Traffic allocation must total 100 percent");
-                }
-                console.log([...revisions].map(([revision, percent]) => `${revision}=${percent}`).join(","));
-              '
-          }
-
-          backend_traffic="$(snapshot_traffic "$GCP_BACKEND_SERVICE")"
-          frontend_traffic="$(snapshot_traffic "$GCP_FRONTEND_SERVICE")"
-          backend_switched=false
-          frontend_switched=false
-
-          recover_traffic() {
-            status=$?
-            trap - EXIT
-            if (( status != 0 )); then
-              if [[ "$frontend_switched" == true ]]; then
-                gcloud run services update-traffic "$GCP_FRONTEND_SERVICE" \
-                  --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
-                  --to-revisions="$frontend_traffic" --quiet ||
-                  echo "::error::Failed to restore traffic for $GCP_FRONTEND_SERVICE; manual recovery required."
-              fi
-              if [[ "$backend_switched" == true ]]; then
-                gcloud run services update-traffic "$GCP_BACKEND_SERVICE" \
-                  --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
-                  --to-revisions="$backend_traffic" --quiet ||
-                  echo "::error::Failed to restore traffic for $GCP_BACKEND_SERVICE; manual recovery required."
-              fi
-              echo '::warning::Traffic recovery does not undo database schema changes.'
-            fi
-            exit "$status"
-          }
-          trap recover_traffic EXIT
-
-          revision_suffix="ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          backend_revision="${GCP_BACKEND_SERVICE}-${revision_suffix}"
-          frontend_revision="${GCP_FRONTEND_SERVICE}-${revision_suffix}"
-
-          for rev in "$backend_revision" "$frontend_revision"; do
-            if (( ${#rev} > 63 )); then
-              echo "::error::Generated revision name exceeds 63 characters ($rev, length: ${#rev}). Shorten service name."
-              exit 1
-            fi
-          done
-
-          backend_env="FRONTEND_URL=$FRONTEND_URL"
-          if [[ -n "$GOOGLE_CLIENT_ID" ]]; then
-            backend_env+=",GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID"
+          latest_sha="$(git ls-remote origin refs/heads/develop | cut -f1)"
+          if [[ "$latest_sha" != "$GITHUB_SHA" ]]; then
+            echo "::notice::develop has advanced ($latest_sha != $GITHUB_SHA); skipping obsolete deployment."
+            exit 0
           fi
-          backend_env="^|^${backend_env//,/|}|CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS"
 
-          gcloud run services update "$GCP_BACKEND_SERVICE" \
-            --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
-            --image="${BACKEND_IMAGE%:*}@${backend_digest}" \
-            --revision-suffix="$revision_suffix" --no-traffic \
-            --update-env-vars="$backend_env" --quiet
-          ensure_develop_fresh
-          backend_switched=true
-          gcloud run services update-traffic "$GCP_BACKEND_SERVICE" \
-            --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
-            --to-revisions="${backend_revision}=100" --quiet
+          ssh_dir="$(mktemp -d)"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          (umask 077 && printf '%s\n' "$VPS_SSH_KEY" > "$ssh_dir/key")
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+
+          # The server key is restricted to deploy/deploy.sh, which takes the SHA and reads these lines.
+          printf '%s\n' \
+            "GHCR_USER=$GITHUB_ACTOR" \
+            "GHCR_TOKEN=$GHCR_TOKEN" \
+            "FRONTEND_URL=$FRONTEND_URL" \
+            "NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL" \
+            "GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" \
+            "CORS_ALLOWED_ORIGINS=$CORS_ALLOWED_ORIGINS" |
+            ssh -i "$ssh_dir/key" -p "$VPS_SSH_PORT" \
+              -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+              "root@$VPS_HOST" "$GITHUB_SHA"
 
           curl --fail --silent --show-error --location \
             --connect-timeout 10 --max-time 60 --retry 3 \
             --output /dev/null "${NEXT_PUBLIC_API_URL}/"
-
-          gcloud run services update "$GCP_FRONTEND_SERVICE" \
-            --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
-            --image="${FRONTEND_IMAGE%:*}@${frontend_digest}" \
-            --revision-suffix="$revision_suffix" --no-traffic \
-            --update-env-vars="NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL" --quiet
-          ensure_develop_fresh
-          frontend_switched=true
-          gcloud run services update-traffic "$GCP_FRONTEND_SERVICE" \
-            --project="$GCP_PROJECT_ID" --region="$GCP_REGION" \
-            --to-revisions="${frontend_revision}=100" --quiet
 
           curl --fail --silent --show-error --location \
             --connect-timeout 10 --max-time 60 --retry 3 \
             --output /dev/null "${FRONTEND_URL}/"
 
           {
-            echo '## Cloud Run deployment'
+            echo '## VPS deployment'
             echo "Commit: $GITHUB_SHA"
             echo "Frontend: $FRONTEND_URL"
             echo "Backend: $NEXT_PUBLIC_API_URL"
-            echo "Backend revision: $backend_revision"
-            echo "Frontend revision: $frontend_revision"
-            echo "Backend image: ${BACKEND_IMAGE%:*}@${backend_digest}"
-            echo "Frontend image: ${FRONTEND_IMAGE%:*}@${frontend_digest}"
+            echo "Backend image: $BACKEND_IMAGE"
+            echo "Frontend image: $FRONTEND_IMAGE"
           } >> "$GITHUB_STEP_SUMMARY"

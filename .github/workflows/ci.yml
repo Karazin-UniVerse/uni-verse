@@ -102,8 +102,8 @@ jobs:
 
   deploy:
     needs: quality
-    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && vars.GCP_DEPLOY_ENABLED == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop' && vars.VPS_DEPLOY_ENABLED == 'true'
     permissions:
       contents: read
-      id-token: write
+      packages: write
     uses: ./.github/workflows/deploy.yml
