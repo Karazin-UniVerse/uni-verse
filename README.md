@@ -40,7 +40,7 @@ pnpm dev:https
 
 The wizard configures your environment and starts the right servers:
 
-- **Frontend-only** (`https://api.universemvp.tech` or direct Cloud Run) — develops UI against live Moodle data over local self-signed HTTPS without local NestJS or PostgreSQL. Use `pnpm dev:select` if you prefer plain HTTP.
+- **Frontend-only** (`https://api.universemvp.tech`) — develops UI against live Moodle data over local self-signed HTTPS without local NestJS or PostgreSQL. Use `pnpm dev:select` if you prefer plain HTTP.
 - **Fullstack** (`http://localhost:3001`) — writes `.env` and `packages/backend/.env`, generates Prisma Client (`pnpm db:generate`), optionally syncs the schema (`pnpm db:migrate`), and runs `pnpm dev` over HTTP.
 
 | Service           | Local URL                                        | Notes                                                    |
@@ -183,3 +183,7 @@ pnpm grip:remove
 | [docs/graphify.md](docs/graphify.md)       | Local codebase structural knowledge graphs                    |
 | [docs/knip.md](docs/knip.md)               | Unused-code and dependency auditing                           |
 | [docs/context7.md](docs/context7.md)       | Context7 MCP setup for library documentation                  |
+
+## Sponsors
+
+UniVerse runs on a server provided free of charge by [BlueServers](https://blueservers.com/free-dedicated-server) through their program for education and research projects. Thank you for supporting our student team!

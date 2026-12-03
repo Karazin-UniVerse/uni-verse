@@ -22,6 +22,9 @@ services:
     image: ghcr.io/karazin-universe/uni-verse/backend:${IMAGE_TAG:?}
     restart: unless-stopped
     env_file: [.env, ci.env]
+    environment:
+      # Caddy reaches the backend from a private Docker address and sends the real client IP in X-Forwarded-For.
+      GRIP_TRUSTED_PROXY_ADDRESSES: loopback,uniquelocal
     depends_on:
       db:
         condition: service_healthy
