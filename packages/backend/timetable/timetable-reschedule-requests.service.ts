@@ -65,6 +65,30 @@ function toResponse(record: RequestRecord): RescheduleRequestResponse {
   };
 }
 
+function normalizeJsonValue(value: unknown): unknown {
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(normalizeJsonValue);
+  }
+
+  if (value !== null && typeof value === 'object') {
+    const normalized: Record<string, unknown> = {};
+
+    for (const [key, entryValue] of Object.entries(value)) {
+      if (entryValue !== undefined) {
+        normalized[key] = normalizeJsonValue(entryValue);
+      }
+    }
+
+    return normalized;
+  }
+
+  return value;
+}
+
 async function sourceContext(
   tx: Prisma.TransactionClient,
   eventIds: string[],
@@ -120,7 +144,7 @@ async function sourceContext(
   return new Map(
     events.map((event) => [
       event.id,
-      JSON.parse(JSON.stringify(event)) as Prisma.InputJsonValue,
+      normalizeJsonValue(event) as Prisma.InputJsonValue,
     ]),
   );
 }
