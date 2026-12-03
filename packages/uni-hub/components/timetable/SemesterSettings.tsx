@@ -61,15 +61,17 @@ const getSemesterStatusMessage = ({
   return formatMessage('timetable.semesterUnsaved');
 };
 
+type SemesterSettingsProps = {
+  academicYear: string;
+  semester: number;
+  onReadyChange: (ready: boolean) => void;
+};
+
 export function SemesterSettings({
   academicYear,
   semester,
   onReadyChange,
-}: {
-  academicYear: string;
-  semester: number;
-  onReadyChange: (ready: boolean) => void;
-}): React.JSX.Element {
+}: Readonly<SemesterSettingsProps>): React.JSX.Element {
   const { formatMessage, localeTag } = useLanguage();
   const id = useId();
   const queryClient = useQueryClient();
@@ -183,13 +185,11 @@ export function SemesterSettings({
       ) : (
         <>
           {valid && weekCount < DEFAULT_NOMINAL_WEEKS && (
-            <p id={`${id}-saturdays`} className={styles.status} role="status">
+            <output id={`${id}-saturdays`} className={styles.status}>
               {formatMessage('timetable.shortSemesterSaturdays')}
-            </p>
+            </output>
           )}
-          <p className={ready ? styles.ready : styles.status} role="status">
-            {status}
-          </p>
+          <output className={ready ? styles.ready : styles.status}>{status}</output>
         </>
       )}
       {!isLoadError && dirty && (
