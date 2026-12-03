@@ -14,6 +14,8 @@ import { ScheduleEventCard } from './ScheduleEventCard';
 import type { ScheduleViewProps } from './SchedulePreview.types';
 import styles from './SchedulePreview.module.scss';
 
+type PreviewDay = (typeof PREVIEW_DAYS)[number];
+
 export const ScheduleDayAgenda: React.FC<ScheduleViewProps> = ({
   slots,
   academicGroups,
@@ -24,11 +26,10 @@ export const ScheduleDayAgenda: React.FC<ScheduleViewProps> = ({
   const { formatMessage, localeTag } = useLanguage();
   const baseId = useId();
   const tabsRef = useRef<HTMLDivElement>(null);
-  const [chosenDay, setChosenDay] = useState<number | null>(null);
+  const [chosenDay, setChosenDay] = useState<PreviewDay | null>(null);
   const firstBusyDay =
     PREVIEW_DAYS.find((day) => countDayEvents(slots, day) > 0) ?? PREVIEW_DAYS[0];
-  const isValidChosenDay = chosenDay !== null && PREVIEW_DAYS.some((day) => day === chosenDay);
-  const activeDay = isValidChosenDay ? chosenDay : firstBusyDay;
+  const activeDay = chosenDay ?? firstBusyDay;
   const dayPairs = PREVIEW_PAIRS.filter(
     (pair) => (slots.get(`${activeDay}-${pair}`)?.length ?? 0) > 0,
   );

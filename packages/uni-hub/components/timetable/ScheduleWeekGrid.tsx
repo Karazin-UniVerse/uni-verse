@@ -16,12 +16,7 @@ export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
   const { formatMessage } = useLanguage();
 
   return (
-    <div
-      className={styles.weekGrid}
-      role="region"
-      tabIndex={0}
-      aria-label={formatMessage('timetable.previewTitle')}
-    >
+    <section className={styles.weekGrid} aria-label={formatMessage('timetable.previewTitle')}>
       <table>
         <thead>
           <tr>
@@ -85,6 +80,6 @@ export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
           })}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 };
