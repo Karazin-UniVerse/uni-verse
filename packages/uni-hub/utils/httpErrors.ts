@@ -6,6 +6,6 @@ export function hasHttpStatus(failure: unknown, status: number): boolean {
 
   return (
     failure.message.includes(`(HTTP ${status})`) ||
-    new RegExp(`\\bHTTP error ${status}(?::|\\s|$)`).test(failure.message)
+    new RegExp(String.raw`\bHTTP error ${status}(?::|\s|$)`).test(failure.message)
   );
 }
