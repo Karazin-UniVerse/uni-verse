@@ -158,11 +158,7 @@ export class OpportunitiesService {
   /** Lists saved opportunities, with last-published summaries for unavailable entries. */
   async getFavorites(
     userId: string,
-    userRoles: string[] = [],
   ): Promise<(OpportunityWithOwner | UnavailableOpportunity)[]> {
-    const isModerator =
-      userRoles.includes(Role.OPPORTUNITIES_MODERATOR) &&
-      (await this.hasCurrentModeratorRole(userId));
     const favorites = await this.prisma.opportunityFavorite.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -174,7 +170,7 @@ export class OpportunitiesService {
     });
 
     return favorites.map(({ opportunity }) =>
-      opportunity.status === OpportunityStatus.PUBLISHED || isModerator
+      opportunity.status === OpportunityStatus.PUBLISHED
         ? opportunity
         : unavailableOpportunity(opportunity),
     );

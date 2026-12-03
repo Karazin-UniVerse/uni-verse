@@ -68,24 +68,22 @@ describe('OpportunitiesController', () => {
       expect(() => controller.getFavorites('')).toThrow(ForbiddenException);
     });
 
-    it('delegates with default empty roles when res is omitted', async () => {
+    it('delegates when res is omitted', async () => {
       (service.getFavorites as jest.Mock).mockResolvedValue([]);
 
       await expect(controller.getFavorites('user1')).resolves.toEqual([]);
-      expect(service.getFavorites).toHaveBeenCalledWith('user1', []);
+      expect(service.getFavorites).toHaveBeenCalledWith('user1');
     });
 
-    it('forwards roles and sets private Cache-Control header', async () => {
+    it('sets private Cache-Control header', async () => {
       const mockRes = createMockResponse();
 
       (service.getFavorites as jest.Mock).mockResolvedValue([{ id: 'opp1' }]);
 
-      await expect(
-        controller.getFavorites('user1', ['OPPORTUNITIES_MODERATOR'], mockRes),
-      ).resolves.toEqual([{ id: 'opp1' }]);
-      expect(service.getFavorites).toHaveBeenCalledWith('user1', [
-        'OPPORTUNITIES_MODERATOR',
+      await expect(controller.getFavorites('user1', mockRes)).resolves.toEqual([
+        { id: 'opp1' },
       ]);
+      expect(service.getFavorites).toHaveBeenCalledWith('user1');
       expect(mockRes.setHeader).toHaveBeenCalledWith(
         CACHE_CONTROL_HEADER,
         PRIVATE_CACHE_CONTROL,
