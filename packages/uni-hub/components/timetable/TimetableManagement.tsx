@@ -31,7 +31,7 @@ export const TimetableManagement: React.FC<TimetableManagementProps> = ({
   initialPlanId = '',
 }): React.JSX.Element => {
   const { formatMessage } = useLanguage();
-  const [chosenPlanId, setPlanId] = useState(initialPlanId);
+  const [chosenPlanId, setChosenPlanId] = useState(initialPlanId);
   const [calendarReady, setCalendarReady] = useState(false);
   const [compactSaturdays, setCompactSaturdays] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +74,7 @@ export const TimetableManagement: React.FC<TimetableManagementProps> = ({
       setCalendarReady(false);
       clearWorkload();
       resetDraft();
-      setPlanId(id);
+      setChosenPlanId(id);
     },
     [clearWorkload, planId, resetDraft],
   );
