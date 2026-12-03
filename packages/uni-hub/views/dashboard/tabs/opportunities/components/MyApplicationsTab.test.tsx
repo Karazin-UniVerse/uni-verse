@@ -118,6 +118,15 @@ describe('MyApplicationsTab component', () => {
     },
   );
 
+  it('should link the opportunity title to its details page', () => {
+    renderMyApplicationsTab();
+
+    expect(screen.getByRole('link', { name: 'Frontend Intern' })).toHaveAttribute(
+      'href',
+      '/opportunities/opp-1',
+    );
+  });
+
   it('should render list of user applications with opportunity title and status badge', () => {
     renderMyApplicationsTab();
 
@@ -166,6 +175,7 @@ describe('MyApplicationsTab component', () => {
       ],
     });
 
+    expect(screen.queryByRole('link', { name: 'Last published title' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Last published title' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Тимчасово недоступна');
     expect(screen.getByText('Оплачувана')).toBeInTheDocument();

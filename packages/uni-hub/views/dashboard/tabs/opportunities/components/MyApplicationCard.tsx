@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Button } from '@una';
+import Link from 'next/link';
 import {
   MAX_APPLICATION_REAPPLIES,
   OPPORTUNITY_APP_STATUS,
@@ -30,6 +31,7 @@ import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { ContactTags } from '@ui';
 import { ApplicationStatusBadge } from './ApplicationStatusBadge';
 import { OpportunityUnavailableNotice } from './OpportunityUnavailableNotice';
+import { getOpportunityHref } from '@uni-hub/views/dashboard/routes';
 import styles from '../../OpportunitiesTab.module.scss';
 
 export interface MyApplicationCardProps {
@@ -46,6 +48,16 @@ export function MyApplicationCard({
   const record = application.opportunity;
   const unavailable = record && isUnavailableOpportunity(record) ? record : undefined;
   const opportunity = record && !isUnavailableOpportunity(record) ? record : undefined;
+
+  const title = record?.title || formatMessage('opportunities.myApplications.defaultTitle');
+  const titleContent = opportunity ? (
+    <Link href={getOpportunityHref(opportunity.id)} className={styles.applicationTitleLink}>
+      {title}
+    </Link>
+  ) : (
+    title
+  );
+
   const paymentType = record?.paymentType;
   const isWithdrawable = isWithdrawableApplicationStatus(application.status);
   const isReapplyBlocked =
@@ -85,9 +97,7 @@ export function MyApplicationCard({
           </div>
 
           {unavailable && <OpportunityUnavailableNotice availability={unavailable.availability} />}
-          <h3 className={styles.applicationTitle}>
-            {record?.title || formatMessage('opportunities.myApplications.defaultTitle')}
-          </h3>
+          <h3 className={styles.applicationTitle}>{titleContent}</h3>
 
           {opportunity?.owner && (
             <div className={styles.authorStrip}>

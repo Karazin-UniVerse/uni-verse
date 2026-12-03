@@ -648,6 +648,24 @@
   line-height: 1.35;
 }
 
+.applicationTitleLink {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--border-radius-small);
+  transition: color var(--transition-fast);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--accent-primary);
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
 .applicationTypeCol {
   display: flex;
   align-items: center;
