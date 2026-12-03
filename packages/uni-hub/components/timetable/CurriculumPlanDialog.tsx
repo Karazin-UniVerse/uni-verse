@@ -44,7 +44,7 @@ export const CurriculumPlanDialog: React.FC<CurriculumPlanDialogProps> = ({
   const isSaving = createMutation.isPending;
   const studySemester = fields.studySemester ? Number(fields.studySemester) : undefined;
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
+  const handleSubmit = async (event: React.SubmitEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
 
     if (createMutation.isPending) {
