@@ -22,12 +22,14 @@ import { UserService } from '../user/user.service';
 
 describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
   const testDbUrl = process.env.TIMETABLE_TEST_DATABASE_URL;
+  const dbName = testDbUrl
+    ? new URL(testDbUrl).pathname.replace(/^\//, '')
+    : '';
 
-  if (!testDbUrl || new URL(testDbUrl).pathname.replace(/^\//, '') === 'test') {
+  if (!testDbUrl || dbName === 'test') {
     it('requires a dedicated TIMETABLE_TEST_DATABASE_URL not targeting local test DB', () => {
-      throw new Error(
-        'TIMETABLE_TEST_DATABASE_URL must be set to an isolated PostgreSQL database (never "test").',
-      );
+      expect(testDbUrl).toBeTruthy();
+      expect(dbName).not.toBe('test');
     });
 
     return;
