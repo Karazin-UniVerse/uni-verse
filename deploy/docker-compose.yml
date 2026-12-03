@@ -1,0 +1,66 @@
+# Production stack on the VPS. CI deploys it through deploy/deploy.sh; see docs/deployment.md.
+# IMAGE_TAG is the commit SHA exported by deploy.sh. .env holds server secrets, ci.env is written by CI.
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: universe
+      POSTGRES_DB: universe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'universe']
+      interval: 5s
+      retries: 10
+
+  backend:
+    image: ghcr.io/karazin-universe/uni-verse/backend:${IMAGE_TAG:?}
+    restart: unless-stopped
+    env_file: [.env, ci.env]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 10s
+      start_period: 30s
+      retries: 6
+
+  frontend:
+    image: ghcr.io/karazin-universe/uni-verse/frontend:${IMAGE_TAG:?}
+    restart: unless-stopped
+    env_file: [ci.env]
+    depends_on: [backend]
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 10s
+      start_period: 30s
+      retries: 6
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy_data:/data
+    depends_on: [frontend, backend]
+
+volumes:
+  pgdata:
+  caddy_data:

@@ -1,0 +1,15 @@
+# Cloudflare proxies these hosts (Configuration Rule: SSL Full (strict)); certs/ holds the Cloudflare Origin certificate.
+universemvp.tech {
+	tls /certs/origin.pem /certs/origin.key
+	reverse_proxy frontend:3000
+}
+
+www.universemvp.tech {
+	tls /certs/origin.pem /certs/origin.key
+	redir https://universemvp.tech{uri} permanent
+}
+
+api.universemvp.tech {
+	tls /certs/origin.pem /certs/origin.key
+	reverse_proxy backend:3001
+}
