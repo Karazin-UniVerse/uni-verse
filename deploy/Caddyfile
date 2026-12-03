@@ -1,4 +1,4 @@
-# Cloudflare proxies these hosts (SSL mode Full); certs/ holds the Cloudflare Origin certificate.
+# Cloudflare proxies these hosts (Configuration Rule: SSL Full (strict)); certs/ holds the Cloudflare Origin certificate.
 {
 	servers {
 		# Cloudflare edge ranges (https://www.cloudflare.com/ips/). Only requests from them may set the client IP;

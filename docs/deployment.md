@@ -75,9 +75,10 @@ ranges, listed in `deploy/Caddyfile`; update them when
 1. Install Docker (`curl -fsSL https://get.docker.com | sh`) and allow only the
    SSH port, `80` and `443` in UFW.
 2. Create `/opt/universe/.env` (mode `600`) as above.
-3. In Cloudflare, keep the SSL mode at **Full** (zone-wide **Full (strict)**
-   would break `moodle`, whose origin certificate has expired; a Configuration
-   Rule can enable strict mode for our three hosts only), create an Origin
+3. In Cloudflare, add a Configuration Rule that sets SSL to **Full (strict)**
+   for `universemvp.tech`, `www.universemvp.tech` and `api.universemvp.tech`.
+   Keep the zone-wide mode at **Full**: zone-wide strict mode would break
+   `moodle`, whose origin certificate has expired. Create an Origin
    certificate for `universemvp.tech` and `*.universemvp.tech`, and save it as
    `/opt/universe/certs/origin.pem` and `/opt/universe/certs/origin.key`
    (mode `600`). Point the `universemvp.tech`, `www.universemvp.tech` (redirects
