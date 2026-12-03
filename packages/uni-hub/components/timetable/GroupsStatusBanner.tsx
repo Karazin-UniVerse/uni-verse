@@ -13,7 +13,7 @@ export const GroupsStatusBanner: React.FC<GroupsStatusBannerProps> = ({ editor }
   const { formatMessage } = useLanguage();
 
   if (editor.groupsQuery.isPending) {
-    return <p role="status">{formatMessage('timetable.groupsLoading')}</p>;
+    return <output>{formatMessage('timetable.groupsLoading')}</output>;
   }
 
   if (editor.groupsQuery.isError) {
@@ -28,7 +28,7 @@ export const GroupsStatusBanner: React.FC<GroupsStatusBannerProps> = ({ editor }
   }
 
   if (editor.groupsQuery.isSuccess && editor.academicGroups.length === 0) {
-    return <p role="status">{formatMessage('timetable.noGroups')}</p>;
+    return <output>{formatMessage('timetable.noGroups')}</output>;
   }
 
   return null;
