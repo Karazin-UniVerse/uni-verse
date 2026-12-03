@@ -42,9 +42,12 @@ Everything lives in `/opt/universe`:
 | `ci.env`                             | CI     | Public settings from the GitHub `develop` environment       |
 | `.image-tag`                         | CI     | Commit SHA that is live                                     |
 
-Only Caddy publishes ports (80, 443). PostgreSQL, the backend and the frontend
-are reachable only inside the Compose network: Docker bypasses UFW for published
-ports, so do not publish them.
+Only Caddy publishes public ports (80, 443). The backend and the frontend are
+reachable only inside the Compose network: Docker bypasses UFW for published
+ports, so do not publish them. PostgreSQL is bound to `127.0.0.1:5432` on the
+server only, so a database client can reach it through an SSH tunnel (host
+`localhost`, port `5432`, user and database `universe`). Never bind it to
+`0.0.0.0`.
 
 `.env` holds the backend runtime secrets. Compose also reads `POSTGRES_PASSWORD`
 from it:
