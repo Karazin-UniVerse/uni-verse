@@ -73,7 +73,7 @@
   }
 
   @include narrower-than('sm') {
-    padding: 18px 16px;
+    padding: var(--space-16);
   }
 
   &::before {
@@ -192,7 +192,7 @@
   }
 
   @include narrower-than('sm') {
-    padding-top: 18px;
+    padding-top: var(--space-16);
   }
 }
 
