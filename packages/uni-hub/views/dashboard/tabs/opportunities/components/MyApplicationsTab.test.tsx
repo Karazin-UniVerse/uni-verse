@@ -91,7 +91,7 @@ describe('MyApplicationsTab component', () => {
   });
 
   it.each(['', '   ', '@candidate'])(
-    'should show profile emails and only a supplied alternative contact %j',
+    'should show applicant email and only a supplied alternative contact %j without opportunity owner contacts',
     (contactInfo) => {
       renderMyApplicationsTab({
         myApplications: [
@@ -104,16 +104,13 @@ describe('MyApplicationsTab component', () => {
       });
 
       expect(screen.getByText('candidate-profile@example.com')).toBeInTheDocument();
-      expect(screen.getByText('alice@example.com')).toBeInTheDocument();
-      expect(screen.getByText('mentor@example.com')).toBeInTheDocument();
+      expect(screen.queryByText('alice@example.com')).not.toBeInTheDocument();
+      expect(screen.queryByText('mentor@example.com')).not.toBeInTheDocument();
 
       if (contactInfo.trim()) {
         expect(screen.getByText('@candidate')).toBeInTheDocument();
       } else {
-        const contacts = screen.getAllByTitle('Альтернативний контакт');
-
-        expect(contacts).toHaveLength(1);
-        expect(contacts[0]).toHaveTextContent('mentor@example.com');
+        expect(screen.queryByTitle('Альтернативний контакт')).not.toBeInTheDocument();
       }
     },
   );
@@ -141,26 +138,25 @@ describe('MyApplicationsTab component', () => {
     expect(screen.getAllByText(/Подано/i)).toHaveLength(2);
   });
 
-  it('should render opportunity owner details, payment info, motivation, and owner feedback', () => {
+  it('should render motivation, applicant contacts, and owner feedback without owner details or compensation', () => {
     renderMyApplicationsTab();
 
-    expect(screen.getByText('A')).toBeInTheDocument();
-    expect(screen.getByText('Alice Johnson')).toBeInTheDocument();
-    expect(screen.getByText('mentor@example.com')).toBeInTheDocument();
-    expect(screen.getByText('Оплачувана (300$ / month)')).toBeInTheDocument();
+    expect(screen.queryByText('Alice Johnson')).not.toBeInTheDocument();
+    expect(screen.queryByText('alice@example.com')).not.toBeInTheDocument();
+    expect(screen.queryByText('mentor@example.com')).not.toBeInTheDocument();
+    expect(screen.queryByText('Оплачувана (300$ / month)')).not.toBeInTheDocument();
     expect(screen.getByText('Ваш супровідний лист / мотивація:')).toBeInTheDocument();
     expect(screen.getByText('I am passionate about open source and React.')).toBeInTheDocument();
     expect(screen.getAllByText('applicant@example.com')).toHaveLength(2);
 
-    expect(screen.getByText('B')).toBeInTheDocument();
-    expect(screen.getAllByText('bob@example.com')).toHaveLength(2);
-    expect(screen.getByText('lead@example.com')).toBeInTheDocument();
-    expect(screen.getByText('Практика')).toBeInTheDocument();
+    expect(screen.queryByText('bob@example.com')).not.toBeInTheDocument();
+    expect(screen.queryByText('lead@example.com')).not.toBeInTheDocument();
+    expect(screen.queryByText('Практика')).not.toBeInTheDocument();
     expect(screen.getByText(/Відповідь автора пропозиції:/i)).toBeInTheDocument();
     expect(screen.getByText('Reviewing your portfolio right now.')).toBeInTheDocument();
   });
 
-  it('shows the last published title and compensation for an unavailable opportunity', () => {
+  it('shows the last published title and notice for an unavailable opportunity without compensation', () => {
     renderMyApplicationsTab({
       myApplications: [
         {
@@ -178,7 +174,7 @@ describe('MyApplicationsTab component', () => {
     expect(screen.queryByRole('link', { name: 'Last published title' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Last published title' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Тимчасово недоступна');
-    expect(screen.getByText('Оплачувана')).toBeInTheDocument();
+    expect(screen.queryByText('Оплачувана')).not.toBeInTheDocument();
     expect(screen.queryByText('mentor@example.com')).not.toBeInTheDocument();
   });
 

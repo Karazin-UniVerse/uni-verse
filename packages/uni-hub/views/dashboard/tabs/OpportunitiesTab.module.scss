@@ -618,18 +618,8 @@
 
 .applicationHeader {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-16);
-  flex-wrap: wrap;
-}
-
-.applicationMainCol {
-  display: flex;
   flex-direction: column;
   gap: 12px;
-  flex: 1;
-  min-width: 260px;
 }
 
 .applicationBadgeRow {
@@ -664,15 +654,6 @@
     outline: var(--focus-ring-width) solid var(--focus-ring-color);
     outline-offset: var(--focus-ring-offset);
   }
-}
-
-.applicationTypeCol {
-  display: flex;
-  align-items: center;
-
-  // Let the paid pill shrink inside the card
-  min-width: 0;
-  max-width: 100%;
 }
 
 .motivationBox {
