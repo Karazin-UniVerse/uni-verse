@@ -4,7 +4,9 @@
     "rootDir": ".",
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "typeRoots": ["../../packages/backend/node_modules/@types"]
+    "typeRoots": ["../../packages/backend/node_modules/@types"],
+    "types": ["node"]
   },
-  "include": ["types/**/*", "constants/**/*", "utils/**/*"]
+  "include": ["types/**/*", "constants/**/*", "utils/**/*"],
+  "exclude": ["node_modules", "dist"]
 }
