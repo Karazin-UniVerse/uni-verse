@@ -35,27 +35,40 @@ const buildApplication = (paymentDetails: string | null): OpportunityApplication
   updatedAt: '2026-10-10T12:00:00.000Z',
 });
 
-describe('MyApplicationCard paid pill', () => {
+describe('MyApplicationCard', () => {
   beforeEach(() => {
     localStorage.setItem('universe-lang', 'uk');
   });
 
-  it('shows the full long payment text', () => {
+  it('does not show the payment details', () => {
     render(
       withLanguage(
         <MyApplicationCard application={buildApplication(LONG_DETAILS)} onWithdraw={vi.fn()} />,
       ),
     );
 
-    expect(screen.getByText(new RegExp(LONG_DETAILS, 'u'))).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(LONG_DETAILS, 'u'))).not.toBeInTheDocument();
+    expect(screen.getByText('applicant@example.com')).toBeInTheDocument();
   });
 
-  it('shows the paid label without details when none are provided', () => {
+  it('does not show the paid label when no details are provided', () => {
     render(
       withLanguage(<MyApplicationCard application={buildApplication(null)} onWithdraw={vi.fn()} />),
     );
 
-    expect(screen.getByText('Оплачувана')).toBeInTheDocument();
-    expect(screen.queryByText(new RegExp(LONG_DETAILS, 'u'))).not.toBeInTheDocument();
+    expect(screen.queryByText('Оплачувана')).not.toBeInTheDocument();
+    expect(screen.getByText('applicant@example.com')).toBeInTheDocument();
+  });
+
+  it('does not show the owner details', () => {
+    render(
+      withLanguage(
+        <MyApplicationCard application={buildApplication(LONG_DETAILS)} onWithdraw={vi.fn()} />,
+      ),
+    );
+
+    expect(screen.queryByText('mentor@example.com')).not.toBeInTheDocument();
+    expect(screen.queryByText('Alice Johnson')).not.toBeInTheDocument();
+    expect(screen.queryByText('alice@example.com')).not.toBeInTheDocument();
   });
 });
