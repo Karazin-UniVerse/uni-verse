@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 import clsx from 'clsx';
@@ -25,7 +25,38 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
   tooltip,
 }) => {
   const [tooltipPosition, setTooltipPosition] = useState<TooltipPosition | null>(null);
+  const tooltipRef = useRef<HTMLSpanElement | null>(null);
   const tooltipId = useId();
+
+  useLayoutEffect(() => {
+    if (!tooltipPosition || !tooltipRef.current || typeof window === 'undefined') {
+      return;
+    }
+
+    const tooltipWidth = tooltipRef.current.getBoundingClientRect().width;
+
+    if (tooltipWidth <= 0) {
+      return;
+    }
+
+    const clampedLeft =
+      tooltipPosition.side === 'top'
+        ? Math.max(
+            VIEWPORT_PADDING_PX,
+            Math.min(
+              tooltipPosition.left,
+              Math.max(VIEWPORT_PADDING_PX, window.innerWidth - tooltipWidth - VIEWPORT_PADDING_PX),
+            ),
+          )
+        : Math.min(
+            window.innerWidth - VIEWPORT_PADDING_PX,
+            Math.max(tooltipWidth + VIEWPORT_PADDING_PX, tooltipPosition.left),
+          );
+
+    if (clampedLeft !== tooltipPosition.left) {
+      setTooltipPosition((prev) => (prev ? { ...prev, left: clampedLeft } : prev));
+    }
+  }, [tooltipPosition]);
 
   const showTooltip = (target: HTMLElement): void => {
     if (!tooltip) {
@@ -88,6 +119,7 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
         typeof document !== 'undefined' &&
         createPortal(
           <span
+            ref={tooltipRef}
             id={tooltipId}
             role="tooltip"
             className={clsx(

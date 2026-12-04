@@ -61,9 +61,19 @@ export const en = {
   'theme.karazinGold': 'Karazin Gold',
   'theme.crimsonSky': 'Crimson Sky',
   'theme.notionDark': 'Notion Dark',
-  
+
   'theme.jinx': 'Jinx',
   'theme.jinxTooltip': 'Inspired by League of Legends',
+  'theme.jinxQuoteRulesLine1': 'RULES ARE MADE',
+  'theme.jinxQuoteRulesLine2': 'TO BE BROKEN...',
+  'theme.jinxQuoteJinxLine1': 'JINX?',
+  'theme.jinxQuoteJinxLine2': 'STANDS FOR JINX!',
+  'theme.jinxQuoteCrazyLine1': "I'M CRAZY!",
+  'theme.jinxQuoteCrazyLine2': "GOT A DOCTOR'S NOTE.",
+  'theme.jinxQuoteStandStillLine1': 'STAND STILL!',
+  'theme.jinxQuoteStandStillLine2': "I'M TRYING TO SHOOT YOU!",
+  'theme.jinxQuoteSayHelloLine1': 'SAY HELLO',
+  'theme.jinxQuoteSayHelloLine2': 'TO MY FRIENDS!',
   'theme.select': 'Theme selection',
 
   // Navigation

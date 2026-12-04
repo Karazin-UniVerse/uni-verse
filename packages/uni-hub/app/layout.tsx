@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Geist, Geist_Mono, Rubik_Dirt, Rubik_Spray_Paint, Source_Serif_4 } from 'next/font/google';
-import { JinxGraffitiBackdrop } from '@uni-hub/theme/JinxGraffitiBackdrop';
 import { Providers } from './providers';
 import './globals.css';
 import '@uni-hub/index.css';
@@ -88,7 +87,6 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
-        <JinxGraffitiBackdrop />
         <Providers>{children}</Providers>
       </body>
     </html>

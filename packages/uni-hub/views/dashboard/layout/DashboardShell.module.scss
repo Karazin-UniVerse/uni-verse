@@ -509,7 +509,7 @@ $sidebar-collapsed-width: 88px;
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--accent-primary);
+  background: var(--btn-primary-bg);
   color: var(--accent-text-on-primary);
   display: inline-flex;
   align-items: center;
@@ -768,7 +768,7 @@ $sidebar-collapsed-width: 88px;
   gap: var(--space-8);
   margin-top: var(--space-8);
   padding: var(--space-4) var(--space-12);
-  background: var(--accent-primary);
+  background: var(--btn-primary-bg);
   color: var(--accent-text-on-primary, #fff);
   border-radius: var(--border-radius-full);
   font-size: var(--font-xs);
@@ -779,7 +779,7 @@ $sidebar-collapsed-width: 88px;
     transform var(--transition-fast) var(--ease-standard);
 
   &:hover {
-    background: var(--accent-primary-hover, #2563eb);
+    background: var(--btn-primary-active);
     transform: scale(1.02);
     color: var(--accent-text-on-primary, #fff);
   }
@@ -1298,7 +1298,7 @@ $sidebar-collapsed-width: 88px;
   width: 48px;
   height: 48px;
   border-radius: var(--border-radius-full);
-  background: var(--accent-primary);
+  background: var(--btn-primary-bg);
   color: var(--accent-text-on-primary);
   display: flex;
   align-items: center;

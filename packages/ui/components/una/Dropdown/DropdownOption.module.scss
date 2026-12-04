@@ -47,7 +47,9 @@
   box-shadow: var(--box-shadow-medium);
   font-size: var(--font-xs);
   line-height: 1.4;
-  white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  white-space: normal;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 

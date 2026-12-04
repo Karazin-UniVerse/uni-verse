@@ -1,7 +1,39 @@
 import React from 'react';
 import styles from './JinxGraffitiBackdrop.module.scss';
 
-export const JinxGraffitiBackdrop = (): React.ReactElement => {
+export type JinxGraffitiQuotes = {
+  rulesLine1: string;
+  rulesLine2: string;
+  jinxLine1: string;
+  jinxLine2: string;
+  crazyLine1: string;
+  crazyLine2: string;
+  standStillLine1: string;
+  standStillLine2: string;
+  sayHelloLine1: string;
+  sayHelloLine2: string;
+};
+
+const DEFAULT_QUOTES: JinxGraffitiQuotes = {
+  rulesLine1: 'RULES ARE MADE',
+  rulesLine2: 'TO BE BROKEN...',
+  jinxLine1: 'JINX?',
+  jinxLine2: 'STANDS FOR JINX!',
+  crazyLine1: "I'M CRAZY!",
+  crazyLine2: "GOT A DOCTOR'S NOTE.",
+  standStillLine1: 'STAND STILL!',
+  standStillLine2: "I'M TRYING TO SHOOT YOU!",
+  sayHelloLine1: 'SAY HELLO',
+  sayHelloLine2: 'TO MY FRIENDS!',
+};
+
+type JinxGraffitiBackdropProps = {
+  quotes?: JinxGraffitiQuotes;
+};
+
+export const JinxGraffitiBackdrop = ({
+  quotes = DEFAULT_QUOTES,
+}: JinxGraffitiBackdropProps): React.ReactElement => {
   return (
     <div className={styles.backdrop} aria-hidden="true">
       <svg
@@ -18,10 +50,10 @@ export const JinxGraffitiBackdrop = (): React.ReactElement => {
           transform="rotate(-5 640 82)"
         >
           <tspan x="640" dy="0">
-            RULES ARE MADE
+            {quotes.rulesLine1}
           </tspan>
           <tspan x="662" dy="34">
-            TO BE BROKEN...
+            {quotes.rulesLine2}
           </tspan>
         </text>
         <text
@@ -32,10 +64,10 @@ export const JinxGraffitiBackdrop = (): React.ReactElement => {
           transform="rotate(-7 64 286)"
         >
           <tspan x="64" dy="0">
-            JINX?
+            {quotes.jinxLine1}
           </tspan>
           <tspan x="78" dy="28">
-            STANDS FOR JINX!
+            {quotes.jinxLine2}
           </tspan>
         </text>
         <text
@@ -46,10 +78,10 @@ export const JinxGraffitiBackdrop = (): React.ReactElement => {
           transform="rotate(5 1265 474)"
         >
           <tspan x="1265" dy="0">
-            I&apos;M CRAZY!
+            {quotes.crazyLine1}
           </tspan>
           <tspan x="1240" dy="26">
-            GOT A DOCTOR&apos;S NOTE.
+            {quotes.crazyLine2}
           </tspan>
         </text>
         <text
@@ -60,10 +92,10 @@ export const JinxGraffitiBackdrop = (): React.ReactElement => {
           transform="rotate(-4 268 714)"
         >
           <tspan x="268" dy="0">
-            STAND STILL!
+            {quotes.standStillLine1}
           </tspan>
           <tspan x="254" dy="26">
-            I&apos;M TRYING TO SHOOT YOU!
+            {quotes.standStillLine2}
           </tspan>
         </text>
         <text
@@ -74,10 +106,10 @@ export const JinxGraffitiBackdrop = (): React.ReactElement => {
           transform="rotate(6 1245 598)"
         >
           <tspan x="1245" dy="0">
-            SAY HELLO
+            {quotes.sayHelloLine1}
           </tspan>
           <tspan x="1230" dy="26">
-            TO MY FRIENDS!
+            {quotes.sayHelloLine2}
           </tspan>
         </text>
       </svg>

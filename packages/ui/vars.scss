@@ -25,6 +25,10 @@ $space-40: 40px;
 $space-48: 48px;
 $space-64: 64px;
 
+:where(:root) {
+  --font-rubik-spray-paint: 'Impact';
+}
+
 :root {
   /* Spacing & Sizing (The 8pt Grid) */
   --space-2: 2px;
@@ -846,7 +850,6 @@ $space-64: 64px;
   --scrollbar-thumb-hover: var(--jinx-pink-400);
   --scrollbar-radius: var(--border-radius-small);
 }
- 
 
 /* -----------------------------------------
    Notion Dark Theme (flat matte charcoal, zero gradients)

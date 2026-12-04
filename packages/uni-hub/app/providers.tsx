@@ -6,6 +6,7 @@ import { QUERY_STALE_TIME_MS } from '@uni-hub/constants/query';
 import { FeatureToggleProvider } from '@uni-hub/features';
 import { LanguageProvider } from '@uni-hub/i18n/LanguageContext';
 import { ThemeProvider } from '@uni-hub/theme/ThemeContext';
+import { LocalizedJinxGraffitiBackdrop } from '@uni-hub/theme/LocalizedJinxGraffitiBackdrop';
 import { ToastProvider } from '@una';
 
 export function Providers({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -21,6 +22,7 @@ export function Providers({ children }: Readonly<{ children: React.ReactNode }>)
       <FeatureToggleProvider>
         <LanguageProvider>
           <ThemeProvider>
+            <LocalizedJinxGraffitiBackdrop />
             <ToastProvider>{children}</ToastProvider>
           </ThemeProvider>
         </LanguageProvider>
