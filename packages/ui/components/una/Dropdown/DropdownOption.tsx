@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 import clsx from 'clsx';
@@ -9,6 +9,7 @@ const TOOLTIP_OFFSET_PX = 8;
 const TOOLTIP_VERTICAL_NUDGE_PX = 4;
 const MIN_LEFT_SPACE_PX = 220;
 const VIEWPORT_PADDING_PX = 12;
+const TOOLTIP_HIDE_DELAY_MS = 120;
 
 type TooltipPosition = {
   top: number;
@@ -25,7 +26,19 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
   tooltip,
 }) => {
   const [tooltipPosition, setTooltipPosition] = useState<TooltipPosition | null>(null);
+  const isHoveredRef = useRef(false);
+  const isFocusedRef = useRef(false);
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tooltipId = useId();
+
+  const clearHideTimer = (): void => {
+    if (hideTimerRef.current !== null) {
+      clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearHideTimer(), []);
 
   const showTooltip = (target: HTMLElement): void => {
     if (!tooltip) {
@@ -52,7 +65,47 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
   };
 
   const hideTooltip = (): void => {
+    clearHideTimer();
+    isHoveredRef.current = false;
+    isFocusedRef.current = false;
     setTooltipPosition(null);
+  };
+
+  const scheduleHoverLeave = (): void => {
+    clearHideTimer();
+    hideTimerRef.current = setTimeout(() => {
+      hideTimerRef.current = null;
+      isHoveredRef.current = false;
+
+      if (!isFocusedRef.current) {
+        setTooltipPosition(null);
+      }
+    }, TOOLTIP_HIDE_DELAY_MS);
+  };
+
+  const handleMouseEnter = (target: HTMLElement): void => {
+    clearHideTimer();
+    isHoveredRef.current = true;
+    showTooltip(target);
+  };
+
+  const handleFocus = (target: HTMLElement): void => {
+    clearHideTimer();
+    isFocusedRef.current = true;
+    showTooltip(target);
+  };
+
+  const handleBlur = (): void => {
+    isFocusedRef.current = false;
+
+    if (!isHoveredRef.current) {
+      setTooltipPosition(null);
+    }
+  };
+
+  const handleTooltipMouseEnter = (): void => {
+    clearHideTimer();
+    isHoveredRef.current = true;
   };
 
   const handleClick = (): void => {
@@ -69,10 +122,10 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
         aria-describedby={tooltip && tooltipPosition ? tooltipId : undefined}
         className={clsx(styles.option, isSelected && styles.active)}
         onClick={handleClick}
-        onMouseEnter={(event) => showTooltip(event.currentTarget)}
-        onMouseLeave={hideTooltip}
-        onFocus={(event) => showTooltip(event.currentTarget)}
-        onBlur={hideTooltip}
+        onMouseEnter={(event) => handleMouseEnter(event.currentTarget)}
+        onMouseLeave={scheduleHoverLeave}
+        onFocus={(event) => handleFocus(event.currentTarget)}
+        onBlur={handleBlur}
       >
         {icon && (
           <span className={styles.icon} aria-hidden>
@@ -95,6 +148,8 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
               tooltipPosition.side === 'left' ? styles.tooltipLeft : styles.tooltipTop,
             )}
             style={{ top: tooltipPosition.top, left: tooltipPosition.left }}
+            onMouseEnter={handleTooltipMouseEnter}
+            onMouseLeave={scheduleHoverLeave}
           >
             {tooltip}
           </span>,
