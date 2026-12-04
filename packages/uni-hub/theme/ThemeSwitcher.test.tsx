@@ -98,6 +98,7 @@ describe('ThemeSwitcher component', () => {
     const cyberpunkOption = screen.getByRole('button', { name: 'Cyberpunk' });
     const crimsonSkyOption = screen.getByRole('button', { name: 'Crimson Sky' });
     const notionDarkOption = screen.getByRole('button', { name: 'Notion Dark' });
+    const viceCityOption = screen.getByRole('button', { name: 'Vice City Dark' });
 
     expect(darkOption).toBeInTheDocument();
     expect(darkOption).toHaveAttribute('aria-pressed', 'false');
@@ -106,6 +107,8 @@ describe('ThemeSwitcher component', () => {
     expect(crimsonSkyOption).toHaveAttribute('aria-pressed', 'false');
     expect(notionDarkOption).toBeInTheDocument();
     expect(notionDarkOption).toHaveAttribute('aria-pressed', 'false');
+    expect(viceCityOption).toBeInTheDocument();
+    expect(viceCityOption).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('should call setTheme and update active theme when a theme option is clicked', async () => {
@@ -163,6 +166,43 @@ describe('ThemeSwitcher component', () => {
     expect(localStorage.getItem('universe-theme')).toBe('notionDark');
     expect(document.documentElement.dataset.theme).toBe('notionDark');
     expect(document.documentElement.dataset.colorScheme).toBe('dark');
+  });
+
+  it('should select the Vice City Dark theme and update dataset attributes', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(<ThemeSwitcher compact />);
+
+    await user.click(screen.getByRole('button', { name: 'Вибір теми: Світла' }));
+    await user.click(screen.getByRole('button', { name: 'Vice City Dark' }));
+
+    const updatedTrigger = screen.getByRole('button', { name: 'Вибір теми: Vice City Dark' });
+
+    expect(updatedTrigger).toBeInTheDocument();
+    expect(updatedTrigger).toHaveAttribute('title', 'Vice City Dark');
+    expect(localStorage.getItem('universe-theme')).toBe('viceCityDark');
+    expect(document.documentElement.dataset.theme).toBe('viceCityDark');
+    expect(document.documentElement.dataset.colorScheme).toBe('dark');
+  });
+
+  it('should show inspiration tooltip on hover for Vice City Dark in dropdown', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(<ThemeSwitcher compact />);
+
+    await user.click(screen.getByRole('button', { name: 'Вибір теми: Світла' }));
+
+    const viceCityDarkOption = screen.getByRole('button', { name: 'Vice City Dark' });
+
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    await user.hover(viceCityDarkOption);
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Натхненно GTA Vice City');
+
+    await user.unhover(viceCityDarkOption);
+
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('should apply custom className', () => {

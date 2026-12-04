@@ -12,6 +12,7 @@ const THEME_TITLES: Record<AppTheme, string> = {
   karazinGold: 'Karazin Gold',
   crimsonSky: 'Crimson Sky',
   notionDark: 'Notion Dark',
+  viceCityDark: 'Vice City Dark',
 };
 
 const preview: Preview = {

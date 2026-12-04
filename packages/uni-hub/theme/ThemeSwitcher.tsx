@@ -8,9 +8,10 @@ import {
   GraduationCap,
   Orbit,
   Crown,
-  FileText,
-  ChevronDown,
+  FileText, 
   Sunset,
+  TreePalm,
+  ChevronDown,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { Dropdown, DropdownOption, type PopoverPlacement } from '@una';
@@ -29,6 +30,7 @@ const THEME_ICONS: Record<AppTheme, React.ReactNode> = {
   karazinGold: <Crown size={18} />,
   crimsonSky: <Sunset size={18} />,
   notionDark: <FileText size={18} />,
+  viceCityDark: <TreePalm size={18} />,
 };
 
 const subscribe = (): (() => void) => () => {};
@@ -44,6 +46,11 @@ const THEME_KEYS: Record<AppTheme, TranslationKey> = {
   karazinGold: 'theme.karazinGold',
   crimsonSky: 'theme.crimsonSky',
   notionDark: 'theme.notionDark',
+  viceCityDark: 'theme.viceCityDark',
+};
+
+const THEME_TOOLTIP_KEYS: Partial<Record<AppTheme, TranslationKey>> = {
+  viceCityDark: 'theme.viceCityDarkTooltip',
 };
 
 type ThemeSwitcherProps = {
@@ -113,19 +120,24 @@ export const ThemeSwitcher: React.FC<Readonly<ThemeSwitcherProps>> = ({
       >
         {(close) => (
           <div className={styles.menuScroll}>
-            {APP_THEMES.map((themeOption) => (
-              <DropdownOption
-                key={themeOption}
-                icon={THEME_ICONS[themeOption]}
-                isSelected={theme === themeOption}
-                onSelect={() => {
-                  setTheme(themeOption);
-                  close();
-                }}
-              >
-                {formatMessage(THEME_KEYS[themeOption])}
-              </DropdownOption>
-            ))}
+            {APP_THEMES.map((themeOption) => {
+              const tooltipKey = THEME_TOOLTIP_KEYS[themeOption];
+
+              return (
+                <DropdownOption
+                  key={themeOption}
+                  icon={THEME_ICONS[themeOption]}
+                  isSelected={theme === themeOption}
+                  tooltip={tooltipKey ? formatMessage(tooltipKey) : undefined}
+                  onSelect={() => {
+                    setTheme(themeOption);
+                    close();
+                  }}
+                >
+                  {formatMessage(THEME_KEYS[themeOption])}
+                </DropdownOption>
+              );
+            })}
           </div>
         )}
       </Dropdown>
