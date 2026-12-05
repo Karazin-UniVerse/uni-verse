@@ -59,10 +59,11 @@ export function MyApplicationCard({
   );
 
   const paymentType = record?.paymentType;
-  const isWithdrawable = isWithdrawableApplicationStatus(application.status);
-  const isReapplyBlocked =
-    isReapplicableApplicationStatus(application.status) &&
-    hasReachedApplicationReapplyLimit(application.reapplyCount);
+  const isWithdrawableStatus = isWithdrawableApplicationStatus(application.status);
+  const hasReachedLimit = hasReachedApplicationReapplyLimit(application.reapplyCount);
+  const isWithdrawable = isWithdrawableStatus && !hasReachedLimit;
+  const isWithdrawalBlocked = isWithdrawableStatus && hasReachedLimit;
+  const isReapplyBlocked = isReapplicableApplicationStatus(application.status) && hasReachedLimit;
   const paidLabel = opportunity?.paymentDetails
     ? formatMessage('opportunities.myApplications.paidWithAmount', {
         amount: opportunity.paymentDetails,
@@ -178,6 +179,13 @@ export function MyApplicationCard({
         </span>
 
         <div className={styles.applicationActions}>
+          {isWithdrawalBlocked && (
+            <span className={styles.statusNoticeNeutral}>
+              {formatMessage('opportunities.errors.withdrawalLimitReached', {
+                limit: MAX_APPLICATION_REAPPLIES,
+              })}
+            </span>
+          )}
           {isReapplyBlocked && (
             <span className={styles.statusNoticeNeutral}>
               {formatMessage('opportunities.errors.reapplyLimitReached', {

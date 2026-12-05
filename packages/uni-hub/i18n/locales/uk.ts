@@ -448,6 +448,8 @@ export const uk = {
   'opportunities.errors.alreadyApplied': 'Ви вже подали заявку на цю можливість.',
   'opportunities.errors.reapplyLimitReached':
     'Ви вже подавали відгук на цю можливість повторно максимальну кількість разів ({limit}).',
+  'opportunities.errors.withdrawalLimitReached':
+    'Ви вже відкликали відгук на цю можливість максимальну кількість разів ({limit}).',
   'opportunities.errors.invalidStatusTransition':
     'Статус цього відгуку вже змінено, оновіть список.',
   'opportunities.tabs.favorites': 'Обрані',
@@ -481,7 +483,7 @@ export const uk = {
   'opportunities.toast.applicationsClosed': 'Прийом відгуків закрито',
   'opportunities.toast.statusUpdateError': 'Помилка оновлення статусу',
   'opportunities.confirm.withdraw':
-    'Ви впевнені, що бажаєте відкликати свій відгук? Повторно подати відгук на цю саму можливість можна не більше {limit} разів.',
+    'Ви впевнені, що бажаєте відкликати свій відгук? Відкликати та подати відгук наново на одну можливість можна не більше {limit} разів.',
   'opportunities.confirm.withdrawTitle': 'Відкликання відгуку',
   'opportunities.confirm.withdrawConfirm': 'Відкликати',
   'opportunities.confirm.acceptTitle': 'Прийняти кандидата',

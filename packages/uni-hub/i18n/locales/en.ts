@@ -448,6 +448,8 @@ export const en = {
   'opportunities.errors.alreadyApplied': 'You have already applied to this opportunity.',
   'opportunities.errors.reapplyLimitReached':
     'You have already re-applied to this opportunity the maximum number of times ({limit}).',
+  'opportunities.errors.withdrawalLimitReached':
+    'You have already withdrawn your application for this opportunity the maximum number of times ({limit}).',
   'opportunities.errors.invalidStatusTransition':
     "This application's status has already changed. Refresh the list.",
   'opportunities.tabs.favorites': 'Favorites',
@@ -481,7 +483,7 @@ export const en = {
   'opportunities.toast.applicationsClosed': 'Applications acceptance closed',
   'opportunities.toast.statusUpdateError': 'Error updating status',
   'opportunities.confirm.withdraw':
-    'Are you sure you want to withdraw your application? You can re-apply to the same opportunity at most {limit} times.',
+    'Are you sure you want to withdraw your application? You can withdraw and re-apply to the same opportunity at most {limit} times.',
   'opportunities.confirm.withdrawTitle': 'Withdraw application',
   'opportunities.confirm.withdrawConfirm': 'Withdraw',
   'opportunities.confirm.acceptTitle': 'Accept applicant',

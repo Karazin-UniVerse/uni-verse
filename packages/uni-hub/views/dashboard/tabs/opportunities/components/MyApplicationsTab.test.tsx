@@ -272,13 +272,30 @@ describe('MyApplicationsTab component', () => {
     },
   );
 
-  it('should keep the withdraw button for active applications that used all re-applies', () => {
+  it.each(['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED'] as const)(
+    'hides the withdraw button and explains the withdrawal limit for %s applications at the limit',
+    (status) => {
+      renderMyApplicationsTab({
+        myApplications: [{ ...mockApplications[0], status, reapplyCount: 3 }],
+      });
+
+      expect(screen.queryByRole('button', { name: /відкликати відгук/i })).not.toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Ви вже відкликали відгук на цю можливість максимальну кількість разів (3).',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/повторно максимальну кількість/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('should keep the withdraw button for active applications below the limit', () => {
     renderMyApplicationsTab({
-      myApplications: [{ ...mockApplications[0], status: 'SUBMITTED', reapplyCount: 3 }],
+      myApplications: [{ ...mockApplications[0], status: 'SUBMITTED', reapplyCount: 2 }],
     });
 
     expect(screen.getByRole('button', { name: /відкликати відгук/i })).toBeInTheDocument();
-    expect(screen.queryByText(/повторно максимальну кількість/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/максимальну кількість разів/)).not.toBeInTheDocument();
   });
 
   it('should render empty state when myApplications is empty', () => {
