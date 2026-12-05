@@ -29,9 +29,7 @@ describe('useWithdrawApplication', () => {
     await act(async () => result.current.handleWithdraw());
 
     expect(
-      screen.getByText(
-        'Ви вже відкликали відгук на цю можливість максимальну кількість разів (3).',
-      ),
+      screen.getByText('Після 3 повторних подань відгуку на цю можливість відкликання недоступне.'),
     ).toBeInTheDocument();
     expect(result.current.withdrawApplicationId).toBeNull();
     expect(invalidateQueries).toHaveBeenCalled();

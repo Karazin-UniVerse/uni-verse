@@ -282,7 +282,7 @@ describe('MyApplicationsTab component', () => {
       expect(screen.queryByRole('button', { name: /відкликати відгук/i })).not.toBeInTheDocument();
       expect(
         screen.getByText(
-          'Ви вже відкликали відгук на цю можливість максимальну кількість разів (3).',
+          'Після 3 повторних подань відгуку на цю можливість відкликання недоступне.',
         ),
       ).toBeInTheDocument();
       expect(screen.queryByText(/повторно максимальну кількість/)).not.toBeInTheDocument();
@@ -295,6 +295,7 @@ describe('MyApplicationsTab component', () => {
     });
 
     expect(screen.getByRole('button', { name: /відкликати відгук/i })).toBeInTheDocument();
+    expect(screen.queryByText(/відкликання недоступне/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/максимальну кількість разів/)).not.toBeInTheDocument();
   });
 

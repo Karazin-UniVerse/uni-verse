@@ -449,7 +449,7 @@ export const uk = {
   'opportunities.errors.reapplyLimitReached':
     'Ви вже подавали відгук на цю можливість повторно максимальну кількість разів ({limit}).',
   'opportunities.errors.withdrawalLimitReached':
-    'Ви вже відкликали відгук на цю можливість максимальну кількість разів ({limit}).',
+    'Після {limit} повторних подань відгуку на цю можливість відкликання недоступне.',
   'opportunities.errors.invalidStatusTransition':
     'Статус цього відгуку вже змінено, оновіть список.',
   'opportunities.tabs.favorites': 'Обрані',

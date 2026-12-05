@@ -449,7 +449,7 @@ export const en = {
   'opportunities.errors.reapplyLimitReached':
     'You have already re-applied to this opportunity the maximum number of times ({limit}).',
   'opportunities.errors.withdrawalLimitReached':
-    'You have already withdrawn your application for this opportunity the maximum number of times ({limit}).',
+    'Withdrawal is unavailable after {limit} reapplications to this opportunity.',
   'opportunities.errors.invalidStatusTransition':
     "This application's status has already changed. Refresh the list.",
   'opportunities.tabs.favorites': 'Favorites',
