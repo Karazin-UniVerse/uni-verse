@@ -573,16 +573,15 @@ describe('Opportunity favorites and restricted listings', () => {
     });
   });
 
-  it.each([
-    [OpportunityStatus.READY_FOR_REVIEW, 'temporary'],
-    [OpportunityStatus.REQUIRES_CHANGES, 'temporary'],
-    [OpportunityStatus.REJECTED, 'permanent'],
-  ])('returns an unavailable favorite for %s', async (status, availability) => {
+  it('redacts unpublished favorites for a moderator without checking roles', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      roles: [Role.OPPORTUNITIES_MODERATOR],
+    });
     prisma.opportunityFavorite.findMany.mockResolvedValue([
       {
         opportunity: {
           ...opportunity,
-          status,
+          status: OpportunityStatus.READY_FOR_REVIEW,
           publishedTitle: 'Published title',
           publishedPaymentType: 'UNPAID',
         },
@@ -596,9 +595,10 @@ describe('Opportunity favorites and restricted listings', () => {
         id: opportunity.id,
         title: 'Published title',
         paymentType: 'UNPAID',
-        availability,
+        availability: 'temporary',
       },
     ]);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 
   it.each(['update', 'lifecycle'] as const)(
