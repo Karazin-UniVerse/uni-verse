@@ -5,6 +5,10 @@
 }
 
 .trigger {
+  --btn-secondary-bg: var(--bg-hover);
+  --btn-secondary-hover: color-mix(in srgb, var(--bg-hover) 80%, var(--bg-surface));
+  --border-color: var(--card-border);
+
   position: relative;
   height: 42px;
 }
