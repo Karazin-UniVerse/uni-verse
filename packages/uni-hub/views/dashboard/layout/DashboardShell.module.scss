@@ -1407,8 +1407,6 @@ $sidebar-collapsed-width: 88px;
 }
 
 .desktopOnly {
-  display: block;
-
   @include narrower-than('md') {
     display: none;
   }
