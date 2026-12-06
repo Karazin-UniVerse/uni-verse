@@ -15,9 +15,9 @@ describe('useWithdrawApplication', () => {
     localStorage.setItem('universe-lang', 'uk');
   });
 
-  it('should show a localized toast when the re-apply limit is reached', async () => {
+  it('should show a localized toast when the withdrawal limit is reached', async () => {
     withdrawApplication.mockRejectedValueOnce(
-      new Error('opportunities.errors.reapplyLimitReached (HTTP 400)'),
+      new Error('opportunities.errors.withdrawalLimitReached (HTTP 400)'),
     );
     const queryClient = createTestQueryClient();
     const invalidateQueries = vi.spyOn(queryClient, 'invalidateQueries');
@@ -29,9 +29,7 @@ describe('useWithdrawApplication', () => {
     await act(async () => result.current.handleWithdraw());
 
     expect(
-      screen.getByText(
-        'Ви вже подавали відгук на цю можливість повторно максимальну кількість разів (3).',
-      ),
+      screen.getByText('Після 3 повторних подань відгуку на цю можливість відкликання недоступне.'),
     ).toBeInTheDocument();
     expect(result.current.withdrawApplicationId).toBeNull();
     expect(invalidateQueries).toHaveBeenCalled();

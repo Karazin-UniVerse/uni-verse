@@ -49,6 +49,7 @@ import {
 import { OPPORTUNITIES_ROUTE } from '@universe/core/constants/routes';
 import {
   hasOpportunityContentChanged,
+  hasReachedApplicationReapplyLimit,
   canChangeApplicationStatus,
   isOwnerTrackedWithdrawalStatus,
   isWithdrawableApplicationStatus,
@@ -826,6 +827,10 @@ export class OpportunitiesService {
 
     if (!isWithdrawableApplicationStatus(app.status))
       throw new BadRequestException('Cannot withdraw completed application');
+
+    if (hasReachedApplicationReapplyLimit(app.reapplyCount)) {
+      throw new BadRequestException(OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED);
+    }
 
     return this.prisma.$transaction(async (tx) => {
       // reapplyCount identifies the attempt: a stale request cannot withdraw a later one
