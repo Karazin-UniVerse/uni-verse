@@ -1280,6 +1280,17 @@ describe('OpportunitiesService', () => {
           OR: [
             { title: { contains: 'React', mode: 'insensitive' } },
             { description: { contains: 'React', mode: 'insensitive' } },
+            { ownerContactInfo: { contains: 'React', mode: 'insensitive' } },
+            {
+              owner: {
+                is: {
+                  OR: [
+                    { name: { contains: 'React', mode: 'insensitive' } },
+                    { email: { contains: 'React', mode: 'insensitive' } },
+                  ],
+                },
+              },
+            },
           ],
         },
         orderBy: [
@@ -1292,6 +1303,52 @@ describe('OpportunitiesService', () => {
         },
       });
       expect(result).toHaveLength(1);
+    });
+
+    it('trims search queries and ignores whitespace-only search strings', async () => {
+      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([]);
+
+      await service.findAll({ search: '  @organizer  ' });
+
+      expect(prisma.opportunity.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            status: 'PUBLISHED',
+            OR: [
+              { title: { contains: '@organizer', mode: 'insensitive' } },
+              { description: { contains: '@organizer', mode: 'insensitive' } },
+              {
+                ownerContactInfo: {
+                  contains: '@organizer',
+                  mode: 'insensitive',
+                },
+              },
+              {
+                owner: {
+                  is: {
+                    OR: [
+                      { name: { contains: '@organizer', mode: 'insensitive' } },
+                      {
+                        email: { contains: '@organizer', mode: 'insensitive' },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        }),
+      );
+
+      await service.findAll({ search: '   ' });
+
+      expect(prisma.opportunity.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            status: 'PUBLISHED',
+          },
+        }),
+      );
     });
 
     it('allows OPPORTUNITIES_MODERATOR to query moderation queue excluding own opportunities', async () => {
