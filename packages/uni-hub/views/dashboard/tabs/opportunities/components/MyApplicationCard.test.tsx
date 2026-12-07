@@ -40,13 +40,14 @@ describe('MyApplicationCard', () => {
     localStorage.setItem('universe-lang', 'uk');
   });
 
-  it('does not show the payment details', () => {
+  it('should not show the paid label or payment details', () => {
     render(
       withLanguage(
         <MyApplicationCard application={buildApplication(LONG_DETAILS)} onWithdraw={vi.fn()} />,
       ),
     );
 
+    expect(screen.queryByText(/Оплачувана/i)).not.toBeInTheDocument();
     expect(screen.queryByText(new RegExp(LONG_DETAILS, 'u'))).not.toBeInTheDocument();
     expect(screen.getByText('applicant@example.com')).toBeInTheDocument();
   });
