@@ -5,7 +5,16 @@ import clsx from 'clsx';
 import { Calendar, MessageSquare, AlertCircle, Hash, X, CheckCircle2, XCircle } from 'lucide-react';
 import { Button } from '@una';
 import Link from 'next/link';
+
 import { MAX_APPLICATION_REAPPLIES, OPPORTUNITY_APP_STATUS } from '@core/constants/opportunities';
+
+import {
+  MAX_APPLICATION_REAPPLIES,
+  OPPORTUNITY_APP_STATUS,
+  OPPORTUNITY_ERROR,
+  OPPORTUNITY_PAYMENT_TYPE,
+} from '@core/constants/opportunities';
+
 import {
   hasReachedApplicationReapplyLimit,
   isReapplicableApplicationStatus,
@@ -14,6 +23,7 @@ import {
 } from '@core/utils/opportunities';
 import type { OpportunityApplication } from '@core/types/opportunities';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import type { TranslationKey } from '@uni-hub/i18n/translations';
 import { ContactTags } from '@ui';
 import { ApplicationStatusBadge } from './ApplicationStatusBadge';
 import { OpportunityUnavailableNotice } from './OpportunityUnavailableNotice';
@@ -23,6 +33,25 @@ import styles from '../../OpportunitiesTab.module.scss';
 export interface MyApplicationCardProps {
   application: OpportunityApplication;
   onWithdraw: (appId: string) => void;
+}
+
+function getLimitNoticeKey(
+  status: OpportunityApplication['status'],
+  reapplyCount?: number,
+): TranslationKey | null {
+  if (!hasReachedApplicationReapplyLimit(reapplyCount)) {
+    return null;
+  }
+
+  if (isWithdrawableApplicationStatus(status)) {
+    return OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED;
+  }
+
+  if (isReapplicableApplicationStatus(status)) {
+    return OPPORTUNITY_ERROR.REAPPLY_LIMIT_REACHED;
+  }
+
+  return null;
 }
 
 /** Renders an application with either full opportunity details or its public summary. */
@@ -44,10 +73,22 @@ export function MyApplicationCard({
     title
   );
 
+
   const isWithdrawable = isWithdrawableApplicationStatus(application.status);
   const isReapplyBlocked =
     isReapplicableApplicationStatus(application.status) &&
     hasReachedApplicationReapplyLimit(application.reapplyCount);
+
+  const paymentType = record?.paymentType;
+  const limitNoticeKey = getLimitNoticeKey(application.status, application.reapplyCount);
+  const isWithdrawable =
+    isWithdrawableApplicationStatus(application.status) && limitNoticeKey === null;
+  const paidLabel = opportunity?.paymentDetails
+    ? formatMessage('opportunities.myApplications.paidWithAmount', {
+        amount: opportunity.paymentDetails,
+      })
+    : formatMessage('opportunities.myApplications.paid');
+
 
   return (
     <div
@@ -119,9 +160,9 @@ export function MyApplicationCard({
         </span>
 
         <div className={styles.applicationActions}>
-          {isReapplyBlocked && (
+          {limitNoticeKey && (
             <span className={styles.statusNoticeNeutral}>
-              {formatMessage('opportunities.errors.reapplyLimitReached', {
+              {formatMessage(limitNoticeKey, {
                 limit: MAX_APPLICATION_REAPPLIES,
               })}
             </span>

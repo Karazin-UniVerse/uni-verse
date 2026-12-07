@@ -2734,7 +2734,7 @@ describe('OpportunitiesService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    const withdrawApp = (status: string) => ({
+    const withdrawApp = (status: string, reapplyCount = 2) => ({
       ...withdrawnApplication,
       id: 'app-1',
       applicantId: 'user-1',
@@ -2746,7 +2746,7 @@ describe('OpportunitiesService', () => {
         title: 'Junior QA',
       },
       status: status as ApplicationStatus,
-      reapplyCount: 3,
+      reapplyCount,
     });
 
     it.each(['REJECTED', 'WITHDRAWN'])(
@@ -2754,7 +2754,7 @@ describe('OpportunitiesService', () => {
       async (status) => {
         jest
           .spyOn(prisma.opportunityApplication, 'findUnique')
-          .mockResolvedValue(withdrawApp(status));
+          .mockResolvedValue(withdrawApp(status, 3));
 
         await expect(
           service.withdrawApplication('user-1', 'app-1'),
@@ -2762,7 +2762,26 @@ describe('OpportunitiesService', () => {
       },
     );
 
-    it('withdraws a SUBMITTED application without a limit, saves the origin status and does not notify the owner', async () => {
+    it.each(['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED'])(
+      'throws BadRequestException when withdrawing %s application on the 4th submission (limit reached)',
+      async (status) => {
+        jest
+          .spyOn(prisma.opportunityApplication, 'findUnique')
+          .mockResolvedValue(withdrawApp(status, 3));
+
+        await expect(
+          service.withdrawApplication('user-1', 'app-1'),
+        ).rejects.toThrow(
+          new BadRequestException(OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED),
+        );
+
+        expect(prisma.opportunityApplication.update).not.toHaveBeenCalled();
+        expect(prisma.notification.deleteMany).not.toHaveBeenCalled();
+        expect(notificationsService.createNotification).not.toHaveBeenCalled();
+      },
+    );
+
+    it('withdraws a SUBMITTED application below the limit, saves the origin status and does not notify the owner', async () => {
       jest
         .spyOn(prisma.opportunityApplication, 'findUnique')
         .mockResolvedValue(withdrawApp('SUBMITTED'));
@@ -2775,7 +2794,7 @@ describe('OpportunitiesService', () => {
       const result = await service.withdrawApplication('user-1', 'app-1');
 
       expect(prisma.opportunityApplication.update).toHaveBeenCalledWith({
-        where: { id: 'app-1', status: 'SUBMITTED', reapplyCount: 3 },
+        where: { id: 'app-1', status: 'SUBMITTED', reapplyCount: 2 },
         data: { status: 'WITHDRAWN', withdrawnFromStatus: 'SUBMITTED' },
       });
       expect(result.status).toBe('WITHDRAWN');
@@ -2804,7 +2823,7 @@ describe('OpportunitiesService', () => {
         await service.withdrawApplication('user-1', 'app-1');
 
         expect(prisma.opportunityApplication.update).toHaveBeenCalledWith({
-          where: { id: 'app-1', status, reapplyCount: 3 },
+          where: { id: 'app-1', status, reapplyCount: 2 },
           data: { status: 'WITHDRAWN', withdrawnFromStatus: status },
         });
         expect(notificationsService.createNotification).toHaveBeenCalledWith(
