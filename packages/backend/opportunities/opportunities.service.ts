@@ -332,7 +332,15 @@ export class OpportunitiesService {
 
     if (paymentType) where.paymentType = paymentType;
 
-    if (ownerId) where.ownerId = ownerId;
+    if (status === OpportunityStatus.READY_FOR_REVIEW) {
+      if (ownerId === userId) {
+        return [];
+      }
+
+      where.ownerId = ownerId || { not: userId };
+    } else if (ownerId) {
+      where.ownerId = ownerId;
+    }
 
     const trimmedSearch = search?.trim();
 
@@ -934,7 +942,7 @@ export class OpportunitiesService {
     return this.prisma.opportunity.findMany({
       where: { ownerId: userId },
       include: OPPORTUNITY_INCLUDE,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { updatedAt: 'desc' },
     });
   }
 
