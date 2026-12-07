@@ -52,8 +52,26 @@
 
 .tooltipLeft {
   transform: translate(-100%, -50%);
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: var(--space-8);
+  }
 }
 
 .tooltipTop {
   transform: translateY(-100%);
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: var(--space-4);
+  }
 }

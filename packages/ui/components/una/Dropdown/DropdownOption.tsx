@@ -72,10 +72,10 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
   };
 
   const scheduleHoverLeave = (): void => {
+    isHoveredRef.current = false;
     clearHideTimer();
     hideTimerRef.current = setTimeout(() => {
       hideTimerRef.current = null;
-      isHoveredRef.current = false;
 
       if (!isFocusedRef.current) {
         setTooltipPosition(null);
