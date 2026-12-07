@@ -324,7 +324,7 @@ describe('OpportunitiesService', () => {
         include: {
           owner: { select: { id: true, name: true, email: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { updatedAt: 'desc' },
       });
     });
   });
@@ -3093,13 +3093,20 @@ describe('OpportunitiesService', () => {
       expect(withNullish).toEqual([]);
     });
 
-    it('returns opportunities owned by user', async () => {
+    it('returns opportunities owned by user ordered by last update descending', async () => {
       jest
         .spyOn(prisma.opportunity, 'findMany')
         .mockResolvedValue([{ id: 'opp-1' }] as any);
 
       const res = await service.getMyOpportunities('user-1');
 
+      expect(prisma.opportunity.findMany).toHaveBeenCalledWith({
+        where: { ownerId: 'user-1' },
+        include: {
+          owner: { select: { id: true, name: true, email: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
       expect(res).toHaveLength(1);
     });
   });
