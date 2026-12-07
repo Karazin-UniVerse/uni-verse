@@ -334,10 +334,23 @@ export class OpportunitiesService {
 
     if (ownerId) where.ownerId = ownerId;
 
-    if (search) {
+    const trimmedSearch = search?.trim();
+
+    if (trimmedSearch) {
       where.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
+        { title: { contains: trimmedSearch, mode: 'insensitive' } },
+        { description: { contains: trimmedSearch, mode: 'insensitive' } },
+        { ownerContactInfo: { contains: trimmedSearch, mode: 'insensitive' } },
+        {
+          owner: {
+            is: {
+              OR: [
+                { name: { contains: trimmedSearch, mode: 'insensitive' } },
+                { email: { contains: trimmedSearch, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
       ];
     }
 
