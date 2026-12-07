@@ -1306,7 +1306,7 @@ describe('OpportunitiesService', () => {
     });
 
     it('trims search queries and ignores whitespace-only search strings', async () => {
-      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([] as any);
+      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([]);
 
       await service.findAll({ search: '  @organizer  ' });
 
