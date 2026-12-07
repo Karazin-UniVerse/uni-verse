@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { withTheme, withLanguage } from '@uni-hub/utils/test-utils';
@@ -202,7 +202,9 @@ describe('ThemeSwitcher component', () => {
 
     await user.unhover(viceCityDarkOption);
 
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
   });
 
   it('should apply custom className', () => {
