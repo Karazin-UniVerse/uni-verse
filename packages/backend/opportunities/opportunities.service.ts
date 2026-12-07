@@ -921,7 +921,7 @@ export class OpportunitiesService {
     return this.prisma.opportunity.findMany({
       where: { ownerId: userId },
       include: OPPORTUNITY_INCLUDE,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { updatedAt: 'desc' },
     });
   }
 
