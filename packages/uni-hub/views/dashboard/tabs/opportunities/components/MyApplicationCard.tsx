@@ -5,14 +5,10 @@ import clsx from 'clsx';
 import { Calendar, MessageSquare, AlertCircle, Hash, X, CheckCircle2, XCircle } from 'lucide-react';
 import { Button } from '@una';
 import Link from 'next/link';
-
-import { MAX_APPLICATION_REAPPLIES, OPPORTUNITY_APP_STATUS } from '@core/constants/opportunities';
-
 import {
   MAX_APPLICATION_REAPPLIES,
   OPPORTUNITY_APP_STATUS,
   OPPORTUNITY_ERROR,
-  OPPORTUNITY_PAYMENT_TYPE,
 } from '@core/constants/opportunities';
 
 import {
@@ -73,22 +69,9 @@ export function MyApplicationCard({
     title
   );
 
-
-  const isWithdrawable = isWithdrawableApplicationStatus(application.status);
-  const isReapplyBlocked =
-    isReapplicableApplicationStatus(application.status) &&
-    hasReachedApplicationReapplyLimit(application.reapplyCount);
-
-  const paymentType = record?.paymentType;
   const limitNoticeKey = getLimitNoticeKey(application.status, application.reapplyCount);
   const isWithdrawable =
     isWithdrawableApplicationStatus(application.status) && limitNoticeKey === null;
-  const paidLabel = opportunity?.paymentDetails
-    ? formatMessage('opportunities.myApplications.paidWithAmount', {
-        amount: opportunity.paymentDetails,
-      })
-    : formatMessage('opportunities.myApplications.paid');
-
 
   return (
     <div
