@@ -332,7 +332,15 @@ export class OpportunitiesService {
 
     if (paymentType) where.paymentType = paymentType;
 
-    if (ownerId) where.ownerId = ownerId;
+    if (status === OpportunityStatus.READY_FOR_REVIEW) {
+      if (ownerId === userId) {
+        return [];
+      }
+
+      where.ownerId = ownerId || { not: userId };
+    } else if (ownerId) {
+      where.ownerId = ownerId;
+    }
 
     if (search) {
       where.OR = [
