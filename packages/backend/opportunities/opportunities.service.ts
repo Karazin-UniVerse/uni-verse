@@ -332,12 +332,33 @@ export class OpportunitiesService {
 
     if (paymentType) where.paymentType = paymentType;
 
-    if (ownerId) where.ownerId = ownerId;
+    if (status === OpportunityStatus.READY_FOR_REVIEW) {
+      if (ownerId === userId) {
+        return [];
+      }
 
-    if (search) {
+      where.ownerId = ownerId || { not: userId };
+    } else if (ownerId) {
+      where.ownerId = ownerId;
+    }
+
+    const trimmedSearch = search?.trim();
+
+    if (trimmedSearch) {
       where.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
+        { title: { contains: trimmedSearch, mode: 'insensitive' } },
+        { description: { contains: trimmedSearch, mode: 'insensitive' } },
+        { ownerContactInfo: { contains: trimmedSearch, mode: 'insensitive' } },
+        {
+          owner: {
+            is: {
+              OR: [
+                { name: { contains: trimmedSearch, mode: 'insensitive' } },
+                { email: { contains: trimmedSearch, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
       ];
     }
 
@@ -921,7 +942,7 @@ export class OpportunitiesService {
     return this.prisma.opportunity.findMany({
       where: { ownerId: userId },
       include: OPPORTUNITY_INCLUDE,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { updatedAt: 'desc' },
     });
   }
 

@@ -324,7 +324,7 @@ describe('OpportunitiesService', () => {
         include: {
           owner: { select: { id: true, name: true, email: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { updatedAt: 'desc' },
       });
     });
   });
@@ -1280,6 +1280,17 @@ describe('OpportunitiesService', () => {
           OR: [
             { title: { contains: 'React', mode: 'insensitive' } },
             { description: { contains: 'React', mode: 'insensitive' } },
+            { ownerContactInfo: { contains: 'React', mode: 'insensitive' } },
+            {
+              owner: {
+                is: {
+                  OR: [
+                    { name: { contains: 'React', mode: 'insensitive' } },
+                    { email: { contains: 'React', mode: 'insensitive' } },
+                  ],
+                },
+              },
+            },
           ],
         },
         orderBy: [
@@ -1294,20 +1305,161 @@ describe('OpportunitiesService', () => {
       expect(result).toHaveLength(1);
     });
 
-    it('allows OPPORTUNITIES_MODERATOR to query specific statuses', async () => {
-      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([] as any);
+    it('trims search queries and ignores whitespace-only search strings', async () => {
+      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([]);
+
+      await service.findAll({ search: '  @organizer  ' });
+
+      expect(prisma.opportunity.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            status: 'PUBLISHED',
+            OR: [
+              { title: { contains: '@organizer', mode: 'insensitive' } },
+              { description: { contains: '@organizer', mode: 'insensitive' } },
+              {
+                ownerContactInfo: {
+                  contains: '@organizer',
+                  mode: 'insensitive',
+                },
+              },
+              {
+                owner: {
+                  is: {
+                    OR: [
+                      { name: { contains: '@organizer', mode: 'insensitive' } },
+                      {
+                        email: { contains: '@organizer', mode: 'insensitive' },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        }),
+      );
+
+      await service.findAll({ search: '   ' });
+
+      expect(prisma.opportunity.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: {
+            status: 'PUBLISHED',
+          },
+        }),
+      );
+    });
+
+    it('allows OPPORTUNITIES_MODERATOR to query moderation queue excluding own opportunities', async () => {
+      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([]);
       jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({
         roles: [Role.OPPORTUNITIES_MODERATOR],
       } as Awaited<ReturnType<typeof prisma.user.findUnique>>);
 
-      await service.findAll({ status: 'READY_FOR_REVIEW' }, 'moderator', [
+      await service.findAll(
+        { status: OpportunityStatus.READY_FOR_REVIEW },
+        'moderator',
+        [Role.OPPORTUNITIES_MODERATOR],
+      );
+
+      expect(prisma.opportunity.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: OpportunityStatus.READY_FOR_REVIEW,
+            ownerId: { not: 'moderator' },
+          }),
+          orderBy: { createdAt: 'desc' },
+        }),
+      );
+    });
+
+    it('excludes own opportunities when READY_FOR_REVIEW receives an empty ownerId filter', async () => {
+      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([]);
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({
+        roles: [Role.OPPORTUNITIES_MODERATOR],
+      } as Awaited<ReturnType<typeof prisma.user.findUnique>>);
+
+      await service.findAll(
+        { status: OpportunityStatus.READY_FOR_REVIEW, ownerId: '' },
+        'moderator',
+        [Role.OPPORTUNITIES_MODERATOR],
+      );
+
+      expect(prisma.opportunity.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: OpportunityStatus.READY_FOR_REVIEW,
+            ownerId: { not: 'moderator' },
+          }),
+        }),
+      );
+    });
+
+    it('returns an empty list when moderator filters READY_FOR_REVIEW by their own ownerId', async () => {
+      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([]);
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({
+        roles: [Role.OPPORTUNITIES_MODERATOR],
+      } as Awaited<ReturnType<typeof prisma.user.findUnique>>);
+
+      const result = await service.findAll(
+        { status: OpportunityStatus.READY_FOR_REVIEW, ownerId: 'moderator' },
+        'moderator',
+        [Role.OPPORTUNITIES_MODERATOR],
+      );
+
+      expect(result).toEqual([]);
+      expect(prisma.opportunity.findMany).not.toHaveBeenCalled();
+    });
+
+    it('still throws ForbiddenException when non-moderator filters READY_FOR_REVIEW by own ownerId', async () => {
+      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([]);
+
+      await expect(
+        service.findAll(
+          { status: OpportunityStatus.READY_FOR_REVIEW, ownerId: 'user-1' },
+          'user-1',
+          [Role.OPPORTUNITIES_USER],
+        ),
+      ).rejects.toThrow(ForbiddenException);
+      expect(prisma.opportunity.findMany).not.toHaveBeenCalled();
+    });
+
+    it('preserves ownerId filter in READY_FOR_REVIEW queue for another owner', async () => {
+      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([]);
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({
+        roles: [Role.OPPORTUNITIES_MODERATOR],
+      } as Awaited<ReturnType<typeof prisma.user.findUnique>>);
+
+      await service.findAll(
+        { status: OpportunityStatus.READY_FOR_REVIEW, ownerId: 'other-owner' },
+        'moderator',
+        [Role.OPPORTUNITIES_MODERATOR],
+      );
+
+      expect(prisma.opportunity.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: OpportunityStatus.READY_FOR_REVIEW,
+            ownerId: 'other-owner',
+          }),
+        }),
+      );
+    });
+
+    it('does not exclude moderator own opportunities for non-queue statuses', async () => {
+      jest.spyOn(prisma.opportunity, 'findMany').mockResolvedValue([]);
+      jest.spyOn(prisma.user, 'findUnique').mockResolvedValue({
+        roles: [Role.OPPORTUNITIES_MODERATOR],
+      } as Awaited<ReturnType<typeof prisma.user.findUnique>>);
+
+      await service.findAll({ status: OpportunityStatus.DRAFT }, 'moderator', [
         Role.OPPORTUNITIES_MODERATOR,
       ]);
 
       expect(prisma.opportunity.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ status: 'READY_FOR_REVIEW' }),
-          orderBy: { createdAt: 'desc' },
+          where: { status: OpportunityStatus.DRAFT },
         }),
       );
     });
@@ -2998,13 +3150,20 @@ describe('OpportunitiesService', () => {
       expect(withNullish).toEqual([]);
     });
 
-    it('returns opportunities owned by user', async () => {
+    it('returns opportunities owned by user ordered by last update descending', async () => {
       jest
         .spyOn(prisma.opportunity, 'findMany')
         .mockResolvedValue([{ id: 'opp-1' }] as any);
 
       const res = await service.getMyOpportunities('user-1');
 
+      expect(prisma.opportunity.findMany).toHaveBeenCalledWith({
+        where: { ownerId: 'user-1' },
+        include: {
+          owner: { select: { id: true, name: true, email: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+      });
       expect(res).toHaveLength(1);
     });
   });
