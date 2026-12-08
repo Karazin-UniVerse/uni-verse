@@ -22,8 +22,8 @@
   },
   "dependencies": {
     "clsx": "^2.1.1",
-    "lucide-react": "^1.82.0",
-    "recharts": "^3.11.2",
+    "lucide-react": "^1.88.0",
+    "recharts": "^3.11.3",
     "sass": "^1.108.2",
     "tabbable": "^6.5.2"
   },
