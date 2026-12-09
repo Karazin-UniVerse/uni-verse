@@ -245,46 +245,67 @@ export function useWorkloadEditor({
         return false;
       }
 
-      await runSequentially(snapshot.deletedRowIds, async (id) => {
-        await timetableApi.deleteTeachingAssignment(id);
-        updateDraft((current, currentRows) => ({
-          ...current,
-          rows: currentRows,
-          deletedRowIds: withoutId(current.deletedRowIds, id),
-        }));
-      });
+      let hasMutated = false;
 
-      await runSequentially(dirtyRows, async (row) => {
-        const payload = toAssignmentPayload(row, targetPlanId);
-
-        if (isTemporaryRow(row.id, snapshot.tempRowIds)) {
-          const created = await timetableApi.createTeachingAssignment(payload);
-          const createdId = created?.data?.id;
-
+      try {
+        await runSequentially(snapshot.deletedRowIds, async (id) => {
+          await timetableApi.deleteTeachingAssignment(id);
+          hasMutated = true;
           updateDraft((current, currentRows) => ({
             ...current,
-            rows: replaceRowId(currentRows, row.id, createdId),
-            dirtyRowIds: withoutId(current.dirtyRowIds, row.id),
-            tempRowIds: withoutId(current.tempRowIds, row.id),
+            rows: currentRows,
+            deletedRowIds: withoutId(current.deletedRowIds, id),
           }));
+        });
 
-          return;
+        await runSequentially(dirtyRows, async (row) => {
+          const payload = toAssignmentPayload(row, targetPlanId);
+
+          if (isTemporaryRow(row.id, snapshot.tempRowIds)) {
+            const created = await timetableApi.createTeachingAssignment(payload);
+            const createdId = created?.data?.id;
+
+            hasMutated = true;
+            updateDraft((current, currentRows) => ({
+              ...current,
+              rows: replaceRowId(currentRows, row.id, createdId),
+              dirtyRowIds: withoutId(current.dirtyRowIds, row.id),
+              tempRowIds: withoutId(current.tempRowIds, row.id),
+            }));
+
+            return;
+          }
+
+          await timetableApi.updateTeachingAssignment(row.id, payload);
+          hasMutated = true;
+          updateDraft((current, currentRows) => ({
+            ...current,
+            rows: currentRows,
+            dirtyRowIds: withoutId(current.dirtyRowIds, row.id),
+          }));
+        });
+      } finally {
+        if (hasMutated) {
+          await invalidateTeachingAssignments(queryClient, targetPlanId);
         }
+      }
 
-        await timetableApi.updateTeachingAssignment(row.id, payload);
-        updateDraft((current, currentRows) => ({
-          ...current,
-          rows: currentRows,
-          dirtyRowIds: withoutId(current.dirtyRowIds, row.id),
-        }));
-      });
+      if (!initialWorkload) {
+        setDraftState((previous) => {
+          if (
+            previous.planId !== targetPlanId ||
+            previous.dirtyRowIds.size > 0 ||
+            previous.deletedRowIds.size > 0 ||
+            previous.tempRowIds.size > 0
+          ) {
+            return previous;
+          }
+
+          return { ...previous, rows: null };
+        });
+      }
 
       return true;
-    },
-    onSuccess: async (saved, targetPlanId) => {
-      if (saved) {
-        await invalidateTeachingAssignments(queryClient, targetPlanId);
-      }
     },
   });
 
