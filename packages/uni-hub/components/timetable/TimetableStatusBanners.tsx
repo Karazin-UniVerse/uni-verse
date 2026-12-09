@@ -27,7 +27,7 @@ export const TimetableStatusBanners: React.FC<TimetableStatusBannersProps> = ({
       {isReferencesError && (
         <div className={styles.errorBanner} role="alert">
           <AlertCircle size={18} aria-hidden="true" />{' '}
-          {formatMessage('timetable.workloadLoadError')}
+          {formatMessage('timetable.referencesLoadError')}
           <Button type="button" size="small" onClick={onRetryReferences}>
             {formatMessage('timetable.retryLoad')}
           </Button>

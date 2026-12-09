@@ -1,0 +1,46 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { withLanguage } from '@uni-hub/utils/test-utils';
+import { TimetableStatusBanners } from './TimetableStatusBanners';
+
+describe('TimetableStatusBanners', () => {
+  beforeEach(() => {
+    localStorage.setItem('universe-lang', 'en');
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+  });
+
+  it('renders distinct messages and retry handlers for references and workload load errors', async () => {
+    const onRetryReferences = vi.fn();
+    const onRetryWorkload = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      withLanguage(
+        <TimetableStatusBanners
+          isReferencesError
+          isWorkloadLoadError
+          error="Action failed"
+          onRetryReferences={onRetryReferences}
+          onRetryWorkload={onRetryWorkload}
+        />,
+      ),
+    );
+
+    const alerts = screen.getAllByRole('alert');
+
+    expect(alerts).toHaveLength(3);
+    expect(alerts[0]).toHaveTextContent(/references/i);
+    expect(alerts[1]).toHaveTextContent(/plan workload/i);
+    expect(alerts[2]).toHaveTextContent('Action failed');
+
+    await user.click(within(alerts[0]).getByRole('button', { name: 'Retry' }));
+    await user.click(within(alerts[1]).getByRole('button', { name: 'Retry' }));
+
+    expect(onRetryReferences).toHaveBeenCalledTimes(1);
+    expect(onRetryWorkload).toHaveBeenCalledTimes(1);
+  });
+});

@@ -15,6 +15,8 @@ export type CurriculumPlanDialogProps = {
   onCreated: (plan: CurriculumPlanResponse) => void;
 };
 
+export type CurriculumPlanDialogContentProps = Omit<CurriculumPlanDialogProps, 'open'>;
+
 export type CurriculumPlanFieldsProps = {
   values: CurriculumPlanFieldValues;
   disabled: boolean;

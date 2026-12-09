@@ -463,6 +463,8 @@ export const en = {
     'No timetable exists for this data: check the hours of lectures and practices of one discipline (a practice cannot come before the first lecture) and the restrictions.',
   'timetable.workloadLoadError':
     'The plan workload could not be loaded. Saving and generation are disabled to avoid duplicates: reload the page.',
+  'timetable.referencesLoadError':
+    'Failed to load timetable references (plans, teachers, or streams). Please try again.',
   'timetable.viewMode': 'Schedule view',
   'timetable.viewWeek': 'Week',
   'timetable.viewDay': 'By day',

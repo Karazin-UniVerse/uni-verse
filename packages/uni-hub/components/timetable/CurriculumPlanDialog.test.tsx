@@ -110,4 +110,48 @@ describe('CurriculumPlanDialog', () => {
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Не вдалося створити план');
   });
+
+  it('resets fields and validation state and picks up updated defaults when reopened', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      withQueryClient(
+        withLanguage(
+          <CurriculumPlanDialog open plans={PLANS} onClose={vi.fn()} onCreated={vi.fn()} />,
+        ),
+      ),
+    );
+
+    const dialog = screen.getByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText('Назва плану'), 'Чернетка');
+    await user.clear(within(dialog).getByLabelText(/^Факультет/));
+    await user.click(within(dialog).getByRole('button', { name: 'Створити план' }));
+    expect(within(dialog).getByRole('alert')).toBeInTheDocument();
+
+    rerender(
+      withQueryClient(
+        withLanguage(
+          <CurriculumPlanDialog open={false} plans={PLANS} onClose={vi.fn()} onCreated={vi.fn()} />,
+        ),
+      ),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const updatedPlans = [{ ...PLANS[0], faculty: 'ФІТ', academicYear: '2027/2028' }];
+
+    rerender(
+      withQueryClient(
+        withLanguage(
+          <CurriculumPlanDialog open plans={updatedPlans} onClose={vi.fn()} onCreated={vi.fn()} />,
+        ),
+      ),
+    );
+
+    const reopenedDialog = screen.getByRole('dialog');
+
+    expect(within(reopenedDialog).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(reopenedDialog).getByLabelText('Назва плану')).toHaveValue('');
+    expect(within(reopenedDialog).getByLabelText(/^Факультет/)).toHaveValue('ФІТ');
+    expect(within(reopenedDialog).getByLabelText('Навчальний рік')).toHaveValue('2027/2028');
+  });
 });
