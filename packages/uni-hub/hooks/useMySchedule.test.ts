@@ -143,6 +143,65 @@ describe('useMySchedule', () => {
 
     await waitFor(() => expect(result.current.events).toHaveLength(1));
     expect(result.current.events[0].id).toBe('valid');
+    expect(result.current.events[0].pairSpan).toBe(1);
+  });
+
+  it('skips cancelled events and events with invalid pairSpan while preserving valid pairSpan', async () => {
+    signIn('teacher-a');
+    vi.spyOn(timetableApi, 'getMyScheduleEvents').mockResolvedValueOnce({
+      data: [
+        {
+          id: 'cancelled',
+          disciplineTitle: 'Cancelled Class',
+          teachingType: 'LECTURE',
+          date: '2026-11-12',
+          pair: 1,
+          isCancelled: true,
+        },
+        {
+          id: 'zero-span',
+          disciplineTitle: 'Zero Span',
+          teachingType: 'LECTURE',
+          date: '2026-11-12',
+          pair: 2,
+          pairSpan: 0,
+        },
+        {
+          id: 'negative-span',
+          disciplineTitle: 'Negative Span',
+          teachingType: 'LECTURE',
+          date: '2026-11-12',
+          pair: 2,
+          pairSpan: -1,
+        },
+        {
+          id: 'fractional-span',
+          disciplineTitle: 'Fractional Span',
+          teachingType: 'LECTURE',
+          date: '2026-11-12',
+          pair: 2,
+          pairSpan: 1.5,
+        },
+        {
+          id: 'double-exam',
+          disciplineTitle: 'Algorithms Exam',
+          teachingType: 'EXAM',
+          date: '2026-11-12',
+          pair: 1,
+          pairSpan: 2,
+        },
+      ],
+    });
+
+    const { result } = renderHook(() => useMySchedule(), {
+      wrapper: createQueryClientWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.events).toHaveLength(1));
+    expect(result.current.events[0]).toMatchObject({
+      id: 'double-exam',
+      pairSpan: 2,
+    });
   });
 
   it.each([

@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { Button, Modal, TextInput } from '@una';
+import { TIMETABLE_TIME_ZONE } from '@core/constants/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { formatScheduleDate, formatScheduleTime } from './helpers';
 import dialog from '../timetable/dialog.module.scss';
@@ -80,7 +81,12 @@ export const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({
               {formatMessage('schedule.eventSlot', {
                 date: formatScheduleDate(
                   event.start,
-                  { weekday: 'long', day: 'numeric', month: 'long' },
+                  {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    timeZone: TIMETABLE_TIME_ZONE,
+                  },
                   locale,
                 ),
                 start: formatScheduleTime(event.start, locale),

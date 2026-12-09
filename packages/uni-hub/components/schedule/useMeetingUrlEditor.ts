@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { isSafeMeetingUrl } from '@core/utils/timetable/ics';
 import { useToast } from '@una';
@@ -31,6 +31,7 @@ export function useMeetingUrlEditor(): UseMeetingUrlEditorResult {
   const [editingEvent, setEditingEvent] = useState<ScheduleEvent | null>(null);
   const [meetingUrlInput, setMeetingUrlInput] = useState('');
   const [meetingUrlError, setMeetingUrlError] = useState<string | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const updateUrlMutation = useMutation({
     mutationFn: ({ assignmentId, meetingUrl }: UpdateMeetingUrlVariables) =>
@@ -50,7 +51,7 @@ export function useMeetingUrlEditor(): UseMeetingUrlEditorResult {
   }, []);
 
   const saveMeetingUrl = useCallback(async (): Promise<void> => {
-    if (!editingEvent?.teachingAssignmentId) {
+    if (isSubmittingRef.current || !editingEvent?.teachingAssignmentId) {
       return;
     }
 
@@ -65,6 +66,7 @@ export function useMeetingUrlEditor(): UseMeetingUrlEditorResult {
       return;
     }
 
+    isSubmittingRef.current = true;
     setMeetingUrlError(null);
     const nextUrl = trimmedUrl === '' ? undefined : trimmedUrl;
 
@@ -80,6 +82,8 @@ export function useMeetingUrlEditor(): UseMeetingUrlEditorResult {
 
       setMeetingUrlError(errorMsg);
       toast.error(errorMsg);
+    } finally {
+      isSubmittingRef.current = false;
     }
   }, [editingEvent, formatMessage, meetingUrlInput, toast, updateUrlMutation]);
 
