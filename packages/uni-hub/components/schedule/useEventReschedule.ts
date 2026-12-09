@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { RESPONSE_CODES } from '@core/constants/response-codes';
 import { RESCHEDULE_SCOPE } from '@core/constants/timetable';
@@ -83,6 +83,7 @@ export function useEventReschedule({
   const [preview, setPreview] = useState<ReschedulePreviewResponse | null>(null);
   const [previewSignature, setPreviewSignature] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const isSubmittingRef = useRef(false);
 
   const previewMutation = useMutation({
     mutationFn: (proposal: RescheduleProposalInput) => timetableApi.previewReschedule(proposal),
@@ -145,10 +146,17 @@ export function useEventReschedule({
   }, []);
 
   const submitReschedule = useCallback(async (): Promise<void> => {
-    if (!reschedulingEvent || !canReschedule || !values.newDate || !values.reason.trim()) {
+    if (
+      isSubmittingRef.current ||
+      !reschedulingEvent ||
+      !canReschedule ||
+      !values.newDate ||
+      !values.reason.trim()
+    ) {
       return;
     }
 
+    isSubmittingRef.current = true;
     setError(null);
 
     const proposal: RescheduleProposalInput = {
@@ -191,6 +199,8 @@ export function useEventReschedule({
       setReschedulingEvent(null);
     } catch (failure) {
       setError(formatMessage(getRescheduleErrorKey(failure)));
+    } finally {
+      isSubmittingRef.current = false;
     }
   }, [
     canReschedule,

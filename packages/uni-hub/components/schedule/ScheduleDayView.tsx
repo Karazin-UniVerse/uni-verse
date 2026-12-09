@@ -65,24 +65,20 @@ export const ScheduleDayView: React.FC<ScheduleDayViewProps> = ({
             return occupiedPairs[0] < pair && occupiedPairs.includes(pair);
           });
           const isFreeSlot = pairEvents.length === 0 && continuingEvents.length === 0;
-
-          let slotContent: React.ReactNode;
-
-          if (pairEvents.length > 0) {
-            slotContent = pairEvents.map((event) => (
-              <ScheduleEventCard key={event.id} event={event} {...actions} />
-            ));
-          } else if (continuingEvents.length > 0) {
-            slotContent = (
-              <span className={styles.continuingSlot}>
-                {continuingEvents.map((event) => event.title).join(', ')}
-              </span>
-            );
-          } else {
-            slotContent = (
-              <span className={styles.freeSlotLabel}>{formatMessage('schedule.freePair')}</span>
-            );
-          }
+          const slotContent = isFreeSlot ? (
+            <span className={styles.freeSlotLabel}>{formatMessage('schedule.freePair')}</span>
+          ) : (
+            <>
+              {pairEvents.map((event) => (
+                <ScheduleEventCard key={event.id} event={event} {...actions} />
+              ))}
+              {continuingEvents.length > 0 && (
+                <span className={styles.continuingSlot}>
+                  {continuingEvents.map((event) => event.title).join(', ')}
+                </span>
+              )}
+            </>
+          );
 
           return (
             <li

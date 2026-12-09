@@ -1,4 +1,5 @@
 import type React from 'react';
+import { DAYS_PER_WEEK } from '@core/constants/date';
 import {
   ICS_DEFAULT_CALENDAR_NAME,
   LAST_PAIR,
@@ -58,7 +59,7 @@ export const getMonthGridDays = (date: Date): Date[] => {
   const monday = startOfWeek(new Date(date.getFullYear(), date.getMonth(), 1));
 
   return Array.from({ length: MONTH_GRID_WEEKS }, (_, week) =>
-    getWeekDays(addDays(monday, week * 7)),
+    getWeekDays(addDays(monday, week * DAYS_PER_WEEK)),
   ).flat();
 };
 

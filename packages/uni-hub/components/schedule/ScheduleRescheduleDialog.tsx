@@ -3,6 +3,7 @@ import { Button, Modal, Select, TextInput } from '@una';
 import {
   MAX_RESCHEDULE_REASON_LENGTH,
   RESCHEDULE_SCOPE,
+  TIMETABLE_TIME_ZONE,
   type RescheduleScope,
 } from '@core/constants/timetable';
 import type { ReschedulePreviewResponse } from '@core/types/timetable';
@@ -92,7 +93,12 @@ export const ScheduleRescheduleDialog: React.FC<ScheduleRescheduleDialogProps> =
               {formatMessage('schedule.eventSlot', {
                 date: formatScheduleDate(
                   event.start,
-                  { weekday: 'long', day: 'numeric', month: 'long' },
+                  {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    timeZone: TIMETABLE_TIME_ZONE,
+                  },
                   locale,
                 ),
                 start: formatScheduleTime(event.start, locale),
