@@ -13,7 +13,9 @@ type MakeupDaysNoticeProps = {
   semesterStartDate: string;
 };
 
-const getSourceWeekdayLabelKey = (sourceDate: string) => {
+const getSourceWeekdayLabelKey = (
+  sourceDate: string,
+): (typeof DAY_LABEL_KEYS)[number] | undefined => {
   const dateMs = parseIsoDate(sourceDate.slice(0, ISO_DATE_LENGTH));
   const day = dateMs === null ? 0 : new Date(dateMs).getUTCDay();
 

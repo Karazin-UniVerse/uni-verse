@@ -46,7 +46,7 @@ export const WorkloadTableRow: React.FC<WorkloadTableRowProps> = ({
 
     setHoursDraft(rawValue);
 
-    const parsed = rawValue.trim() === '' ? 0 : Number.parseInt(rawValue, 10);
+    const parsed = rawValue.trim() === '' ? 0 : Number(rawValue);
 
     onUpdate(row.id, 'academicHours', Number.isNaN(parsed) ? 0 : parsed);
   };

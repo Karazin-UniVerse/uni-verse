@@ -218,4 +218,102 @@ describe('useWorkloadEditor', () => {
     expect(result.current.hasUnsavedChanges).toBe(true);
     expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('парну кількість годин'));
   });
+
+  it('resets draft rows after a clean save so subsequent refetches update workload', async () => {
+    const initialServerRow: TeachingAssignmentResponse = {
+      ...savedAssignment,
+      id: 'assignment-1',
+      academicHours: 32,
+    };
+    const updatedServerRow: TeachingAssignmentResponse = {
+      ...initialServerRow,
+      academicHours: 48,
+    };
+    const externalServerRow: TeachingAssignmentResponse = {
+      ...initialServerRow,
+      disciplineTitle: 'Algorithms (Synced)',
+      academicHours: 64,
+    };
+
+    vi.spyOn(timetableApi, 'listTeachingAssignments')
+      .mockResolvedValueOnce({ data: [initialServerRow] })
+      .mockResolvedValueOnce({ data: [updatedServerRow] })
+      .mockResolvedValueOnce({ data: [externalServerRow] });
+    vi.spyOn(timetableApi, 'updateTeachingAssignment').mockResolvedValueOnce({
+      data: updatedServerRow,
+    });
+
+    const { result } = renderHook(
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.workload).toHaveLength(1));
+
+    act(() => {
+      result.current.updateRow('assignment-1', 'academicHours', 48);
+    });
+
+    await act(async () => {
+      await result.current.save();
+    });
+
+    await waitFor(() => expect(result.current.workload[0]?.academicHours).toBe(48));
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    await waitFor(() =>
+      expect(result.current.workload[0]).toMatchObject({
+        disciplineTitle: 'Algorithms (Synced)',
+        academicHours: 64,
+      }),
+    );
+  });
+
+  it('invalidates the assignments cache after a partial save failure', async () => {
+    const firstServerRow: TeachingAssignmentResponse = {
+      ...savedAssignment,
+      id: 'assignment-1',
+      academicHours: 32,
+    };
+    const secondServerRow: TeachingAssignmentResponse = {
+      ...savedAssignment,
+      id: 'assignment-2',
+      disciplineTitle: 'Databases',
+      academicHours: 32,
+    };
+    const listSpy = vi
+      .spyOn(timetableApi, 'listTeachingAssignments')
+      .mockResolvedValueOnce({ data: [firstServerRow, secondServerRow] })
+      .mockResolvedValueOnce({
+        data: [{ ...firstServerRow, academicHours: 48 }, secondServerRow],
+      });
+
+    vi.spyOn(timetableApi, 'updateTeachingAssignment')
+      .mockResolvedValueOnce({ data: { ...firstServerRow, academicHours: 48 } })
+      .mockRejectedValueOnce(new Error('Second row failed'));
+
+    const onError = vi.fn();
+    const { result } = renderHook(
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.workload).toHaveLength(2));
+
+    act(() => {
+      result.current.updateRow('assignment-1', 'academicHours', 48);
+      result.current.updateRow('assignment-2', 'academicHours', 64);
+    });
+
+    await act(async () => {
+      await result.current.save();
+    });
+
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
+    expect(result.current.hasUnsavedChanges).toBe(true);
+    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('Second row failed'));
+  });
 });
