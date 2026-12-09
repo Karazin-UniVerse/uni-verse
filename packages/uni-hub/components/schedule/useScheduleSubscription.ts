@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useToast } from '@una';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
@@ -30,12 +30,28 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
   const activeRequestIdRef = useRef(0);
   const isOpenRef = useRef(false);
 
-  const tokenMutation = useMutation({
+  const {
+    mutateAsync: createSubscriptionToken,
+    reset: resetTokenMutation,
+    isPending: isLoadingToken,
+  } = useMutation({
     mutationFn: () => timetableApi.createSubscriptionToken(),
   });
-  const rotateMutation = useMutation({
+  const {
+    mutateAsync: rotateSubscriptionToken,
+    reset: resetRotateMutation,
+    isPending: isRotatingToken,
+  } = useMutation({
     mutationFn: () => timetableApi.rotateSubscriptionToken(),
   });
+
+  useEffect(
+    () => () => {
+      activeRequestIdRef.current += 1;
+      isOpenRef.current = false;
+    },
+    [],
+  );
 
   const requestSubscriptionToken = useCallback(async (): Promise<void> => {
     const requestId = activeRequestIdRef.current + 1;
@@ -49,7 +65,7 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
     setHasExistingToken(false);
 
     try {
-      const response = await tokenMutation.mutateAsync();
+      const response = await createSubscriptionToken();
 
       if (!isOpenRef.current || activeRequestIdRef.current !== requestId) {
         return;
@@ -60,6 +76,11 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
         setHasExistingToken(false);
       } else if (response.data && response.data.token === null) {
         setHasExistingToken(true);
+      } else {
+        const errorMsg = formatMessage('schedule.subscribeError');
+
+        setError(errorMsg);
+        toast.error(errorMsg);
       }
     } catch {
       if (!isOpenRef.current || activeRequestIdRef.current !== requestId) {
@@ -71,7 +92,7 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
       setError(errorMsg);
       toast.error(errorMsg);
     }
-  }, [formatMessage, toast, tokenMutation]);
+  }, [createSubscriptionToken, formatMessage, toast]);
 
   const requestRotateToken = useCallback(async (): Promise<void> => {
     const requestId = activeRequestIdRef.current + 1;
@@ -81,7 +102,7 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
     setError(null);
 
     try {
-      const response = await rotateMutation.mutateAsync();
+      const response = await rotateSubscriptionToken();
 
       if (!isOpenRef.current || activeRequestIdRef.current !== requestId) {
         return;
@@ -90,6 +111,11 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
       if (response.data?.token) {
         setFeedUrl(timetableApi.getIcsFeedUrl(response.data.token));
         setHasExistingToken(false);
+      } else {
+        const errorMsg = formatMessage('schedule.rotateFeedError');
+
+        setError(errorMsg);
+        toast.error(errorMsg);
       }
     } catch {
       if (!isOpenRef.current || activeRequestIdRef.current !== requestId) {
@@ -101,7 +127,7 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
       setError(errorMsg);
       toast.error(errorMsg);
     }
-  }, [formatMessage, rotateMutation, toast]);
+  }, [formatMessage, rotateSubscriptionToken, toast]);
 
   const openSubscribe = useCallback((): void => {
     void requestSubscriptionToken();
@@ -142,17 +168,17 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
     setFeedUrl('');
     setHasExistingToken(false);
     setIsCopied(false);
-    tokenMutation.reset();
-    rotateMutation.reset();
-  }, [rotateMutation, tokenMutation]);
+    resetTokenMutation();
+    resetRotateMutation();
+  }, [resetRotateMutation, resetTokenMutation]);
 
   return {
     isOpen,
     feedUrl,
     hasExistingToken,
     isCopied,
-    isLoadingToken: tokenMutation.isPending,
-    isRotatingToken: rotateMutation.isPending,
+    isLoadingToken,
+    isRotatingToken,
     error,
     openSubscribe,
     retrySubscribe,
