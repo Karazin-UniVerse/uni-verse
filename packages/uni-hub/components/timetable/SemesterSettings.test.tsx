@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { withLanguage, withQueryClient } from '@uni-hub/utils/test-utils';
+import { MAX_TEACHING_WEEKS } from '@core/constants/timetable';
+import { createTestQueryClient, withLanguage, withQueryClient } from '@uni-hub/utils/test-utils';
 import { SemesterSettings } from './SemesterSettings';
 
 const api = vi.hoisted(() => ({
@@ -194,4 +195,125 @@ it('blocks the form and offers a retry when the calendar fails to load for a rea
 
   await waitFor(() => expect(screen.getByLabelText('Teaching weeks')).toHaveValue(14));
   expect(api.configureSemesterCalendar).not.toHaveBeenCalled();
+});
+
+it('clears save error when editing start date or weeks and enforces MAX_TEACHING_WEEKS', async () => {
+  const user = userEvent.setup();
+
+  api.configureSemesterCalendar.mockRejectedValueOnce(new Error('Server error (HTTP 500)'));
+
+  render(
+    withQueryClient(
+      withLanguage(
+        <SemesterSettings academicYear="2026/2027" semester={1} onReadyChange={vi.fn()} />,
+      ),
+    ),
+  );
+
+  const weeksInput = await screen.findByLabelText('Teaching weeks');
+
+  expect(weeksInput).toHaveAttribute('max', String(MAX_TEACHING_WEEKS));
+
+  await waitFor(() => expect(weeksInput).toHaveValue(14));
+  await user.clear(weeksInput);
+  await user.type(weeksInput, '15');
+  await user.click(screen.getByRole('button', { name: 'Save semester settings' }));
+
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+  await user.clear(weeksInput);
+  await user.type(weeksInput, String(MAX_TEACHING_WEEKS + 1));
+
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save semester settings' })).toBeDisabled();
+
+  await user.clear(weeksInput);
+  await user.type(weeksInput, '16');
+
+  expect(screen.getByRole('button', { name: 'Save semester settings' })).toBeEnabled();
+});
+
+it('scopes unsaved drafts and in-flight saves to the originating semester', async () => {
+  const user = userEvent.setup();
+  const queryClient = createTestQueryClient();
+  let resolveSave!: (value: {
+    data: {
+      id: string;
+      academicYear: string;
+      semester: number;
+      startDate: string;
+      teachingWeeks: number;
+      excludedDates: string[];
+      makeupSaturdays: never[];
+    };
+  }) => void;
+
+  api.getSemesterCalendar.mockImplementation(async (_year: string, sem: number) => ({
+    data: {
+      id: `calendar-${sem}`,
+      academicYear: '2026/2027',
+      semester: sem,
+      startDate: sem === 1 ? '2026-09-07' : '2027-02-01',
+      teachingWeeks: sem === 1 ? 14 : 16,
+      excludedDates: [],
+      makeupSaturdays: [],
+    },
+  }));
+  api.configureSemesterCalendar.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+  );
+
+  const { rerender } = render(
+    withQueryClient(
+      withLanguage(
+        <SemesterSettings academicYear="2026/2027" semester={1} onReadyChange={vi.fn()} />,
+      ),
+      queryClient,
+    ),
+  );
+
+  const weeksInput = await screen.findByLabelText('Teaching weeks');
+
+  await waitFor(() => expect(weeksInput).toHaveValue(14));
+  await user.clear(weeksInput);
+  await user.type(weeksInput, '15');
+  await user.click(screen.getByRole('button', { name: 'Save semester settings' }));
+
+  rerender(
+    withQueryClient(
+      withLanguage(
+        <SemesterSettings academicYear="2026/2027" semester={2} onReadyChange={vi.fn()} />,
+      ),
+      queryClient,
+    ),
+  );
+
+  await waitFor(() => expect(screen.getByLabelText('Semester start')).toHaveValue('2027-02-01'));
+  expect(screen.getByLabelText('Teaching weeks')).toHaveValue(16);
+
+  resolveSave({
+    data: {
+      id: 'calendar-1',
+      academicYear: '2026/2027',
+      semester: 1,
+      startDate: '2026-09-07',
+      teachingWeeks: 15,
+      excludedDates: [],
+      makeupSaturdays: [],
+    },
+  });
+
+  await waitFor(() =>
+    expect(
+      queryClient.getQueryData(['timetable', 'semesterCalendar', '2026/2027', 1]),
+    ).toMatchObject({ teachingWeeks: 15 }),
+  );
+  expect(queryClient.getQueryData(['timetable', 'semesterCalendar', '2026/2027', 2])).toMatchObject(
+    {
+      teachingWeeks: 16,
+    },
+  );
 });

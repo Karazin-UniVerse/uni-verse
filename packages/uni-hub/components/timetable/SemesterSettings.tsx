@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, TextInput } from '@una';
 import { ISO_DATE_LENGTH, MS_PER_DAY, SUNDAY } from '@core/constants/date';
 import { RESPONSE_CODES } from '@core/constants/response-codes';
-import { DEFAULT_NOMINAL_WEEKS } from '@core/constants/timetable';
+import { DEFAULT_NOMINAL_WEEKS, MAX_TEACHING_WEEKS } from '@core/constants/timetable';
+import type { CreateSemesterCalendarRequest } from '@core/types/timetable';
 import { getSemesterEndMs, parseIsoDate } from '@core/utils/timetable/calendar';
 import { useLanguage, type FormatMessage } from '@uni-hub/i18n/LanguageContext';
 import { invalidateSemesterCalendar } from '@uni-hub/queries/timetable/cache';
@@ -15,7 +16,7 @@ import { timetableApi } from '@uni-hub/services/api.timetable';
 import { hasHttpStatus } from '@uni-hub/utils/httpErrors';
 import styles from './SemesterSettings.module.scss';
 
-type SemesterDraft = { startDate?: string; weeks?: string };
+type SemesterDraft = { key: string; startDate?: string; weeks?: string };
 
 type SemesterStatusParams = {
   ready: boolean;
@@ -75,7 +76,9 @@ export function SemesterSettings({
   const { formatMessage, localeTag } = useLanguage();
   const id = useId();
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<SemesterDraft>({});
+  const semesterKey = `${academicYear}-${semester}`;
+  const [draft, setDraft] = useState<SemesterDraft>({ key: semesterKey });
+  const activeDraft = draft.key === semesterKey ? draft : { key: semesterKey };
   const calendar = useQuery({
     ...semesterCalendarQueryOptions(academicYear, semester),
     retry: false,
@@ -83,39 +86,34 @@ export function SemesterSettings({
   const isMissing = calendar.isError && hasHttpStatus(calendar.error, RESPONSE_CODES.NOT_FOUND);
   const isLoadError = calendar.isError && !isMissing;
   const savedStart = calendar.data?.startDate.slice(0, ISO_DATE_LENGTH) ?? '';
-  const startDate = draft.startDate ?? savedStart;
-  const weeks = draft.weeks ?? String(calendar.data?.teachingWeeks ?? DEFAULT_NOMINAL_WEEKS);
+  const startDate = activeDraft.startDate ?? savedStart;
+  const weeks = activeDraft.weeks ?? String(calendar.data?.teachingWeeks ?? DEFAULT_NOMINAL_WEEKS);
   const weekCount = Number(weeks);
   const valid =
-    parseIsoDate(startDate) !== null && Number.isSafeInteger(weekCount) && weekCount > 0;
+    parseIsoDate(startDate) !== null &&
+    Number.isSafeInteger(weekCount) &&
+    weekCount > 0 &&
+    weekCount <= MAX_TEACHING_WEEKS;
   const dirty =
     !calendar.data || startDate !== savedStart || weekCount !== calendar.data.teachingWeeks;
 
   const save = useMutation({
-    mutationFn: async () => {
-      if (!valid || isLoadError) {
-        throw new Error(formatMessage('timetable.calendarError'));
-      }
-
-      return (
-        await timetableApi.configureSemesterCalendar({
-          academicYear,
-          semester,
-          startDate,
-          teachingWeeks: weekCount,
-          excludedDates: calendar.data?.excludedDates ?? [],
-          makeupSaturdays: calendar.data?.makeupSaturdays ?? [],
-        })
-      ).data;
-    },
-    onSuccess: async (saved) => {
-      const queryKey = timetableKeys.semesterCalendar(academicYear, semester);
+    mutationFn: async (payload: CreateSemesterCalendarRequest) =>
+      (await timetableApi.configureSemesterCalendar(payload)).data,
+    onSuccess: async (saved, variables) => {
+      const savedKey = `${variables.academicYear}-${variables.semester}`;
+      const queryKey = timetableKeys.semesterCalendar(variables.academicYear, variables.semester);
 
       queryClient.setQueryData(queryKey, saved);
-      setDraft({});
-      await invalidateSemesterCalendar(queryClient, academicYear, semester);
+      setDraft((previous) => (previous.key === savedKey ? { key: savedKey } : previous));
+      await invalidateSemesterCalendar(queryClient, variables.academicYear, variables.semester);
     },
   });
+
+  const isSaveErrorForSemester =
+    save.isError &&
+    (!save.variables ||
+      `${save.variables.academicYear}-${save.variables.semester}` === semesterKey);
 
   const ready = calendar.isSuccess && !dirty && valid && !save.isPending;
   const isBusy = calendar.isLoading || save.isPending || isLoadError;
@@ -145,9 +143,13 @@ export function SemesterSettings({
             size="small"
             value={startDate}
             disabled={isBusy}
-            onChange={(event) =>
-              setDraft((previous) => ({ ...previous, startDate: event.target.value }))
-            }
+            onChange={(event) => {
+              save.reset();
+              setDraft((previous) => ({
+                ...(previous.key === semesterKey ? previous : { key: semesterKey }),
+                startDate: event.target.value,
+              }));
+            }}
           />
         </label>
         <label htmlFor={`${id}-weeks`}>
@@ -157,15 +159,20 @@ export function SemesterSettings({
             type="number"
             size="small"
             min={1}
+            max={MAX_TEACHING_WEEKS}
             step={1}
             value={weeks}
             aria-describedby={
               valid && weekCount < DEFAULT_NOMINAL_WEEKS ? `${id}-saturdays` : undefined
             }
             disabled={isBusy}
-            onChange={(event) =>
-              setDraft((previous) => ({ ...previous, weeks: event.target.value }))
-            }
+            onChange={(event) => {
+              save.reset();
+              setDraft((previous) => ({
+                ...(previous.key === semesterKey ? previous : { key: semesterKey }),
+                weeks: event.target.value,
+              }));
+            }}
           />
         </label>
       </div>
@@ -198,15 +205,22 @@ export function SemesterSettings({
           size="small"
           disabled={!valid || isBusy}
           onClick={() => {
-            if (!save.isPending && !isLoadError) {
-              save.mutate();
+            if (!save.isPending && valid && !isLoadError) {
+              save.mutate({
+                academicYear,
+                semester,
+                startDate,
+                teachingWeeks: weekCount,
+                excludedDates: calendar.data?.excludedDates ?? [],
+                makeupSaturdays: calendar.data?.makeupSaturdays ?? [],
+              });
             }
           }}
         >
           {formatMessage('timetable.saveSemesterSettings')}
         </Button>
       )}
-      {save.isError && (
+      {isSaveErrorForSemester && (
         <p role="alert">
           {formatMessage(
             hasHttpStatus(save.error, RESPONSE_CODES.CONFLICT)
