@@ -138,7 +138,6 @@ export function useTimetableDraft({
       return;
     }
 
-    setPublishedVersionId(null);
     onError(null);
 
     try {
@@ -148,9 +147,11 @@ export function useTimetableDraft({
         return;
       }
 
+      setPublishedVersionId(null);
       setDraftResult(result);
       setSelectedCandidateIndex(0);
     } catch (error) {
+      setPublishedVersionId(null);
       setDraftResult(null);
       onError(describeGenerationError(error, formatMessage));
     }
@@ -161,15 +162,18 @@ export function useTimetableDraft({
       return;
     }
 
-    onError(null);
-
     const targetVersionId =
       draftResult.candidates[selectedCandidateIndex]?.versionId || draftResult.versionId;
+
+    if (!targetVersionId) {
+      return;
+    }
+
+    onError(null);
 
     try {
       await publishMutation.mutateAsync(targetVersionId);
     } catch {
-      setPublishedVersionId(null);
       onError(formatMessage('timetable.publishError'));
     }
   }, [draftResult, formatMessage, onError, publishMutation, selectedCandidateIndex]);
