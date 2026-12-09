@@ -114,6 +114,128 @@ describe('useTimetableDraft publication status', () => {
 
     expect(result.current.isPublished).toBe(false);
   });
+
+  it('preserves already-published candidate state when publishing another candidate fails', async () => {
+    const onError = vi.fn();
+
+    publishTimetableVersion
+      .mockResolvedValueOnce({
+        data: {
+          id: 'version-1',
+          curriculumPlanId: 'plan-1',
+          status: 'PUBLISHED',
+          versionNumber: 1,
+          events: [],
+        },
+      })
+      .mockRejectedValueOnce(new Error('Publish conflict'));
+
+    const { result } = renderHook(
+      () =>
+        useTimetableDraft({
+          planId: 'plan-1',
+          canGenerate: true,
+          semesterStartDate: '2026-09-07',
+          compactSaturdays: false,
+          saveWorkload: async (): Promise<void> => {},
+          onError,
+        }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    await act(async () => {
+      await result.current.generate();
+    });
+    await act(async () => {
+      await result.current.publish();
+    });
+
+    expect(result.current.isPublished).toBe(true);
+
+    act(() => {
+      result.current.selectCandidate(1);
+    });
+    await act(async () => {
+      await result.current.publish();
+    });
+
+    expect(result.current.isPublished).toBe(false);
+    expect(onError).toHaveBeenLastCalledWith(expect.any(String));
+
+    act(() => {
+      result.current.selectCandidate(0);
+    });
+
+    expect(result.current.isPublished).toBe(true);
+  });
+
+  it('keeps published state and draft when generate is aborted by saveWorkload returning false', async () => {
+    const saveWorkload = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const { result } = renderHook(
+      () =>
+        useTimetableDraft({
+          planId: 'plan-1',
+          canGenerate: true,
+          semesterStartDate: '2026-09-07',
+          compactSaturdays: false,
+          saveWorkload,
+          onError: vi.fn(),
+        }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    await act(async () => {
+      await result.current.generate();
+    });
+    await act(async () => {
+      await result.current.publish();
+    });
+
+    expect(result.current.isPublished).toBe(true);
+
+    await act(async () => {
+      await result.current.generate();
+    });
+
+    expect(generateTimetableDraft).toHaveBeenCalledTimes(1);
+    expect(result.current.isPublished).toBe(true);
+    expect(result.current.draftResult).toEqual(draft);
+  });
+
+  it('does not call publishTimetableVersion when there are no candidates and versionId is empty', async () => {
+    generateTimetableDraft.mockResolvedValueOnce({
+      data: {
+        generationId: 'generation-empty',
+        versionId: '',
+        versionIds: [],
+        candidateSummaries: [],
+        candidates: [],
+        diagnostics: { statesExplored: 0, timeMs: 1 },
+      },
+    });
+
+    const { result } = renderHook(
+      () =>
+        useTimetableDraft({
+          planId: 'plan-1',
+          canGenerate: true,
+          semesterStartDate: '2026-09-07',
+          compactSaturdays: false,
+          saveWorkload: async (): Promise<void> => {},
+          onError: vi.fn(),
+        }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    await act(async () => {
+      await result.current.generate();
+    });
+    await act(async () => {
+      await result.current.publish();
+    });
+
+    expect(publishTimetableVersion).not.toHaveBeenCalled();
+  });
 });
 
 describe('useTimetableDraft adjustment context', () => {

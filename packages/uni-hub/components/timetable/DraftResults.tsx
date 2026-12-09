@@ -82,7 +82,7 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
             type="button"
             variant="secondary"
             onClick={onRegenerate}
-            disabled={isGenerating || isPublishing}
+            disabled={isGenerating || isPublishing || isAdjusting}
           >
             <RefreshCw size={16} aria-hidden="true" /> {formatMessage('timetable.regenerate')}
           </Button>
@@ -92,7 +92,11 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
               {formatMessage('timetable.publishedSuccess')}
             </span>
           ) : (
-            <Button type="button" onClick={onPublish} disabled={isPublishing || isGenerating}>
+            <Button
+              type="button"
+              onClick={onPublish}
+              disabled={isPublishing || isGenerating || isAdjusting || !selectedCandidate}
+            >
               {isPublishing ? (
                 <>
                   <Spinner
