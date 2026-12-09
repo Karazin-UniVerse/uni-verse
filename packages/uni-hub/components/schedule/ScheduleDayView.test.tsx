@@ -196,4 +196,35 @@ describe('ScheduleDayView', () => {
     expect(summary).toHaveTextContent('2');
     expect(summary).toHaveTextContent('08:30–11:30');
   });
+
+  it('renders both a starting event and a continuing multi-pair event when they overlap at pair 2', () => {
+    const overlappingEvents: ScheduleEvent[] = [
+      {
+        id: 'exam-1',
+        title: 'Іспит з алгоритмів',
+        start: new Date('2026-05-15T08:30:00+03:00'),
+        end: new Date('2026-05-15T11:30:00+03:00'),
+        type: 'exam',
+        location: 'Ауд. 5-12',
+        pairSpan: 2,
+      },
+      {
+        id: 'elective-2',
+        title: 'Вибірковий курс',
+        start: new Date('2026-05-15T10:10:00+03:00'),
+        end: new Date('2026-05-15T11:30:00+03:00'),
+        type: 'lecture',
+        location: 'Ауд. 2-04',
+        pairSpan: 1,
+      },
+    ];
+
+    renderComponent({ getEventsForDate: () => overlappingEvents });
+
+    const listItems = within(screen.getByRole('list')).getAllByRole('listitem');
+
+    expect(listItems).toHaveLength(2);
+    expect(listItems[1]).toHaveTextContent('Вибірковий курс');
+    expect(listItems[1]).toHaveTextContent('Іспит з алгоритмів');
+  });
 });

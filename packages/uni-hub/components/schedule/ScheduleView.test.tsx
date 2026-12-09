@@ -13,7 +13,10 @@ import {
 } from '@uni-hub/utils/test-utils';
 import { timetableApi } from '@uni-hub/services/api.timetable';
 import { exportToICS } from './helpers';
+import { ScheduleMeetingDialog } from './ScheduleMeetingDialog';
+import { ScheduleRescheduleDialog } from './ScheduleRescheduleDialog';
 import { ScheduleView } from './ScheduleView';
+import { useEventReschedule } from './useEventReschedule';
 import { useMeetingUrlEditor } from './useMeetingUrlEditor';
 import type { ScheduleEvent, ScheduleViewProps } from './ScheduleView.types';
 
@@ -39,6 +42,8 @@ const toLocalIsoDate = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 describe('ScheduleView component', () => {
+  const originalTimeZone = process.env.TZ;
+
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useMediaQuery).mockReturnValue(false);
@@ -54,6 +59,12 @@ describe('ScheduleView component', () => {
     vi.useRealTimers();
     localStorage.clear();
     vi.restoreAllMocks();
+
+    if (originalTimeZone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = originalTimeZone;
+    }
   });
 
   const renderScheduleView = (props?: Partial<ScheduleViewProps>) =>
@@ -1023,5 +1034,149 @@ describe('ScheduleView component', () => {
 
     await user.keyboard('{Home}');
     expect(monthRadio).toBeChecked();
+  });
+
+  it('formats dialog summary dates in Europe/Kyiv regardless of browser timezone', () => {
+    process.env.TZ = 'America/Los_Angeles';
+    localStorage.setItem('universe-lang', 'en');
+    const thursdayMorningKyiv: ScheduleEvent = {
+      id: 'evt-tz',
+      title: 'Distributed Systems',
+      start: new Date('2026-11-12T06:30:00.000Z'),
+      end: new Date('2026-11-12T07:50:00.000Z'),
+      type: 'lecture',
+      location: 'Online',
+      teachingAssignmentId: 'assign-1',
+    };
+
+    const { unmount } = render(
+      withLanguage(
+        <ScheduleMeetingDialog
+          event={thursdayMorningKyiv}
+          url=""
+          error={null}
+          isSaving={false}
+          locale="en-US"
+          onUrlChange={vi.fn()}
+          onSave={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      ),
+    );
+
+    expect(screen.getByText(/Thursday, November 12/)).toBeInTheDocument();
+    expect(screen.queryByText(/Wednesday, November 11/)).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      withLanguage(
+        <ScheduleRescheduleDialog
+          event={thursdayMorningKyiv}
+          values={{ newDate: '2026-11-12', newPair: '1', reason: '', scope: 'ONCE' }}
+          preview={null}
+          isPreviewCurrent={false}
+          isSaving={false}
+          error={null}
+          locale="en-US"
+          onChange={vi.fn()}
+          onSubmit={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      ),
+    );
+
+    expect(screen.getByText(/Thursday, November 12/)).toBeInTheDocument();
+    expect(screen.queryByText(/Wednesday, November 11/)).not.toBeInTheDocument();
+  });
+
+  it('prevents duplicate reschedule and meeting-url requests on rapid double-submit', async () => {
+    let resolvePreview!: (value: { data: { changes: never[] } }) => void;
+    const previewSpy = vi.spyOn(timetableApi, 'previewReschedule').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePreview = resolve;
+        }),
+    );
+    let resolveUrl!: (value: {
+      data: {
+        id: string;
+        curriculumPlanId: string;
+        disciplineTitle: string;
+        teachingType: 'LECTURE';
+        academicHours: number;
+      };
+    }) => void;
+    const updateUrlSpy = vi.spyOn(timetableApi, 'updateMeetingUrl').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveUrl = resolve;
+        }),
+    );
+    const wrapper = ({ children }: { children: React.ReactNode }) =>
+      withToast(withLanguage(children as React.ReactElement));
+    const queryWrapper = createQueryClientWrapper();
+    const sharedWrapper = ({ children }: { children: React.ReactNode }) =>
+      queryWrapper({ children: wrapper({ children }) });
+    const event: ScheduleEvent = {
+      id: 'event-double',
+      teachingAssignmentId: 'assign-1',
+      title: 'Algorithms',
+      start: new Date('2026-11-12T06:30:00.000Z'),
+      end: new Date('2026-11-12T07:50:00.000Z'),
+      type: 'lecture',
+      location: 'Online',
+    };
+
+    const rescheduleHook = renderHook(
+      () =>
+        useEventReschedule({
+          isAdmin: false,
+          canReschedule: true,
+          onNavigateDate: vi.fn(),
+        }),
+      { wrapper: sharedWrapper },
+    );
+
+    act(() => {
+      rescheduleHook.result.current.startReschedule(event);
+      rescheduleHook.result.current.updateFields({ reason: 'Conference' });
+    });
+
+    await act(async () => {
+      void rescheduleHook.result.current.submitReschedule();
+      void rescheduleHook.result.current.submitReschedule();
+    });
+
+    expect(previewSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolvePreview({ data: { changes: [] } });
+    });
+
+    const urlHook = renderHook(() => useMeetingUrlEditor(), { wrapper: sharedWrapper });
+
+    act(() => {
+      urlHook.result.current.openEditor(event);
+      urlHook.result.current.setMeetingUrlInput('https://meet.google.com/test-room');
+    });
+
+    await act(async () => {
+      void urlHook.result.current.saveMeetingUrl();
+      void urlHook.result.current.saveMeetingUrl();
+    });
+
+    expect(updateUrlSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveUrl({
+        data: {
+          id: 'assign-1',
+          curriculumPlanId: 'plan-1',
+          disciplineTitle: 'Algorithms',
+          teachingType: 'LECTURE',
+          academicHours: 32,
+        },
+      });
+    });
   });
 });

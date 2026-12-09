@@ -57,15 +57,21 @@ function mapScheduleEvents(rawEvents: IcsCalendarEvent[]): ScheduleEvent[] {
   const mapped: ScheduleEvent[] = [];
 
   for (const event of rawEvents) {
-    if (typeof event.date !== 'string' || typeof event.pair !== 'number') {
+    if (event.isCancelled || typeof event.date !== 'string' || typeof event.pair !== 'number') {
+      continue;
+    }
+
+    const span = event.pairSpan ?? 1;
+
+    if (!Number.isInteger(span) || span < 1) {
       continue;
     }
 
     const date = event.date.slice(0, ISO_DATE_LENGTH);
     const instants = getPairInstants(date, event.pair);
-    const endInstants = getPairInstants(date, event.pair + (event.pairSpan ?? 1) - 1);
+    const endInstants = getPairInstants(date, event.pair + span - 1);
 
-    if (!instants.ok || !endInstants.ok) {
+    if (!instants.ok || !endInstants.ok || endInstants.end <= instants.start) {
       continue;
     }
 
@@ -80,6 +86,7 @@ function mapScheduleEvents(rawEvents: IcsCalendarEvent[]): ScheduleEvent[] {
       teachingAssignmentId: event.teachingAssignmentId,
       teacherName: event.teacherName,
       groupCodes: event.groupCodes,
+      pairSpan: span,
     });
   }
 
