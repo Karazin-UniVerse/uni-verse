@@ -49,6 +49,7 @@ import {
 import { OPPORTUNITIES_ROUTE } from '@universe/core/constants/routes';
 import {
   hasOpportunityContentChanged,
+  hasReachedApplicationReapplyLimit,
   canChangeApplicationStatus,
   isOwnerTrackedWithdrawalStatus,
   isWithdrawableApplicationStatus,
@@ -331,12 +332,33 @@ export class OpportunitiesService {
 
     if (paymentType) where.paymentType = paymentType;
 
-    if (ownerId) where.ownerId = ownerId;
+    if (status === OpportunityStatus.READY_FOR_REVIEW) {
+      if (ownerId === userId) {
+        return [];
+      }
 
-    if (search) {
+      where.ownerId = ownerId || { not: userId };
+    } else if (ownerId) {
+      where.ownerId = ownerId;
+    }
+
+    const trimmedSearch = search?.trim();
+
+    if (trimmedSearch) {
       where.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
+        { title: { contains: trimmedSearch, mode: 'insensitive' } },
+        { description: { contains: trimmedSearch, mode: 'insensitive' } },
+        { ownerContactInfo: { contains: trimmedSearch, mode: 'insensitive' } },
+        {
+          owner: {
+            is: {
+              OR: [
+                { name: { contains: trimmedSearch, mode: 'insensitive' } },
+                { email: { contains: trimmedSearch, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
       ];
     }
 
@@ -827,6 +849,10 @@ export class OpportunitiesService {
     if (!isWithdrawableApplicationStatus(app.status))
       throw new BadRequestException('Cannot withdraw completed application');
 
+    if (hasReachedApplicationReapplyLimit(app.reapplyCount)) {
+      throw new BadRequestException(OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED);
+    }
+
     return this.prisma.$transaction(async (tx) => {
       // reapplyCount identifies the attempt: a stale request cannot withdraw a later one
       const withdrawn = await tx.opportunityApplication
@@ -916,7 +942,7 @@ export class OpportunitiesService {
     return this.prisma.opportunity.findMany({
       where: { ownerId: userId },
       include: OPPORTUNITY_INCLUDE,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { updatedAt: 'desc' },
     });
   }
 
