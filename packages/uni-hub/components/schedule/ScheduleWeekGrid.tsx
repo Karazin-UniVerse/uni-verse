@@ -29,11 +29,7 @@ export const ScheduleWeekGrid: React.FC<ScheduleWeekGridProps> = ({
   const pairs = PAIR_NUMBERS.filter((pair) => pair <= lastPair);
 
   return (
-    <section
-      className={styles.weekGrid}
-      tabIndex={0}
-      aria-label={formatMessage('schedule.modeWeek')}
-    >
+    <section className={styles.weekGrid} aria-label={formatMessage('schedule.modeWeek')}>
       <table>
         <thead>
           <tr>
