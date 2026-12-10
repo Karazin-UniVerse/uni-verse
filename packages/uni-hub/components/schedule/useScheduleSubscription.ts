@@ -74,7 +74,7 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
       if (response.data?.token) {
         setFeedUrl(timetableApi.getIcsFeedUrl(response.data.token));
         setHasExistingToken(false);
-      } else if (response.data && response.data.token === null) {
+      } else if (response.data?.token === null) {
         setHasExistingToken(true);
       } else {
         const errorMsg = formatMessage('schedule.subscribeError');
