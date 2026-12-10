@@ -1545,3 +1545,10 @@ $sidebar-collapsed-width: 88px;
     display: block;
   }
 }
+
+.nestedSwitcherPanel {
+  --dropdown-width: max-content;
+
+  right: 0;
+  margin-inline: auto;
+}
