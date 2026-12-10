@@ -169,7 +169,7 @@ export function MyApplicationCard({
       )}
 
       {(application.applicant?.email || application.contactInfo.trim()) && (
-        <div className={styles.authorStrip}>
+        <div className={styles.applicantContacts}>
           <ContactTags
             email={application.applicant?.email}
             alternativeContact={application.contactInfo}
