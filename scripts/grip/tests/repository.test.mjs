@@ -105,11 +105,18 @@ test('passes an explicit SSH URL port to the config probe', (context) => {
 
 test('resolves an alias through Git’s configured OpenSSH command', (context) => {
   const repoRoot = mkdtempSync(join(tmpdir(), 'grip-ssh-config-'));
-  const env = { ...process.env };
+  const previousGitSshCommand = process.env.GIT_SSH_COMMAND;
 
-  delete env.GIT_SSH_COMMAND;
-  context.mock.property(process, 'env', env);
-  context.after(() => rmSync(repoRoot, { recursive: true, force: true }));
+  delete process.env.GIT_SSH_COMMAND;
+  context.after(() => {
+    if (previousGitSshCommand === undefined) {
+      delete process.env.GIT_SSH_COMMAND;
+    } else {
+      process.env.GIT_SSH_COMMAND = previousGitSshCommand;
+    }
+
+    rmSync(repoRoot, { recursive: true, force: true });
+  });
   initializeRepository(repoRoot, `ssh://git@Grip_Test:443/${repository}`);
   writeFileSync(
     join(repoRoot, 'grip ssh.conf'),
@@ -124,7 +131,7 @@ test('resolves an alias through Git’s configured OpenSSH command', (context) =
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotThrow(() => validateRepository({ repoRoot }));
 
-  env.GIT_SSH_COMMAND = '';
+  process.env.GIT_SSH_COMMAND = '';
   assert.throws(() => validateRepository({ repoRoot }), /restricted/i);
 });
 
