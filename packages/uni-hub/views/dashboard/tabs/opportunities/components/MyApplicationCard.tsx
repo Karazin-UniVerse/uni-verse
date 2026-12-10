@@ -2,25 +2,15 @@
 
 import React from 'react';
 import clsx from 'clsx';
-import {
-  Calendar,
-  Coins,
-  Briefcase,
-  MessageSquare,
-  AlertCircle,
-  Hash,
-  X,
-  CheckCircle2,
-  XCircle,
-} from 'lucide-react';
+import { Calendar, MessageSquare, AlertCircle, Hash, X, CheckCircle2, XCircle } from 'lucide-react';
 import { Button } from '@una';
 import Link from 'next/link';
 import {
   MAX_APPLICATION_REAPPLIES,
   OPPORTUNITY_APP_STATUS,
   OPPORTUNITY_ERROR,
-  OPPORTUNITY_PAYMENT_TYPE,
 } from '@core/constants/opportunities';
+
 import {
   hasReachedApplicationReapplyLimit,
   isReapplicableApplicationStatus,
@@ -79,15 +69,9 @@ export function MyApplicationCard({
     title
   );
 
-  const paymentType = record?.paymentType;
   const limitNoticeKey = getLimitNoticeKey(application.status, application.reapplyCount);
   const isWithdrawable =
     isWithdrawableApplicationStatus(application.status) && limitNoticeKey === null;
-  const paidLabel = opportunity?.paymentDetails
-    ? formatMessage('opportunities.myApplications.paidWithAmount', {
-        amount: opportunity.paymentDetails,
-      })
-    : formatMessage('opportunities.myApplications.paid');
 
   return (
     <div
@@ -101,61 +85,22 @@ export function MyApplicationCard({
       )}
     >
       <div className={styles.applicationHeader}>
-        <div className={styles.applicationMainCol}>
-          <div className={styles.applicationBadgeRow}>
-            <ApplicationStatusBadge status={application.status} />
-            <span className={styles.submissionDate}>
-              <Calendar size={12} />
-              {formatMessage('opportunities.myApplications.submittedOn', {
-                date: new Date(application.createdAt).toLocaleDateString(localeTag, {
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                }),
-              })}
-            </span>
-          </div>
-
-          {unavailable && <OpportunityUnavailableNotice availability={unavailable.availability} />}
-          <h3 className={styles.applicationTitle}>{titleContent}</h3>
-
-          {opportunity?.owner && (
-            <div className={styles.authorStrip}>
-              <div className={styles.ownerAvatar}>
-                {(opportunity.owner.name || opportunity.owner.email || 'O').charAt(0).toUpperCase()}
-              </div>
-              <div className={styles.ownerMeta}>
-                <span className={styles.ownerName}>
-                  {opportunity.owner.name || opportunity.owner.email}
-                </span>
-                <div className={styles.ownerRow}>
-                  <ContactTags
-                    emailLabel={formatMessage('opportunities.emailLabel')}
-                    alternativeContactLabel={formatMessage('opportunities.alternativeContact')}
-                    email={opportunity.owner.email}
-                    alternativeContact={opportunity.ownerContactInfo}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
+        <div className={styles.applicationBadgeRow}>
+          <ApplicationStatusBadge status={application.status} />
+          <span className={styles.submissionDate}>
+            <Calendar size={12} />
+            {formatMessage('opportunities.myApplications.submittedOn', {
+              date: new Date(application.createdAt).toLocaleDateString(localeTag, {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric',
+              }),
+            })}
+          </span>
         </div>
 
-        {paymentType && (
-          <div className={styles.applicationTypeCol}>
-            {paymentType === OPPORTUNITY_PAYMENT_TYPE.PAID ? (
-              <span className={styles.compensationPill}>
-                <Coins size={13} />
-                <span>{paidLabel}</span>
-              </span>
-            ) : (
-              <span className={styles.unpaidPill}>
-                <Briefcase size={13} />
-                <span>{formatMessage('opportunities.myApplications.unpaid')}</span>
-              </span>
-            )}
-          </div>
-        )}
+        {unavailable && <OpportunityUnavailableNotice availability={unavailable.availability} />}
+        <h3 className={styles.applicationTitle}>{titleContent}</h3>
       </div>
 
       {application.motivation && (
