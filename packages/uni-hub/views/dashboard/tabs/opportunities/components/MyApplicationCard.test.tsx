@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import type { OpportunityApplication } from '@core/types/opportunities';
 import { MyApplicationCard } from './MyApplicationCard';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const LONG_DETAILS =
   '15 000 грн за кожен етап завершеної роботи, оплата протягом п’яти банківських днів після прийняття';
@@ -37,7 +38,7 @@ const buildApplication = (paymentDetails: string | null): OpportunityApplication
 
 describe('MyApplicationCard paid pill', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it('shows the full long payment text', () => {

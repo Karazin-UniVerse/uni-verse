@@ -3,9 +3,9 @@ import test, { afterEach, beforeEach, describe } from 'node:test';
 import {
   DEFAULT_FEATURE_FLAGS,
   FEATURE_ENV_KEYS,
-  FEATURE_STORAGE_KEYS,
   type FeatureFlags,
 } from '../../constants/features.ts';
+import { STORAGE_KEYS } from '../../constants/storage.ts';
 import {
   createOverrideStore,
   mergeFeatureFlags,
@@ -101,31 +101,32 @@ describe('features utils', () => {
         length: 0,
       };
 
+      globalThis.localStorage = mockLocalStorage;
       (globalThis as unknown as { window?: unknown }).window = {
-        localStorage: mockLocalStorage,
         addEventListener: (): void => {},
         removeEventListener: (): void => {},
       };
     });
 
     afterEach(() => {
+      Reflect.deleteProperty(globalThis, 'localStorage');
       delete (globalThis as unknown as { window?: unknown }).window;
     });
 
     test('returns null when storage is empty or invalid JSON', () => {
       assert.strictEqual(readStoredOverrides(), null);
 
-      mockStorage[FEATURE_STORAGE_KEYS.OVERRIDES] = 'invalid-json';
+      mockStorage[STORAGE_KEYS.FEATURE_OVERRIDES] = 'invalid-json';
       assert.strictEqual(readStoredOverrides(), null);
 
-      mockStorage[FEATURE_STORAGE_KEYS.OVERRIDES] = '["array"]';
+      mockStorage[STORAGE_KEYS.FEATURE_OVERRIDES] = '["array"]';
       assert.strictEqual(readStoredOverrides(), null);
     });
 
     test('reads valid boolean overrides and writes overrides to localStorage', () => {
       writeStoredOverrides({ isOpportunitiesPlatformEnabled: true });
       assert.strictEqual(
-        mockStorage[FEATURE_STORAGE_KEYS.OVERRIDES],
+        mockStorage[STORAGE_KEYS.FEATURE_OVERRIDES],
         JSON.stringify({ isOpportunitiesPlatformEnabled: true }),
       );
 
@@ -134,7 +135,7 @@ describe('features utils', () => {
       assert.strictEqual(parsed?.isOpportunitiesPlatformEnabled, true);
 
       removeStoredOverrides();
-      assert.strictEqual(mockStorage[FEATURE_STORAGE_KEYS.OVERRIDES], undefined);
+      assert.strictEqual(mockStorage[STORAGE_KEYS.FEATURE_OVERRIDES], undefined);
       assert.strictEqual(readStoredOverrides(), null);
     });
 
@@ -153,7 +154,7 @@ describe('features utils', () => {
     });
 
     test('createOverrideStore blocks overrides when allowOverrides is false (production safeguard)', () => {
-      mockStorage[FEATURE_STORAGE_KEYS.OVERRIDES] = JSON.stringify({
+      mockStorage[STORAGE_KEYS.FEATURE_OVERRIDES] = JSON.stringify({
         isOpportunitiesPlatformEnabled: true,
       });
 

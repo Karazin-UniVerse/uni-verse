@@ -1,11 +1,7 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  FEATURE_ENV_KEYS,
-  FEATURE_STORAGE_KEYS,
-  type FeatureFlagKey,
-  type FeatureFlags,
-} from '@core/constants/features';
+import { FEATURE_ENV_KEYS, type FeatureFlagKey, type FeatureFlags } from '@core/constants/features';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { isBrowser } from '@core/utils/browser';
 import { ToastProvider } from '@una';
 import { FeatureToggleProvider } from '@uni-hub/features';
@@ -37,7 +33,7 @@ export function resetTestFeatureFlags(): void {
   }
 
   if (isBrowser()) {
-    window.localStorage?.removeItem(FEATURE_STORAGE_KEYS.OVERRIDES);
+    window.localStorage?.removeItem(STORAGE_KEYS.FEATURE_OVERRIDES);
   }
 }
 

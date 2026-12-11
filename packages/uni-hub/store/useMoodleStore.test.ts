@@ -12,8 +12,8 @@ vi.mock('@uni-hub/utils/browser', () => ({
   isBrowser: true,
 }));
 
-vi.mock('@uni-hub/services/api', () => ({
-  safeStorage: {
+vi.mock('@core/utils/storage', () => ({
+  safeLocalStorage: {
     getItem: vi.fn((key: string) => mockStorage[key] ?? null),
     setItem: vi.fn((key: string, value: string) => {
       mockStorage[key] = value;

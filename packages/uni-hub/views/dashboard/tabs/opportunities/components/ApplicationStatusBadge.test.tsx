@@ -4,16 +4,15 @@ import { render, screen } from '@testing-library/react';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import type { OpportunityAppStatus } from '@core/constants/opportunities';
 import { ApplicationStatusBadge } from './ApplicationStatusBadge';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const renderBadge = (status: OpportunityAppStatus | string) => {
-  return render(
-    withLanguage(<ApplicationStatusBadge status={status as OpportunityAppStatus} />),
-  );
+  return render(withLanguage(<ApplicationStatusBadge status={status as OpportunityAppStatus} />));
 };
 
 describe('ApplicationStatusBadge component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it('should render SUBMITTED status badge with Send icon and localized text', () => {

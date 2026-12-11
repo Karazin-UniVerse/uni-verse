@@ -1,25 +1,24 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { SessionUser } from '@core/types/auth';
-import { safeStorage } from './api.storage';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import { useGamificationStore } from '@uni-hub/store/useGamificationStore';
 
 export const USER_SESSION_STORAGE_KEYS = [
-  'isLoggedIn',
-  'sessionUser',
-  'accessToken',
-  'authProvider',
-  'isMoodleLinked',
-  'moodleToken',
-  'username',
-  'userEmail',
-  'universe_student_profile',
-  'universe_student_profile_v2',
-  'universe_dashboard_data',
-  'universe_last_sync_time',
+  STORAGE_KEYS.IS_LOGGED_IN,
+  STORAGE_KEYS.SESSION_USER,
+  STORAGE_KEYS.ACCESS_TOKEN,
+  STORAGE_KEYS.AUTH_PROVIDER,
+  STORAGE_KEYS.IS_MOODLE_LINKED,
+  STORAGE_KEYS.MOODLE_TOKEN,
+  STORAGE_KEYS.USER_NAME,
+  STORAGE_KEYS.USER_EMAIL,
+  STORAGE_KEYS.LEGACY_STUDENT_PROFILE,
+  STORAGE_KEYS.STUDENT_PROFILE,
+  STORAGE_KEYS.DASHBOARD_DATA,
+  STORAGE_KEYS.LAST_SYNC_TIME,
 ] as const;
 
-const SESSION_REVISION_KEY = 'sessionRevision';
-const SESSION_REFRESH_REVISION_KEY = 'sessionRefreshRevision';
 const TAB_REVISION_ID = crypto.getRandomValues(new Uint32Array(2)).join('-');
 const OWN_REFRESH_PREFIX = `own:${TAB_REVISION_ID}:`;
 let localGeneration = 0;
@@ -27,13 +26,19 @@ let refreshRevisionSeq = 0;
 
 function advanceSessionGeneration(): void {
   localGeneration += 1;
-  safeStorage.setItem(SESSION_REVISION_KEY, crypto.getRandomValues(new Uint32Array(4)).join('-'));
-  safeStorage.removeItem(SESSION_REFRESH_REVISION_KEY);
+  safeLocalStorage.setItem(
+    STORAGE_KEYS.SESSION_REVISION,
+    crypto.getRandomValues(new Uint32Array(4)).join('-'),
+  );
+  safeLocalStorage.removeItem(STORAGE_KEYS.SESSION_REFRESH_REVISION);
 }
 
 function advanceOwnSessionRefreshRevision(): void {
   refreshRevisionSeq += 1;
-  safeStorage.setItem(SESSION_REFRESH_REVISION_KEY, `${OWN_REFRESH_PREFIX}${refreshRevisionSeq}`);
+  safeLocalStorage.setItem(
+    STORAGE_KEYS.SESSION_REFRESH_REVISION,
+    `${OWN_REFRESH_PREFIX}${refreshRevisionSeq}`,
+  );
 }
 
 let cachedSessionUserRaw: string | null = null;
@@ -47,8 +52,8 @@ function notifySessionUserListeners(): void {
 }
 
 export function getSessionGeneration(): string {
-  const boundaryRevision = safeStorage.getItem(SESSION_REVISION_KEY) ?? '';
-  const refreshRevision = safeStorage.getItem(SESSION_REFRESH_REVISION_KEY) ?? '';
+  const boundaryRevision = safeLocalStorage.getItem(STORAGE_KEYS.SESSION_REVISION) ?? '';
+  const refreshRevision = safeLocalStorage.getItem(STORAGE_KEYS.SESSION_REFRESH_REVISION) ?? '';
 
   return `${localGeneration}|${boundaryRevision}|${refreshRevision}`;
 }
@@ -78,7 +83,7 @@ export function hasSessionBoundaryChanged(generation: string): boolean {
     return true;
   }
 
-  const currentBoundaryRevision = safeStorage.getItem(SESSION_REVISION_KEY) ?? '';
+  const currentBoundaryRevision = safeLocalStorage.getItem(STORAGE_KEYS.SESSION_REVISION) ?? '';
 
   return currentBoundaryRevision !== capturedBoundaryRevision;
 }
@@ -89,7 +94,8 @@ export function hasExternalSameSessionRefresh(generation: string): boolean {
   }
 
   const { capturedRefreshRevision } = parseSessionGeneration(generation);
-  const currentRefreshRevision = safeStorage.getItem(SESSION_REFRESH_REVISION_KEY) ?? '';
+  const currentRefreshRevision =
+    safeLocalStorage.getItem(STORAGE_KEYS.SESSION_REFRESH_REVISION) ?? '';
 
   return (
     currentRefreshRevision !== capturedRefreshRevision &&
@@ -110,33 +116,23 @@ export function assertSessionGeneration(generation: string, operation = 'request
 }
 
 export function readSessionUser(): SessionUser | null {
-  const raw = safeStorage.getItem('sessionUser');
+  const parsed = safeLocalStorage.getJson(STORAGE_KEYS.SESSION_USER) as Partial<SessionUser> | null;
 
-  if (!raw) {
+  if (!parsed || typeof parsed !== 'object' || typeof parsed.id !== 'string') {
     return null;
   }
 
-  try {
-    const parsed = JSON.parse(raw) as Partial<SessionUser> | null;
-
-    if (!parsed || typeof parsed !== 'object' || typeof parsed.id !== 'string') {
-      return null;
-    }
-
-    return {
-      id: parsed.id,
-      email: typeof parsed.email === 'string' ? parsed.email : '',
-      name: typeof parsed.name === 'string' ? parsed.name : null,
-      roles: Array.isArray(parsed.roles) ? parsed.roles : [],
-      isLinked: Boolean(parsed.isLinked),
-    };
-  } catch {
-    return null;
-  }
+  return {
+    id: parsed.id,
+    email: typeof parsed.email === 'string' ? parsed.email : '',
+    name: typeof parsed.name === 'string' ? parsed.name : null,
+    roles: Array.isArray(parsed.roles) ? parsed.roles : [],
+    isLinked: Boolean(parsed.isLinked),
+  };
 }
 
 export function getSessionUserSnapshot(): SessionUser | null {
-  const raw = safeStorage.getItem('sessionUser');
+  const raw = safeLocalStorage.getItem(STORAGE_KEYS.SESSION_USER);
 
   if (raw === cachedSessionUserRaw) {
     return cachedSessionUser;
@@ -152,7 +148,7 @@ export function subscribeSessionUser(listener: () => void): () => void {
   sessionUserListeners.add(listener);
 
   const handleStorage = (event: StorageEvent): void => {
-    if (event.key === null || event.key === 'sessionUser') {
+    if (event.key === null || event.key === STORAGE_KEYS.SESSION_USER) {
       listener();
     }
   };
@@ -172,7 +168,7 @@ export function subscribeSessionUser(listener: () => void): () => void {
 
 export function startSession(user: SessionUser): void {
   advanceSessionGeneration();
-  safeStorage.removeItem('accessToken');
+  safeLocalStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
   saveSessionUser(user);
 }
 
@@ -190,10 +186,10 @@ export function saveSessionUser(user?: SessionUser | null): void {
     advanceOwnSessionRefreshRevision();
   }
 
-  safeStorage.setItem('sessionUser', serialized);
+  safeLocalStorage.setItem(STORAGE_KEYS.SESSION_USER, serialized);
 
   if (user.email) {
-    safeStorage.setItem('userEmail', user.email);
+    safeLocalStorage.setItem(STORAGE_KEYS.USER_EMAIL, user.email);
   }
 
   cachedSessionUserRaw = serialized;
@@ -206,7 +202,7 @@ export function clearUserSessionStorage(): void {
   useGamificationStore.getState().setActiveUser(null);
 
   for (const key of USER_SESSION_STORAGE_KEYS) {
-    safeStorage.removeItem(key);
+    safeLocalStorage.removeItem(key);
   }
 
   cachedSessionUserRaw = null;

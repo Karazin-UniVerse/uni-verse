@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import type { Opportunity } from '@core/types/opportunities';
 import { MyOpportunitiesTab, type MyOpportunitiesTabProps } from './MyOpportunitiesTab';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const mockOpportunities: Opportunity[] = [
   {
@@ -64,7 +65,7 @@ const renderMyOpportunitiesTab = (props?: Partial<MyOpportunitiesTabProps>) => {
 
 describe('MyOpportunitiesTab component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it.each(['', '   ', '@organizer'])(

@@ -33,8 +33,8 @@ vi.mock('@uni-hub/services/api.session', () => ({
 
 const mockStorage: Record<string, string> = {};
 
-vi.mock('@uni-hub/services/api', () => ({
-  safeStorage: {
+vi.mock('@core/utils/storage', () => ({
+  safeLocalStorage: {
     getItem: (key: string) => mockStorage[key] ?? null,
     setItem: (key: string, val: string) => {
       mockStorage[key] = val;

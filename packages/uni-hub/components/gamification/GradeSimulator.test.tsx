@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import type { Assignment, Grade } from '@core/types/moodle';
 import { GradeSimulator } from './GradeSimulator';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 vi.mock('@uni-hub/hooks/useCountUp', () => ({
   useCountUp: (target: number) => target,
@@ -32,19 +33,17 @@ const renderSimulator = (props: Partial<React.ComponentProps<typeof GradeSimulat
     ...props,
   };
 
-  return render(
-    withLanguage(<GradeSimulator {...defaultProps} />),
-  );
+  return render(withLanguage(<GradeSimulator {...defaultProps} />));
 };
 
 describe('GradeSimulator component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     window.dispatchEvent(new Event('language-change'));
   });
 
   afterEach(() => {
-    localStorage.removeItem('universe-lang');
+    localStorage.removeItem(STORAGE_KEYS.LANG);
     window.dispatchEvent(new Event('language-change'));
   });
 

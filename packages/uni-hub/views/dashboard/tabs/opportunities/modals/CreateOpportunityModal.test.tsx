@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { withLanguage, withQueryClient } from '@uni-hub/utils/test-utils';
 import { CreateOpportunityModal } from './CreateOpportunityModal';
 import type { CreateOpportunityFormData } from '../types';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 function EditableModal({
   onSubmit,
@@ -217,7 +218,7 @@ describe('CreateOpportunityModal', () => {
   });
 
   it('shows localized re-moderation warning only when remoderationWarning is true', () => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     const { rerender } = renderComponent({ isEdit: true, remoderationWarning: false });
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();

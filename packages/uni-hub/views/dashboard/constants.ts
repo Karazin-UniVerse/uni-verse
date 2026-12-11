@@ -20,9 +20,6 @@ export type StudyView = (typeof STUDY_VIEW)[keyof typeof STUDY_VIEW];
 
 export const STUDY_VIEWS = Object.values(STUDY_VIEW);
 
-/** localStorage key for the cached real student profile. v2 drops the old cache that held a fake group. */
-export const STUDENT_PROFILE_STORAGE_KEY = 'universe_student_profile_v2';
-
 export const mockKarazinCurriculum: CurriculumItem[] = [
   {
     id: 101,

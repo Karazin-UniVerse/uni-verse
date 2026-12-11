@@ -3,10 +3,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('LanguageSwitcher component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it('should render language switcher with accessible role and current language', () => {

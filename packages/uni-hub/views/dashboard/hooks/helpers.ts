@@ -2,7 +2,8 @@ import type { PlatformNotification } from '@uni-hub/services/api.notifications';
 import { asList } from '@uni-hub/utils/arrays';
 import { isBrowser } from '@uni-hub/utils/browser';
 import { readSessionUser } from '@uni-hub/services/api.session';
-import { safeStorage } from '@uni-hub/services/api.storage';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import type {
   Grade,
   Assignment,
@@ -15,7 +16,6 @@ import type {
 import { moodleApi } from '@uni-hub/services/api';
 import type { StudentProfile } from '@core/types/student';
 import type { DashboardData } from '../types';
-import { STUDENT_PROFILE_STORAGE_KEY } from '../constants';
 
 export type GradesApiResponse = Awaited<ReturnType<typeof moodleApi.getGrades>>;
 
@@ -175,28 +175,16 @@ export function buildAssignmentParams({
 }
 
 export function loadCachedDashboardData(): Partial<DashboardData> | null {
-  try {
-    const raw = localStorage.getItem('universe_dashboard_data');
+  const parsed = safeLocalStorage.getJson(
+    STORAGE_KEYS.DASHBOARD_DATA,
+  ) as Partial<DashboardData> | null;
 
-    if (!raw) {
-      return null;
-    }
-
-    const parsed = JSON.parse(raw) as Partial<DashboardData>;
-
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch {
-    return null;
-  }
+  return parsed && typeof parsed === 'object' ? parsed : null;
 }
 
 export function persistDashboardSnapshot(timestamp: number, freshData: DashboardData): void {
-  try {
-    localStorage.setItem('universe_last_sync_time', String(timestamp));
-    localStorage.setItem('universe_dashboard_data', JSON.stringify(freshData));
-  } catch {
-    // Ignore localStorage quota error
-  }
+  safeLocalStorage.setItem(STORAGE_KEYS.LAST_SYNC_TIME, String(timestamp));
+  safeLocalStorage.setJson(STORAGE_KEYS.DASHBOARD_DATA, freshData);
 }
 
 export function isUnauthorizedError(error: unknown): boolean {
@@ -254,19 +242,15 @@ export function getInitialSyncTime(): number | null {
     return null;
   }
 
-  try {
-    const stored = localStorage.getItem('universe_last_sync_time');
+  const stored = safeLocalStorage.getItem(STORAGE_KEYS.LAST_SYNC_TIME);
 
-    if (!stored) {
-      return null;
-    }
-
-    const parsed = Number(stored);
-
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  } catch {
+  if (!stored) {
     return null;
   }
+
+  const parsed = Number(stored);
+
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
 /**
@@ -293,10 +277,10 @@ export function readSessionIdentity(): StoredSessionIdentity | null {
 
   return {
     userId,
-    isLoggedIn: safeStorage.getItem('isLoggedIn') === 'true',
-    username: safeStorage.getItem('username'),
-    userEmail: safeStorage.getItem('userEmail') ?? sessionUser?.email ?? null,
-    authProvider: safeStorage.getItem('authProvider'),
+    isLoggedIn: safeLocalStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN) === 'true',
+    username: safeLocalStorage.getItem(STORAGE_KEYS.USER_NAME),
+    userEmail: safeLocalStorage.getItem(STORAGE_KEYS.USER_EMAIL) ?? sessionUser?.email ?? null,
+    authProvider: safeLocalStorage.getItem(STORAGE_KEYS.AUTH_PROVIDER),
   };
 }
 
@@ -342,7 +326,7 @@ export function getSessionEmail(): string | null {
     return null;
   }
 
-  return safeStorage.getItem('userEmail') ?? readSessionUser()?.email ?? null;
+  return safeLocalStorage.getItem(STORAGE_KEYS.USER_EMAIL) ?? readSessionUser()?.email ?? null;
 }
 
 /**
@@ -353,11 +337,7 @@ export function syncStudentProfile(profileData?: StudentProfile | null): void {
     return;
   }
 
-  try {
-    localStorage.setItem(STUDENT_PROFILE_STORAGE_KEY, JSON.stringify(profileData));
-  } catch {
-    // Ignore storage quota errors
-  }
+  safeLocalStorage.setJson(STORAGE_KEYS.STUDENT_PROFILE, profileData);
 }
 
 export interface StoredSsoIdentity {
@@ -376,20 +356,23 @@ export function resolveStoredSsoIdentity(
   }
 
   try {
-    const authProvider = sessionSnapshot?.authProvider ?? safeStorage.getItem('authProvider');
+    const authProvider =
+      sessionSnapshot?.authProvider ?? safeLocalStorage.getItem(STORAGE_KEYS.AUTH_PROVIDER);
 
     if (authProvider === 'credentials') {
       return null;
     }
 
     const savedEmail =
-      sessionSnapshot?.userEmail ?? safeStorage.getItem('userEmail') ?? getSessionEmail();
+      sessionSnapshot?.userEmail ??
+      safeLocalStorage.getItem(STORAGE_KEYS.USER_EMAIL) ??
+      getSessionEmail();
 
     if (!savedEmail) {
       return null;
     }
 
-    const savedUser = sessionSnapshot?.username ?? safeStorage.getItem('username');
+    const savedUser = sessionSnapshot?.username ?? safeLocalStorage.getItem(STORAGE_KEYS.USER_NAME);
 
     return {
       fullName: savedUser || undefined,
@@ -426,7 +409,7 @@ export function isMoodleUnlinked(): boolean {
     return false;
   }
 
-  return localStorage.getItem('isMoodleLinked') === 'false';
+  return safeLocalStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED) === 'false';
 }
 
 export interface BuildFallbackDataOptions {

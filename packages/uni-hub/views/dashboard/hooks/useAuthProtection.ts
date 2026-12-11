@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { isLoggedIn } from '@core/utils/auth';
 import { clearUserSessionStorage, readSessionUser } from '@uni-hub/services/api.session';
 import { useGamificationStore } from '@uni-hub/store/useGamificationStore';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 export function useAuthProtection(userId: string | null): void {
   const router = useRouter();
@@ -35,7 +36,11 @@ export function useAuthProtection(userId: string | null): void {
     verifySession();
 
     const onStorage = (event: StorageEvent): void => {
-      if (!event.key || event.key === 'sessionUser' || event.key === 'isLoggedIn') {
+      if (
+        !event.key ||
+        event.key === STORAGE_KEYS.SESSION_USER ||
+        event.key === STORAGE_KEYS.IS_LOGGED_IN
+      ) {
         verifySession();
       }
     };
