@@ -1884,4 +1884,146 @@ describe('timetable generator', () => {
       { demandId: 'd1', required: 16, scheduled: 15 },
     ]);
   });
+
+  test('reports deficits for every demand when one layer has no slots', () => {
+    const result = generateTimetableCandidates({
+      calendar: {
+        ...calendar,
+        excludedDates: ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25'],
+      },
+      demands: [
+        {
+          id: 'fits',
+          disciplineTitle: 'Databases',
+          teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+          teacherId: 'teacher-2',
+          groupIds: ['KS12'],
+          academicHours: 30,
+        },
+        {
+          id: 'short',
+          disciplineTitle: 'Algorithms',
+          teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+          teacherId: 'teacher-1',
+          groupIds: ['KS11'],
+          academicHours: 32,
+        },
+        {
+          id: 'twice',
+          disciplineTitle: 'Networks',
+          teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+          teacherId: 'teacher-3',
+          groupIds: ['KS13'],
+          academicHours: 64,
+        },
+      ],
+    });
+
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.error, 'NO_FEASIBLE_SOLUTION');
+    assert.deepStrictEqual(result.diagnostics.deficits, [
+      { demandId: 'short', required: 16, scheduled: 15 },
+      { demandId: 'twice', required: 32, scheduled: 30 },
+    ]);
+  });
+
+  test('rejects an unavoidable late lecture at once on a calendar with a holiday made up on a Saturday', () => {
+    const result = generateTimetableCandidates({
+      calendar: {
+        ...calendar,
+        excludedDates: ['2026-11-20'],
+        makeupSaturdays: [{ date: '2026-11-21', followsWeekday: TIMETABLE_WEEKDAY.FRIDAY }],
+      },
+      demands: [
+        {
+          id: 'lecture',
+          disciplineTitle: 'Algorithms',
+          teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+          teacherId: 'teacher-1',
+          groupIds: ['KS11'],
+          academicHours: 16,
+          parity: TIMETABLE_WEEK_PARITY.DENOMINATOR,
+        },
+        {
+          id: 'practice',
+          disciplineTitle: 'Algorithms',
+          teachingType: TIMETABLE_TEACHING_TYPE.PRACTICAL,
+          teacherId: 'teacher-2',
+          groupIds: ['KS11'],
+          academicHours: 32,
+        },
+      ],
+    });
+
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual(result.error, 'NO_FEASIBLE_SOLUTION');
+    assert.strictEqual(result.diagnostics.statesExplored, 0);
+  });
+
+  test('returns distinct schedules up to maxCandidates when a demand has identical layers', () => {
+    const maxCandidates = 60;
+    const result = generateTimetableCandidates({
+      calendar,
+      demands: [
+        {
+          id: 'twice-weekly',
+          disciplineTitle: 'Algorithms',
+          teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+          teacherId: 'teacher-1',
+          groupIds: ['KS11'],
+          academicHours: 64,
+        },
+      ],
+      options: { maxCandidates, timeoutMs: 5000 },
+    });
+
+    assert.ok(result.ok);
+
+    const schedules = result.candidates.map((candidate): string =>
+      candidate.events
+        .map((event): string => `${event.date}:${event.pair}`)
+        .sort()
+        .join('|'),
+    );
+
+    assert.strictEqual(schedules.length, maxCandidates);
+    assert.strictEqual(new Set(schedules).size, maxCandidates);
+  });
+
+  test('does not reject a lecture-first schedule that a makeup Saturday makes possible', () => {
+    const result = generateTimetableCandidates({
+      calendar: {
+        ...calendar,
+        excludedDates: ['2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10', '2026-09-11'],
+        makeupSaturdays: [{ date: '2026-09-19', followsWeekday: TIMETABLE_WEEKDAY.WEDNESDAY }],
+      },
+      demands: [
+        {
+          id: 'lecture',
+          disciplineTitle: 'Algorithms',
+          teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+          teacherId: 'teacher-1',
+          groupIds: ['KS11'],
+          academicHours: 16,
+          parity: TIMETABLE_WEEK_PARITY.DENOMINATOR,
+        },
+        {
+          id: 'practice',
+          disciplineTitle: 'Algorithms',
+          teachingType: TIMETABLE_TEACHING_TYPE.PRACTICAL,
+          teacherId: 'teacher-2',
+          groupIds: ['KS11'],
+          academicHours: 32,
+        },
+      ],
+      options: { timeoutMs: 5000 },
+    });
+
+    assert.ok(result.ok);
+
+    const report = checkTimetableConflicts({ events: result.candidates[0].events });
+
+    assert.strictEqual(report.isValid, true);
+    assert.deepStrictEqual(report.softPenalties, []);
+  });
 });

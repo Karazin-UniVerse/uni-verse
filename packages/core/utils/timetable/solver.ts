@@ -24,7 +24,6 @@ import type {
   SoftPenalty,
   TeacherSlotPreference,
   TeachingDemand,
-  TimetableCandidate,
   TimetableDemandDeficit,
 } from '../../types/timetable.ts';
 import type {
@@ -138,33 +137,43 @@ function validateSolverInput(params: TimetableSearchParams): boolean {
   return params.demands.every(isValidDemand);
 }
 
+/** Orders events by date, then pair: a pair number stays far below a day in milliseconds. */
+function getEventOrder(event: ScheduledEvent): number {
+  return Date.parse(event.date) + event.pair;
+}
+
 /**
- * A practice whose first teaching week is earlier than the first week of every lecture of its
- * discipline always precedes the lecture, whatever slots are chosen, so no timetable exists.
+ * A practice whose first event, whatever slots are chosen, comes before every event of each
+ * lecture of its discipline always precedes the lecture, so no timetable exists.
  */
 function hasUnavoidableLateLecture(
   demands: TeachingDemand[],
-  units: SchedulableDemandLayer[],
+  unitCandidateSlots: CandidateSlot[][],
   fixedEvents: ScheduledEvent[],
 ): boolean {
-  const firstWeekByDemand = new Map<number, number>();
+  const latestFirstByDemand = new Map<number, number>();
+  const earliestFirstByDemand = new Map<number, number>();
 
-  for (const { demandIndex, weeklyCounts } of units) {
-    const week = weeklyCounts.findIndex((count): boolean => count > 0);
+  for (const slots of unitCandidateSlots) {
+    const firstOrders = slots.map((slot): number => getEventOrder(slot.events[0]));
+    const { demandIndex } = slots[0];
 
-    if (week >= 0) {
-      firstWeekByDemand.set(
-        demandIndex,
-        Math.min(week, firstWeekByDemand.get(demandIndex) ?? week),
-      );
-    }
+    // A demand starts with its earliest layer, so it starts no later than any layer's latest start.
+    latestFirstByDemand.set(
+      demandIndex,
+      Math.min(Math.max(...firstOrders), latestFirstByDemand.get(demandIndex) ?? Infinity),
+    );
+    earliestFirstByDemand.set(
+      demandIndex,
+      Math.min(...firstOrders, earliestFirstByDemand.get(demandIndex) ?? Infinity),
+    );
   }
 
   return demands.some((practice, practiceIndex): boolean => {
-    const practiceWeek = firstWeekByDemand.get(practiceIndex);
+    const practiceFirst = latestFirstByDemand.get(practiceIndex);
 
     if (
-      practiceWeek === undefined ||
+      practiceFirst === undefined ||
       practice.teachingType === TIMETABLE_TEACHING_TYPE.LECTURE ||
       practice.teachingType === TIMETABLE_TEACHING_TYPE.EXAM
     ) {
@@ -183,18 +192,18 @@ function hasUnavoidableLateLecture(
         return false;
       }
 
-      const lectureWeeks = demands.flatMap((lecture, lectureIndex): number[] => {
-        const week = firstWeekByDemand.get(lectureIndex);
+      const lectureFirsts = demands.flatMap((lecture, lectureIndex): number[] => {
+        const first = earliestFirstByDemand.get(lectureIndex);
 
         return lecture.teachingType === TIMETABLE_TEACHING_TYPE.LECTURE &&
           lecture.disciplineTitle === practice.disciplineTitle &&
           lecture.groupIds.includes(groupId) &&
-          week !== undefined
-          ? [week]
+          first !== undefined
+          ? [first]
           : [];
       });
 
-      return lectureWeeks.length > 0 && practiceWeek < Math.min(...lectureWeeks);
+      return lectureFirsts.length > 0 && practiceFirst < Math.min(...lectureFirsts);
     });
   });
 }
@@ -874,6 +883,13 @@ function buildSortedMissingDemands(context: SolverContext): TeachingDemand[] {
   return missing;
 }
 
+function getCandidateSignature(events: ScheduledEvent[]): string {
+  return events
+    .map((event): string => `${event.teachingAssignmentId}:${event.date}:${event.pair}`)
+    .sort()
+    .join('|');
+}
+
 function finalizeCandidate(context: SolverContext): void {
   const events: ScheduledEvent[] = [];
 
@@ -948,6 +964,16 @@ function finalizeCandidate(context: SolverContext): void {
   ) {
     return;
   }
+
+  // Swapping the slots of identical layers yields the same schedule; the verdict below depends
+  // only on the events, so a repeat is skipped and does not use up maxCandidates.
+  const signature = getCandidateSignature(events);
+
+  if (context.candidateSignatures.has(signature)) {
+    return;
+  }
+
+  context.candidateSignatures.add(signature);
 
   const report = checkTimetableConflicts({
     events: [...context.fixedEvents, ...events],
@@ -1140,17 +1166,6 @@ function searchTimetableCandidates(
   const rotatesSourceDays = SATURDAY_ROTATION_TEACHING_WEEKS.includes(calendar.teachingWeeks);
   const units = buildDemandLayers(demands, calendar.teachingWeeks);
 
-  if (
-    calendar.teachingWeeks >= DEFAULT_NOMINAL_WEEKS &&
-    hasUnavoidableLateLecture(demands, units, fixedEvents)
-  ) {
-    return {
-      ok: false,
-      error: GENERATE_TIMETABLE_ERROR.NO_FEASIBLE_SOLUTION,
-      diagnostics: getDiagnostics(),
-    };
-  }
-
   const confirmedUnavailability = unavailability.filter((entry): boolean => entry.isConfirmed);
   const preferenceMap = buildPreferenceMap(preferences);
   const fixedIds = new Set(fixedEvents.map((event): string => event.id));
@@ -1158,7 +1173,9 @@ function searchTimetableCandidates(
   const unitCandidateSlots: CandidateSlot[][] = [];
   const unitMaxOccurrences = new Map<number, number>();
   let nextGlobalIndex = 0;
+  let hasUnitWithoutSlots = false;
 
+  // Slots are built for every unit, even after one has none, so the deficits cover all demands.
   for (const unit of units) {
     const built = buildCandidateSlotsForUnit({
       unit,
@@ -1178,21 +1195,38 @@ function searchTimetableCandidates(
     });
 
     if (!built.ok) {
-      return { ok: false, error: built.error, diagnostics: getDiagnostics() };
+      const error =
+        hasUnitWithoutSlots && built.error === GENERATE_TIMETABLE_ERROR.TIMEOUT
+          ? GENERATE_TIMETABLE_ERROR.NO_FEASIBLE_SOLUTION
+          : built.error;
+
+      return { ok: false, error, diagnostics: getDiagnostics() };
     }
 
-    if (built.slots.length === 0) {
-      return {
-        ok: false,
-        error: GENERATE_TIMETABLE_ERROR.NO_FEASIBLE_SOLUTION,
-        diagnostics: getDiagnostics(
-          calculateDeficits({ demands, units, unitCandidateSlots, unitMaxOccurrences }),
-        ),
-      };
-    }
-
+    hasUnitWithoutSlots ||= built.slots.length === 0;
     unitCandidateSlots.push(built.slots);
     nextGlobalIndex = built.nextGlobalIndex;
+  }
+
+  if (hasUnitWithoutSlots) {
+    return {
+      ok: false,
+      error: GENERATE_TIMETABLE_ERROR.NO_FEASIBLE_SOLUTION,
+      diagnostics: getDiagnostics(
+        calculateDeficits({ demands, units, unitCandidateSlots, unitMaxOccurrences }),
+      ),
+    };
+  }
+
+  if (
+    calendar.teachingWeeks >= DEFAULT_NOMINAL_WEEKS &&
+    hasUnavoidableLateLecture(demands, unitCandidateSlots, fixedEvents)
+  ) {
+    return {
+      ok: false,
+      error: GENERATE_TIMETABLE_ERROR.NO_FEASIBLE_SOLUTION,
+      diagnostics: getDiagnostics(),
+    };
   }
 
   const minimumDeficits = units.map((unit): number =>
@@ -1276,6 +1310,7 @@ function searchTimetableCandidates(
     assigned: Array.from<CandidateSlot | null>({ length: units.length }).fill(null),
     assignedCount: 0,
     candidates: [],
+    candidateSignatures: new Set<string>(),
     stats,
     getDiagnostics,
     getNewPrecedencePenalties: (slots, pending = []): SoftPenalty[] =>
@@ -1352,16 +1387,13 @@ function generateWithPreferences(
     maxAutomaticDates,
   );
   const candidates = strict.ok ? [...strict.candidates] : [];
-  const signature = (candidate: TimetableCandidate): string =>
-    candidate.events
-      .map((event): string => `${event.teachingAssignmentId}:${event.date}:${event.pair}`)
-      .sort()
-      .join('|');
-  const seen = new Set(candidates.map(signature));
+  const seen = new Set(
+    candidates.map((candidate): string => getCandidateSignature(candidate.events)),
+  );
 
   if (relaxed.ok) {
     for (const candidate of relaxed.candidates) {
-      const key = signature(candidate);
+      const key = getCandidateSignature(candidate.events);
 
       if (!seen.has(key)) {
         candidates.push(candidate);
