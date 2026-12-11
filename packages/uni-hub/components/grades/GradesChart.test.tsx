@@ -6,8 +6,7 @@ import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import * as una from '@una';
 import { GradesChart } from './GradesChart';
-
-
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const LanguageSetter: React.FC<{ language: 'uk' | 'en' }> = ({ language }) => {
   const { setLanguage } = useLanguage();
@@ -23,7 +22,7 @@ describe('GradesChart', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it('should render chart container with data when valid grades are provided', () => {
@@ -148,7 +147,7 @@ describe('GradesChart', () => {
   });
 
   it('should localize labels according to LanguageProvider', () => {
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
 
     const chartSpy = vi.spyOn(una, 'Chart');
 
@@ -161,7 +160,12 @@ describe('GradesChart', () => {
     ];
 
     const { rerender } = render(
-      withLanguage(<><LanguageSetter language="en" /><GradesChart grades={grades} /></>),
+      withLanguage(
+        <>
+          <LanguageSetter language="en" />
+          <GradesChart grades={grades} />
+        </>,
+      ),
     );
 
     const passedProps = chartSpy.mock.lastCall?.[0];
@@ -181,7 +185,12 @@ describe('GradesChart', () => {
     );
 
     rerender(
-      withLanguage(<><LanguageSetter language="en" /><GradesChart grades={[]} /></>),
+      withLanguage(
+        <>
+          <LanguageSetter language="en" />
+          <GradesChart grades={[]} />
+        </>,
+      ),
     );
 
     expect(screen.getByText('No grades found')).toBeInTheDocument();

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { ScheduleToolbar } from './ScheduleToolbar';
 import type { ScheduleToolbarProps } from './ScheduleView.types';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('ScheduleToolbar', () => {
   const defaultProps: ScheduleToolbarProps = {
@@ -13,19 +14,17 @@ describe('ScheduleToolbar', () => {
   };
 
   const renderToolbar = (props: Partial<ScheduleToolbarProps> = {}) => {
-    return render(
-      withLanguage(<ScheduleToolbar {...defaultProps} {...props} />),
-    );
+    return render(withLanguage(<ScheduleToolbar {...defaultProps} {...props} />));
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     window.dispatchEvent(new Event('language-change'));
   });
 
   afterEach(() => {
-    localStorage.removeItem('universe-lang');
+    localStorage.removeItem(STORAGE_KEYS.LANG);
     window.dispatchEvent(new Event('language-change'));
   });
 
@@ -57,17 +56,13 @@ describe('ScheduleToolbar', () => {
     expect(monthRadio).not.toBeChecked();
     expect(dayRadio).not.toBeChecked();
 
-    rerender(
-      withLanguage(<ScheduleToolbar {...defaultProps} viewMode="month" />),
-    );
+    rerender(withLanguage(<ScheduleToolbar {...defaultProps} viewMode="month" />));
 
     expect(screen.getByRole('radio', { name: 'Місяць' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Тиждень' })).not.toBeChecked();
     expect(screen.getByRole('radio', { name: 'День' })).not.toBeChecked();
 
-    rerender(
-      withLanguage(<ScheduleToolbar {...defaultProps} viewMode="day" />),
-    );
+    rerender(withLanguage(<ScheduleToolbar {...defaultProps} viewMode="day" />));
 
     expect(screen.getByRole('radio', { name: 'День' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Місяць' })).not.toBeChecked();

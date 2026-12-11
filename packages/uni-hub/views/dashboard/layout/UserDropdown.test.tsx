@@ -10,6 +10,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { compile } from 'sass-embedded';
 import { BREAKPOINTS } from '@core/constants/breakpoints';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const dashboardCss = compile(resolve('views/dashboard/layout/DashboardShell.module.scss'), {
   importers: [
@@ -253,9 +254,9 @@ describe('UserDropdown', () => {
   it('should fall back to stored Google SSO identity when activeStudentProfile is null', async () => {
     const user = userEvent.setup();
 
-    localStorage.setItem('authProvider', 'google');
-    localStorage.setItem('username', 'Родіон Барсуков');
-    localStorage.setItem('userEmail', 'barsukov.rodion@student.karazin.ua');
+    localStorage.setItem(STORAGE_KEYS.AUTH_PROVIDER, 'google');
+    localStorage.setItem(STORAGE_KEYS.USER_NAME, 'Родіон Барсуков');
+    localStorage.setItem(STORAGE_KEYS.USER_EMAIL, 'barsukov.rodion@student.karazin.ua');
 
     render(
       withAppProviders(

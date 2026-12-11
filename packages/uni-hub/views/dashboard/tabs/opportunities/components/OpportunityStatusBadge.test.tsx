@@ -4,10 +4,11 @@ import { render, screen } from '@testing-library/react';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import type { OpportunityStatus } from '@core/constants/opportunities';
 import { OpportunityStatusBadge } from './OpportunityStatusBadge';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('OpportunityStatusBadge', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it.each<{ status: OpportunityStatus; expectedText: string }>([
@@ -31,7 +32,7 @@ describe('OpportunityStatusBadge', () => {
   });
 
   it('should render localized text in English when language is en', () => {
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
 
     render(withLanguage(<OpportunityStatusBadge status="PUBLISHED" />));
 

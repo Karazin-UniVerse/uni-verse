@@ -2,20 +2,19 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { DeanContactInfo } from './DeanContactInfo';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('DeanContactInfo component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   afterEach(() => {
-    localStorage.removeItem('universe-lang');
+    localStorage.removeItem(STORAGE_KEYS.LANG);
   });
 
   it('should render dean contact info with contact channels (phone, email, hours, telegram)', () => {
-    render(
-      withLanguage(<DeanContactInfo />),
-    );
+    render(withLanguage(<DeanContactInfo />));
 
     expect(screen.getByText('dean.cs@karazin.ua')).toBeInTheDocument();
     expect(screen.getByText('+38 (057) 707-55-55')).toBeInTheDocument();
@@ -29,11 +28,9 @@ describe('DeanContactInfo component', () => {
   });
 
   it('should render localized labels appropriately when language is English', () => {
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
 
-    render(
-      withLanguage(<DeanContactInfo />),
-    );
+    render(withLanguage(<DeanContactInfo />));
 
     expect(screen.getByText('Email:')).toBeInTheDocument();
     expect(screen.getByText('Phone:')).toBeInTheDocument();

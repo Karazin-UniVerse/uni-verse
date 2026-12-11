@@ -20,8 +20,8 @@ import {
   platformNotificationsQueryOptions,
   profileQueryOptions,
 } from './queries';
-import { STUDENT_PROFILE_STORAGE_KEY } from '../constants';
 import { fallbackStudentProfile } from '@uni-hub/utils/test-fixtures';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const filters: BuildAssignmentParamsOptions = {
   sortOrder: 'asc',
@@ -244,7 +244,7 @@ describe('profileQueryOptions', () => {
     expect(result.email).toBe('melnyk.bogdan@student.karazin.ua');
     expect(result.gpa).toBe(98);
 
-    const cached = JSON.parse(storage[STUDENT_PROFILE_STORAGE_KEY]);
+    const cached = JSON.parse(storage[STORAGE_KEYS.STUDENT_PROFILE]);
 
     expect(cached.fullName).toBe('Богдан Мельник');
     expect(cached.email).toBe('melnyk.bogdan@student.karazin.ua');
@@ -284,7 +284,7 @@ describe('profileQueryOptions', () => {
     });
     storage.username = 'Account B';
     storage.userEmail = 'b@student.karazin.ua';
-    delete storage[STUDENT_PROFILE_STORAGE_KEY];
+    delete storage[STORAGE_KEYS.STUDENT_PROFILE];
 
     // Resolve delayed response from Account A
     resolveDeferred({
@@ -300,7 +300,7 @@ describe('profileQueryOptions', () => {
     const result = await queryPromise;
 
     // Must not write Account A's data to Account B's cache
-    expect(storage[STUDENT_PROFILE_STORAGE_KEY]).toBeUndefined();
+    expect(storage[STORAGE_KEYS.STUDENT_PROFILE]).toBeUndefined();
 
     // Must not mix Account A's academic data with Account B's name/email
     expect(result.fullName).toBe('Account A Moodle');
@@ -343,7 +343,7 @@ describe('profileQueryOptions', () => {
       },
     });
 
-    expect(storage[STUDENT_PROFILE_STORAGE_KEY]).toBeUndefined();
+    expect(storage[STORAGE_KEYS.STUDENT_PROFILE]).toBeUndefined();
 
     queryClient.clear();
   });
@@ -381,7 +381,7 @@ describe('profileQueryOptions', () => {
     expect(result.email).toBe('melnyk.bogdan@student.karazin.ua');
     expect(result.gpa).toBe(98);
 
-    const cached = JSON.parse(storage[STUDENT_PROFILE_STORAGE_KEY]);
+    const cached = JSON.parse(storage[STORAGE_KEYS.STUDENT_PROFILE]);
 
     expect(cached.fullName).toBe('Богдан Мельник');
     expect(cached.email).toBe('melnyk.bogdan@student.karazin.ua');

@@ -5,6 +5,7 @@ import { useToday } from '@uni-hub/hooks/useToday';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { ScheduleWeekView } from './ScheduleWeekView';
 import type { ScheduleEvent, ScheduleWeekViewProps } from './ScheduleView.types';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 vi.mock('@uni-hub/hooks/useToday', () => ({
   useToday: vi.fn(),
@@ -12,7 +13,7 @@ vi.mock('@uni-hub/hooks/useToday', () => ({
 
 describe('ScheduleWeekView', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
     vi.mocked(useToday).mockReturnValue(new Date(2026, 4, 13));
   });
 
@@ -47,9 +48,7 @@ describe('ScheduleWeekView', () => {
   };
 
   const renderComponent = (props: ScheduleWeekViewProps) => {
-    return render(
-      withLanguage(<ScheduleWeekView {...props} />),
-    );
+    return render(withLanguage(<ScheduleWeekView {...props} />));
   };
 
   it('should render week date range heading and previous/next week navigation buttons', () => {

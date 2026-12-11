@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Geist, Geist_Mono, Source_Serif_4 } from 'next/font/google';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { Providers } from './providers';
 import './globals.css';
 import '@uni-hub/index.css';
@@ -39,7 +40,7 @@ export const metadata: Metadata = {
  */
 const THEME_INIT_SCRIPT = `
 (function () {
-  var KEY = 'universe-theme';
+  var KEY = '${STORAGE_KEYS.THEME}';
   var VALID = ['light','dark','cyberpunk','karazinClassic','universeSpace','karazinGold','crimsonSky','notionDark'];
   var LIGHT_THEMES = ['light','karazinClassic','crimsonSky'];
   var stored = localStorage.getItem(KEY);
