@@ -1,5 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
-import { ValidationPipe } from '@nestjs/common';
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Role } from '@universe/database';
 import type { Request, Response, NextFunction } from 'express';
