@@ -392,11 +392,7 @@ describe('TimetableApi', () => {
     expect(vi.mocked(global.fetch).mock.calls[0][1]?.method).toBe('POST');
   });
 
-  it('getIcsFeedUrl resolves relative browser API_BASE_URL (/api) against window.location.origin and custom baseOrigin', () => {
-    const customUrl = timetableApi.getIcsFeedUrl('test-token-123', 'https://hub.karazin.ua/');
-
-    expect(customUrl).toBe('https://hub.karazin.ua/api/timetable/calendar/feed/test-token-123');
-
+  it('getIcsFeedUrl resolves relative browser API_BASE_URL (/api) against window.location.origin', () => {
     const defaultUrl = timetableApi.getIcsFeedUrl('test/token');
 
     expect(defaultUrl).toBe(`${window.location.origin}/api/timetable/calendar/feed/test%2Ftoken`);
@@ -421,9 +417,6 @@ describe('TimetableApi', () => {
       const { timetableApi: ssrTimetableApi } = await import('./api.timetable');
 
       expect(ssrTimetableApi.getIcsFeedUrl('tok-ssr')).toBe('/api/timetable/calendar/feed/tok-ssr');
-      expect(ssrTimetableApi.getIcsFeedUrl('tok-ssr', 'https://hub.karazin.ua/')).toBe(
-        'https://hub.karazin.ua/api/timetable/calendar/feed/tok-ssr',
-      );
     } finally {
       vi.stubGlobal('window', originalWindow);
     }

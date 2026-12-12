@@ -266,19 +266,13 @@ export class TimetableApi extends ApiClient {
     });
   }
 
-  getIcsFeedUrl(token: string, baseOrigin?: string): string {
+  getIcsFeedUrl(token: string): string {
     const encodedToken = encodeURIComponent(token);
     const normalizedBase = trimTrailingSlashes(API_BASE_URL);
     const feedPath = `${normalizedBase}/timetable/calendar/feed/${encodedToken}`;
 
-    if (API_BASE_URL.startsWith('/')) {
-      const origin = baseOrigin
-        ? trimTrailingSlashes(baseOrigin)
-        : typeof window !== 'undefined'
-          ? window.location.origin
-          : '';
-
-      return origin ? new URL(feedPath, origin).toString() : feedPath;
+    if (API_BASE_URL.startsWith('/') && typeof window !== 'undefined') {
+      return new URL(feedPath, window.location.origin).toString();
     }
 
     return feedPath;
