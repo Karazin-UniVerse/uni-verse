@@ -92,3 +92,32 @@ it('keeps the previous-page button when the requested page turns out to be empty
   expect(await screen.findByText('No rescheduling requests')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Previous requests' })).toBeEnabled();
 });
+
+it('shows retry button on failed decision, resets error on edit, and locks pagination during pending decision', async () => {
+  const user = userEvent.setup();
+  const firstPage = (await api.listRescheduleRequests()).data;
+  let resolveApprove: ((value: unknown) => void) | undefined;
+
+  api.listRescheduleRequests.mockResolvedValue({ data: { ...firstPage, total: 25 } });
+  api.approveRescheduleRequest.mockRejectedValueOnce(new Error('Conflict')).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveApprove = resolve;
+      }),
+  );
+
+  render(withQueryClient(withLanguage(<RescheduleRequests isAdmin />)));
+  expect(await screen.findByText('Calculus')).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Approve transfer' }));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Retry loading requests' })).toBeInTheDocument();
+
+  await user.type(screen.getByLabelText('Rejection explanation'), 'Updated');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: 'Approve transfer' }));
+  expect(screen.getByRole('button', { name: 'Next requests' })).toBeDisabled();
+
+  resolveApprove?.({ data: {} });
+});

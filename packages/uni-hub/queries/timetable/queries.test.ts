@@ -4,6 +4,7 @@ import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/
 import type {
   CurriculumPlanResponse,
   IcsCalendarEvent,
+  RescheduleRequestPage,
   SafeTeacherResponse,
   SemesterCalendarResponse,
   TeacherSlotPreference,
@@ -19,6 +20,7 @@ import {
   myScheduleEventsQueryOptions,
   mySlotPreferencesQueryOptions,
   preferenceSemestersQueryOptions,
+  rescheduleRequestsQueryOptions,
   semesterCalendarQueryOptions,
   semesterSlotPreferencesQueryOptions,
   teachersQueryOptions,
@@ -215,5 +217,32 @@ describe('timetable queries', () => {
     await expect(
       queryClient.fetchQuery(semesterCalendarQueryOptions('2026/2027', 1)),
     ).rejects.toThrow('Calendar missing (HTTP 404)');
+  });
+
+  it('loads reschedule requests with userId, role, status and page filters', async () => {
+    const emptyPage: RescheduleRequestPage = { items: [], total: 0, page: 2, pageSize: 20 };
+    const listRequests = vi
+      .spyOn(timetableApi, 'listRescheduleRequests')
+      .mockResolvedValue({ data: emptyPage });
+
+    expect(
+      rescheduleRequestsQueryOptions({
+        userId: null,
+        isAdmin: true,
+        status: 'PENDING',
+        page: 1,
+      }).enabled,
+    ).toBe(false);
+
+    const options = rescheduleRequestsQueryOptions({
+      userId: 'admin-1',
+      isAdmin: true,
+      status: 'PENDING',
+      page: 2,
+    });
+
+    expect(options.enabled).toBe(true);
+    await expect(queryClient.fetchQuery(options)).resolves.toEqual(emptyPage);
+    expect(listRequests).toHaveBeenCalledWith({ page: 2, pageSize: 20, status: 'PENDING' }, false);
   });
 });

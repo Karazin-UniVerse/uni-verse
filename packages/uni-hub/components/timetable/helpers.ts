@@ -2,6 +2,7 @@ import { DAYS_PER_WEEK, ISO_DATE_LENGTH, MS_PER_DAY } from '@core/constants/date
 import {
   ADJUST_SLOT_ERROR,
   FIRST_PAIR,
+  GENERATE_TIMETABLE_ERROR,
   LAST_PAIR,
   SLOT_PREFERENCE,
   TIMETABLE_TEACHING_TYPE,
@@ -385,15 +386,15 @@ export function hasAdjustmentConflict({
 export function describeGenerationError(failure: unknown, formatMessage: FormatMessage): string {
   const message = failure instanceof Error ? failure.message : '';
 
-  if (message.includes('TIMEOUT')) {
+  if (message.includes(GENERATE_TIMETABLE_ERROR.TIMEOUT)) {
     return formatMessage('timetable.generateTimeout');
   }
 
-  if (message.includes('INVALID_INPUT')) {
+  if (message.includes(GENERATE_TIMETABLE_ERROR.INVALID_INPUT)) {
     return formatMessage('timetable.generateInvalidInput');
   }
 
-  if (message.includes('NO_FEASIBLE_SOLUTION')) {
+  if (message.includes(GENERATE_TIMETABLE_ERROR.NO_FEASIBLE_SOLUTION)) {
     return formatMessage('timetable.generateNoSolution');
   }
 

@@ -6,11 +6,12 @@ import { Button } from '@una';
 import { DEFAULT_RESCHEDULE_PAGE_SIZE, RESCHEDULE_REQUEST_STATUS } from '@core/constants/timetable';
 import { useCurrentUser } from '@uni-hub/hooks/useCurrentUser';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { hasLoadFailed } from '@uni-hub/queries/load-state';
 import {
   invalidateMySchedule,
   invalidateRescheduleRequests,
 } from '@uni-hub/queries/timetable/cache';
-import { timetableKeys } from '@uni-hub/queries/timetable/queryKeys';
+import { rescheduleRequestsQueryOptions } from '@uni-hub/queries/timetable/queries';
 import { timetableApi } from '@uni-hub/services/api.timetable';
 import { RescheduleRequestCard } from './RescheduleRequestCard';
 import styles from './RescheduleRequests.module.scss';
@@ -21,7 +22,13 @@ type DecisionVariables = {
   explanation?: string;
 };
 
-export function RescheduleRequests({ isAdmin }: { isAdmin: boolean }): React.JSX.Element {
+type RescheduleRequestsProps = {
+  isAdmin: boolean;
+};
+
+export function RescheduleRequests({
+  isAdmin,
+}: Readonly<RescheduleRequestsProps>): React.JSX.Element {
   const { formatMessage } = useLanguage();
   const { userId } = useCurrentUser();
   const queryClient = useQueryClient();
@@ -29,22 +36,14 @@ export function RescheduleRequests({ isAdmin }: { isAdmin: boolean }): React.JSX
   const [explanations, setExplanations] = useState<Record<string, string>>({});
   const status = isAdmin ? RESCHEDULE_REQUEST_STATUS.PENDING : undefined;
 
-  const requests = useQuery({
-    queryKey: timetableKeys.rescheduleRequests({
+  const requests = useQuery(
+    rescheduleRequestsQueryOptions({
       userId,
       isAdmin,
-      status: status ?? 'ALL',
+      status,
       page,
     }),
-    queryFn: async () =>
-      (
-        await timetableApi.listRescheduleRequests(
-          { page, pageSize: DEFAULT_RESCHEDULE_PAGE_SIZE, ...(status && { status }) },
-          !isAdmin,
-        )
-      ).data,
-    enabled: Boolean(userId),
-  });
+  );
 
   const decision = useMutation({
     mutationFn: async ({ id, approve, explanation }: DecisionVariables) =>
@@ -62,48 +61,66 @@ export function RescheduleRequests({ isAdmin }: { isAdmin: boolean }): React.JSX
       ]);
     },
   });
+  const {
+    mutate: decide,
+    reset: resetDecision,
+    isPending: isDecisionPending,
+    isError: isDecisionError,
+  } = decision;
 
-  const handleExplanationChange = useCallback((id: string, value: string): void => {
-    setExplanations((previous) => ({ ...previous, [id]: value }));
-  }, []);
+  const handleExplanationChange = useCallback(
+    (id: string, value: string): void => {
+      resetDecision();
+      setExplanations((previous) => ({ ...previous, [id]: value }));
+    },
+    [resetDecision],
+  );
 
   const handleApprove = useCallback(
     (id: string): void => {
-      if (decision.isPending) {
+      if (isDecisionPending) {
         return;
       }
 
-      decision.mutate({ id, approve: true });
+      decide({ id, approve: true });
     },
-    [decision],
+    [decide, isDecisionPending],
   );
 
   const handleReject = useCallback(
     (id: string, explanation: string): void => {
-      if (decision.isPending) {
+      if (isDecisionPending) {
         return;
       }
 
-      decision.mutate({ id, approve: false, explanation });
+      decide({ id, approve: false, explanation });
     },
-    [decision],
+    [decide, isDecisionPending],
   );
 
   const total = requests.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / DEFAULT_RESCHEDULE_PAGE_SIZE));
   const showPagination = page > 1 || total > DEFAULT_RESCHEDULE_PAGE_SIZE;
+  const hasError = hasLoadFailed(requests) || isDecisionError;
 
   return (
     <section className={styles.root}>
       <h3>{formatMessage('schedule.requestsTitle')}</h3>
-      {requests.isLoading && <p role="status">{formatMessage('schedule.requestsLoading')}</p>}
-      {(requests.isError || decision.isError) && (
-        <p role="alert">{formatMessage('schedule.requestsError')}</p>
-      )}
-      {requests.isError && (
-        <Button type="button" onClick={() => void requests.refetch()}>
-          {formatMessage('schedule.retryRequests')}
-        </Button>
+      {requests.isLoading && <output>{formatMessage('schedule.requestsLoading')}</output>}
+      {hasError && (
+        <>
+          <p role="alert">{formatMessage('schedule.requestsError')}</p>
+          <Button
+            type="button"
+            disabled={requests.isFetching}
+            onClick={() => {
+              resetDecision();
+              void requests.refetch();
+            }}
+          >
+            {formatMessage('schedule.retryRequests')}
+          </Button>
+        </>
       )}
       {requests.data?.items.length === 0 && <p>{formatMessage('schedule.requestsEmpty')}</p>}
       {requests.data?.items.map((request) => (
@@ -112,7 +129,7 @@ export function RescheduleRequests({ isAdmin }: { isAdmin: boolean }): React.JSX
           request={request}
           isAdmin={isAdmin}
           explanation={explanations[request.id] ?? ''}
-          isDecisionPending={decision.isPending}
+          isDecisionPending={isDecisionPending}
           onExplanationChange={handleExplanationChange}
           onApprove={handleApprove}
           onReject={handleReject}
@@ -122,17 +139,26 @@ export function RescheduleRequests({ isAdmin }: { isAdmin: boolean }): React.JSX
         <div className={styles.actions}>
           <Button
             type="button"
-            disabled={page <= 1 || requests.isFetching}
-            onClick={() => setPage((previous) => Math.max(1, Math.min(previous - 1, totalPages)))}
+            disabled={page <= 1 || requests.isFetching || isDecisionPending}
+            onClick={() => {
+              resetDecision();
+              setPage((previous) => Math.max(1, Math.min(previous - 1, totalPages)));
+            }}
           >
             {formatMessage('schedule.previousRequests')}
           </Button>
           <Button
             type="button"
             disabled={
-              !requests.data || page * DEFAULT_RESCHEDULE_PAGE_SIZE >= total || requests.isFetching
+              !requests.data ||
+              page * DEFAULT_RESCHEDULE_PAGE_SIZE >= total ||
+              requests.isFetching ||
+              isDecisionPending
             }
-            onClick={() => setPage((previous) => previous + 1)}
+            onClick={() => {
+              resetDecision();
+              setPage((previous) => previous + 1);
+            }}
           >
             {formatMessage('schedule.nextRequests')}
           </Button>
