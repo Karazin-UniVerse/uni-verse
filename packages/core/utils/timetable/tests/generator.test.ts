@@ -1783,6 +1783,79 @@ describe('timetable generator', () => {
       assert.ok(ranked.ok);
       assert.strictEqual(ranked.candidates[0].preferenceViolations?.length ?? 0, 0);
     });
+
+    test('returns the zero-violation candidate first in shortened semesters with maxCandidates 1', () => {
+      const onlyMondayFirstPair = Array.from({ length: 5 }, (_, day) =>
+        Array.from({ length: 5 }, (_, pair) => ({
+          teacherId: 'picky',
+          semesterCalendarId: 'semester',
+          weekday: day + 1,
+          pair: pair + 1,
+          preference: 'UNDESIRABLE' as const,
+        })),
+      )
+        .flat()
+        .filter((preference) => preference.weekday !== 1 || preference.pair !== 1);
+      const shortenedCalendars: SemesterCalendarConfig[] = [
+        { ...calendar, teachingWeeks: 14 },
+        { ...calendar, teachingWeeks: 12, excludedDates: ['2026-09-13'] },
+      ];
+
+      for (const shortenedCalendar of shortenedCalendars) {
+        const academicHours = shortenedCalendar.teachingWeeks * 2;
+        const result = generateTimetableCandidates({
+          calendar: shortenedCalendar,
+          demands: [
+            {
+              id: 'flexible',
+              disciplineTitle: 'Algebra',
+              teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+              teacherId: 'flexible',
+              groupIds: ['group'],
+              academicHours,
+            },
+            {
+              id: 'picky',
+              disciplineTitle: 'Geometry',
+              teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+              teacherId: 'picky',
+              groupIds: ['group'],
+              academicHours,
+            },
+          ],
+          preferences: onlyMondayFirstPair,
+          options: { maxCandidates: 1 },
+        });
+
+        assert.ok(result.ok, JSON.stringify(result.diagnostics));
+        assert.strictEqual(result.candidates[0].preferenceViolations?.length ?? 0, 0);
+      }
+    });
+
+    test('reports TIMEOUT when the budget runs out before higher automatic-date budgets are tried', () => {
+      const originalNow = Date.now;
+      const timeoutMs = 1000;
+      let calls = 0;
+
+      // The overall budget is spent by the end of the first attempt, while each attempt sees no elapsed time.
+      Date.now = (): number => (calls++ < 2 ? 0 : timeoutMs);
+
+      try {
+        const result = generateTimetableCandidates({
+          calendar: { ...calendar, teachingWeeks: 13 },
+          demands: [demand32h],
+          options: { timeoutMs },
+        });
+
+        assert.equal(result.ok, false);
+
+        if (!result.ok) {
+          assert.equal(result.error, 'TIMEOUT');
+        }
+      } finally {
+        Date.now = originalNow;
+      }
+    });
   });
 
   describe('reserved elective slot', () => {

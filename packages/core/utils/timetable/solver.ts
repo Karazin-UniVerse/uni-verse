@@ -1354,7 +1354,7 @@ function searchTimetableCandidates(
 }
 
 function generateWithPreferences(
-  params: GenerateTimetableParams,
+  params: TimetableSearchParams,
   maxAutomaticDates = 0,
 ): GenerateTimetableResult {
   if (!params.preferences?.length) {
@@ -1427,9 +1427,8 @@ function generateSaturdayRotation(params: GenerateTimetableParams): GenerateTime
   let priorStates = 0;
 
   if (rotationMakeupDays) {
-    const guided = searchTimetableCandidates(
+    const guided = generateWithPreferences(
       { ...params, rotationMakeupDays, options: { ...params.options, timeoutMs: timeoutMs / 2 } },
-      false,
       params.calendar.teachingWeeks,
     );
 
@@ -1440,12 +1439,11 @@ function generateSaturdayRotation(params: GenerateTimetableParams): GenerateTime
     }
   }
 
-  const result = searchTimetableCandidates(
+  const result = generateWithPreferences(
     {
       ...params,
       options: { ...params.options, timeoutMs: Math.max(0, timeoutMs - (Date.now() - started)) },
     },
-    false,
     params.calendar.teachingWeeks,
   );
 
@@ -1499,20 +1497,25 @@ export function generateTimetableCandidates(
     const remainingMs = Math.max(0, timeoutMs - (Date.now() - started));
     const attemptMs =
       maxAutomaticDates === lastAttempt ? remainingMs : remainingMs / SATURDAY_ATTEMPT_TIME_SHARE;
-    const result = searchTimetableCandidates(
+    const result = generateWithPreferences(
       { ...params, options: { ...params.options, timeoutMs: attemptMs } },
-      false,
       maxAutomaticDates,
     );
+    const isBudgetExhausted = Date.now() - started >= timeoutMs;
 
     statesExplored += result.diagnostics.statesExplored;
-    timedOut ||= !result.ok && result.error === GENERATE_TIMETABLE_ERROR.TIMEOUT;
+    timedOut ||=
+      !result.ok &&
+      (result.error === GENERATE_TIMETABLE_ERROR.TIMEOUT ||
+        (isBudgetExhausted &&
+          maxAutomaticDates < lastAttempt &&
+          result.error !== GENERATE_TIMETABLE_ERROR.INVALID_INPUT));
 
     const isFinal =
       result.ok ||
       result.error === GENERATE_TIMETABLE_ERROR.INVALID_INPUT ||
       maxAutomaticDates === lastAttempt ||
-      Date.now() - started >= timeoutMs;
+      isBudgetExhausted;
 
     if (isFinal) {
       const diagnostics = { ...result.diagnostics, statesExplored, timeMs: Date.now() - started };
