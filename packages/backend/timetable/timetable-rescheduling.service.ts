@@ -11,10 +11,12 @@ import type {
   ReschedulePreviewResponse,
   RescheduleProposalInput,
 } from '@universe/core/types/timetable';
+import { getSemesterEndMs } from '@universe/core/utils/timetable/calendar';
 import { checkTimetableConflicts } from '@universe/core/utils/timetable/conflicts';
 import { buildRescheduleChanges } from '@universe/core/utils/timetable/rescheduling';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  dateWindowWhere,
   EVENT_ASSIGNMENT_INCLUDE,
   loadConfirmedUnavailability,
   parseMakeupSaturdayDates,
@@ -280,7 +282,19 @@ export class TimetableReschedulingService {
           }
         : scheduled;
     });
-    const unavailability = await loadConfirmedUnavailability(tx);
+    const { semesterCalendar } = selected.timetableVersion;
+    const unavailability = await loadConfirmedUnavailability(
+      tx,
+      dateWindowWhere(
+        semesterCalendar.startDate,
+        new Date(
+          getSemesterEndMs(
+            semesterCalendar.startDate.getTime(),
+            semesterCalendar.teachingWeeks,
+          ),
+        ),
+      ),
+    );
     const report = checkTimetableConflicts({
       events: proposed,
       unavailability,
