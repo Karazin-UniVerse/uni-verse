@@ -179,6 +179,7 @@ export type SolverContext = {
   assigned: Array<CandidateSlot | null>;
   assignedCount: number;
   candidates: TimetableCandidate[];
+  candidateSignatures: Set<string>;
   stats: SolverSearchStats;
   getDiagnostics: (
     deficits?: GenerateTimetableDiagnostics['deficits'],
