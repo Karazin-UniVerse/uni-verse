@@ -133,6 +133,7 @@ describe('parseMakeupSaturdays', () => {
       { date: '2027-10-16' },
       { followsWeekday: 2 },
       { date: 'not-a-date', followsWeekday: 2 },
+      { date: '2026-02-30', followsWeekday: 2 },
       { date: '2027-10-23', followsWeekday: 6 },
       { date: '2027-10-30', followsWeekday: 1.5 },
     ],

@@ -71,13 +71,15 @@ export class CreateAcademicGroupDto implements CreateAcademicGroupRequest {
 
   @ApiPropertyOptional({ description: 'Subgroup names', type: [String] })
   @ValidateIf((_, value) => value !== undefined)
-  @Transform(({ value }: { value: unknown }) =>
-    Array.isArray(value)
-      ? value.map((item: unknown) =>
-          typeof item === 'string' ? item.trim() : item,
-        )
-      : value,
-  )
+  @Transform(({ value }: { value: unknown }) => {
+    if (!Array.isArray(value)) {
+      return value;
+    }
+
+    return value.map((item: unknown) =>
+      typeof item === 'string' ? item.trim() : item,
+    );
+  })
   @IsArray()
   @ArrayMaxSize(20)
   @ArrayUnique()
