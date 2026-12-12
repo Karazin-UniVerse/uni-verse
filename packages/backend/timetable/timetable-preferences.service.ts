@@ -5,10 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  Role,
-  type TeacherUnavailability as TeacherUnavailabilityRecord,
-} from '@universe/database';
+import { Role, type TeacherUnavailability } from '@universe/database';
 import { TIMETABLE_WEEKDAY } from '@universe/core/constants/timetable';
 import type {
   SaveTeacherSlotPreferencesRequest,
@@ -35,7 +32,7 @@ const SLOT_PREFERENCE_SELECT = {
 } as const;
 
 function toUnavailabilityResponse(
-  record: TeacherUnavailabilityRecord,
+  record: TeacherUnavailability,
 ): TeacherUnavailabilityResponse {
   return {
     id: record.id,
