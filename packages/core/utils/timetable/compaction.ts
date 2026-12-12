@@ -27,14 +27,9 @@ import { generateTimetableCandidates } from './solver.ts';
 const sumPairs = (events: ScheduledEvent[]): number =>
   events.reduce((total, event): number => total + getEventSpan(event), 0);
 
-function getPrecedenceViolatorIds(
-  events: ScheduledEvent[],
-  fixedIds: ReadonlySet<string>,
-): Set<string> {
+function getPrecedenceViolatorIds(events: ScheduledEvent[]): Set<string> {
   return new Set(
-    getPrecedencePenalties(toEventSlots(events))
-      .map(({ eventIds }): string => eventIds[0])
-      .filter((id): boolean => !fixedIds.has(id)),
+    getPrecedencePenalties(toEventSlots(events)).map(({ eventIds }): string => eventIds[0]),
   );
 }
 
@@ -139,11 +134,7 @@ export function compactAutomaticSaturdays({
 }: CompactParams): TimetableCandidate {
   const context = { fixedEvents, unavailability };
   const keptDates = [...(candidate.automaticMakeupDates ?? [])];
-  const fixedIds = new Set(fixedEvents.map((event): string => event.id));
-  const baselineViolators = getPrecedenceViolatorIds(
-    [...fixedEvents, ...candidate.events],
-    fixedIds,
-  );
+  const baselineViolators = getPrecedenceViolatorIds([...fixedEvents, ...candidate.events]);
   const countMakeups = (events: ScheduledEvent[], date: string): number =>
     events.filter((event): boolean => event.date === date && event.isMakeupSaturday === true)
       .length;
@@ -161,7 +152,7 @@ export function compactAutomaticSaturdays({
     const relocated = relocateSaturday({ date, keptDates, working, ...context });
 
     if (relocated !== null) {
-      const nextViolators = getPrecedenceViolatorIds([...fixedEvents, ...relocated], fixedIds);
+      const nextViolators = getPrecedenceViolatorIds([...fixedEvents, ...relocated]);
       const hasNoNewViolations = [...nextViolators].every((id): boolean =>
         baselineViolators.has(id),
       );
@@ -215,6 +206,7 @@ export function generateCompactTimetableCandidates(
     .sort(
       (first, second): number =>
         (first.automaticMakeupDates?.length ?? 0) - (second.automaticMakeupDates?.length ?? 0) ||
+        (first.preferenceViolations?.length ?? 0) - (second.preferenceViolations?.length ?? 0) ||
         first.penaltyScore - second.penaltyScore,
     );
 

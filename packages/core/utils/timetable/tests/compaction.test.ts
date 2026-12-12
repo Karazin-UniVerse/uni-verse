@@ -206,4 +206,91 @@ describe('compact Saturdays', () => {
     assert.strictEqual(movedStream?.date, '2026-09-12');
     assert.strictEqual(movedStream?.pair, 4);
   });
+
+  test('ranks a zero-violation candidate ahead of a cheaper one with preference violations', () => {
+    const preferences = Array.from({ length: 5 }, (_, day) =>
+      Array.from({ length: 5 }, (_, pair) => ({
+        teacherId: 'teacher',
+        semesterCalendarId: 'semester',
+        weekday: day + 1,
+        pair: pair + 1,
+        preference: 'UNDESIRABLE' as const,
+      })),
+    )
+      .flat()
+      .filter((preference) => preference.weekday !== 1 || preference.pair !== 3);
+    const compact = generateCompactTimetableCandidates({
+      calendar: { ...calendar, teachingWeeks: 1 },
+      fixedEvents: [
+        {
+          id: 'fixed-first-pair',
+          teachingAssignmentId: 'fixed',
+          disciplineTitle: 'Fixed',
+          teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+          teacherId: 'fixed-teacher',
+          groupIds: ['group'],
+          date: '2026-09-07',
+          pair: 1,
+        },
+      ],
+      demands: [{ ...lecture(0), teacherId: 'teacher', academicHours: 2 }],
+      preferences,
+      options: { maxCandidates: 2 },
+    });
+
+    assert.ok(compact.ok);
+    assert.strictEqual(compact.candidates.length, 2);
+    assert.strictEqual(compact.candidates[0].preferenceViolations?.length, 0);
+    assert.ok(compact.candidates[0].penaltyScore > compact.candidates[1].penaltyScore);
+  });
+
+  test('does not move a generated lecture after a fixed practice of the same course', () => {
+    const makeupEvent = (event: Partial<ScheduledEvent> & { id: string }): ScheduledEvent => ({
+      teachingAssignmentId: event.id,
+      disciplineTitle: 'Other',
+      teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+      teacherId: `teacher-${event.id}`,
+      groupIds: ['other'],
+      date: '2026-09-19',
+      pair: 1,
+      isMakeupSaturday: true,
+      ...event,
+    });
+    const generatedLecture = makeupEvent({
+      id: 'lecture',
+      disciplineTitle: 'Physics',
+      groupIds: ['group'],
+      date: '2026-09-12',
+    });
+    const compacted = compactAutomaticSaturdays({
+      candidate: {
+        events: [
+          generatedLecture,
+          makeupEvent({ id: 'other-1' }),
+          makeupEvent({ id: 'other-2', pair: 2 }),
+        ],
+        automaticMakeupDates: ['2026-09-12', '2026-09-19'],
+        penaltyScore: 0,
+      },
+      fixedEvents: [
+        {
+          id: 'fixed-practice',
+          teachingAssignmentId: 'fixed-practice',
+          disciplineTitle: 'Physics',
+          teachingType: TIMETABLE_TEACHING_TYPE.PRACTICAL,
+          teacherId: 'practice-teacher',
+          groupIds: ['group'],
+          date: '2026-09-15',
+          pair: 1,
+        },
+      ],
+      unavailability: [],
+      deadline: Date.now() + 2000,
+    });
+    const lectureAfterCompaction = compacted.events.find(
+      (event) => event.teachingAssignmentId === 'lecture',
+    );
+
+    assert.strictEqual(lectureAfterCompaction?.date, '2026-09-12');
+  });
 });
