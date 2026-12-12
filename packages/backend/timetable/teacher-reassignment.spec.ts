@@ -44,7 +44,7 @@ describe('teacher reassignment and title sync', () => {
       updateMany: jest.fn(),
     },
     teacherUnavailability: { findMany: jest.fn() },
-    user: { findUnique: jest.fn(), findMany: jest.fn() },
+    user: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
     calendarSubscriptionToken: { findUnique: jest.fn(), update: jest.fn() },
   };
   const assignmentsService = new TimetableAssignmentsService(
@@ -63,6 +63,7 @@ describe('teacher reassignment and title sync', () => {
     prisma.teachingAssignment.update.mockResolvedValue(assignment);
     prisma.timetableEvent.findMany.mockResolvedValue([event]);
     prisma.teacherUnavailability.findMany.mockResolvedValue([]);
+    prisma.user.findFirst.mockResolvedValue({ id: 'new' });
     prisma.user.findUnique.mockResolvedValue({
       id: 'student',
       academicGroupId: 'g',
