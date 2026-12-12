@@ -373,6 +373,42 @@ describe('checkTimetableConflicts', () => {
       assert.deepStrictEqual(hardCodes(report), [TIMETABLE_CONFLICT_CODE.EXAM_INTERVAL_VIOLATION]);
     });
 
+    test('exam interval compares non-adjacent exams of one bucket', () => {
+      const report = checkTimetableConflicts({
+        events: [
+          exam('whole', '2026-09-07'),
+          exam('s2', '2026-09-08', { studentIds: ['s2'] }),
+          exam('s1', '2026-09-08', { studentIds: ['s1'] }),
+        ],
+        fixedEventIds: new Set(['whole', 's2']),
+      });
+
+      assert.deepStrictEqual(
+        report.hardConflicts.map(({ eventIds }) => eventIds),
+        [['whole', 's1']],
+      );
+    });
+
+    test('exam interval links a group-less stream exam with a grouped exam of the stream', () => {
+      const report = checkTimetableConflicts({
+        events: [
+          exam('a', '2026-09-07', { groupIds: [], streamId: 'Stream1' }),
+          exam('b', '2026-09-08', { groupIds: ['KS11', 'KS12'], streamId: 'Stream1' }),
+        ],
+      });
+      const subgroupReport = checkTimetableConflicts({
+        events: [
+          exam('a', '2026-09-07', { groupIds: [], streamId: 'Stream1' }),
+          exam('b', '2026-09-08', { subgroupId: 'KS11-1', streamId: 'Stream1' }),
+        ],
+      });
+
+      assert.deepStrictEqual(hardCodes(report), [TIMETABLE_CONFLICT_CODE.EXAM_INTERVAL_VIOLATION]);
+      assert.deepStrictEqual(hardCodes(subgroupReport), [
+        TIMETABLE_CONFLICT_CODE.EXAM_INTERVAL_VIOLATION,
+      ]);
+    });
+
     test('exam must span two pairs and fit the day', () => {
       assert.deepStrictEqual(
         hardCodes(checkTimetableConflicts({ events: [exam('a', '2026-09-07', { pairSpan: 1 })] })),
@@ -390,6 +426,15 @@ describe('checkTimetableConflicts', () => {
         [TIMETABLE_CONFLICT_CODE.UNAUTHORIZED_LATE_SLOT],
       );
     });
+  });
+
+  test('reports duplicate event ids even when the duplicated id is fixed', () => {
+    const report = checkTimetableConflicts({
+      events: [makeEvent({ id: 'dup' }), makeEvent({ id: 'dup', date: '2026-09-08' })],
+      fixedEventIds: new Set(['dup']),
+    });
+
+    assert.deepStrictEqual(hardCodes(report), [TIMETABLE_CONFLICT_CODE.INVALID_EVENT_SLOT]);
   });
 
   test('rejects invalid date and pair', () => {

@@ -330,23 +330,21 @@ function getExamBuckets(
 
   if (event.subgroupId !== undefined) {
     buckets.push({ key: `subgroup:${event.subgroupId}`, label: event.subgroupId });
+  } else {
+    for (const groupId of event.groupIds) {
+      const subgroups = subgroupsByGroup.get(groupId);
 
-    return buckets;
-  }
-
-  for (const groupId of event.groupIds) {
-    const subgroups = subgroupsByGroup.get(groupId);
-
-    if (subgroups) {
-      for (const subgroupId of subgroups) {
-        buckets.push({ key: `subgroup:${subgroupId}`, label: subgroupId });
+      if (subgroups) {
+        for (const subgroupId of subgroups) {
+          buckets.push({ key: `subgroup:${subgroupId}`, label: subgroupId });
+        }
+      } else {
+        buckets.push({ key: `group:${groupId}`, label: groupId });
       }
-    } else {
-      buckets.push({ key: `group:${groupId}`, label: groupId });
     }
   }
 
-  if (event.groupIds.length === 0 && event.streamId !== undefined) {
+  if (event.streamId !== undefined) {
     buckets.push({ key: `stream:${event.streamId}`, label: event.streamId });
   }
 
@@ -376,28 +374,36 @@ function getExamIntervalConflicts(slots: EventSlot[]): HardConflict[] {
   for (const [key, { label, exams }] of examsByBucket.entries()) {
     const sorted = [...exams].sort((first, second): number => first.dateMs - second.dateMs);
 
-    for (let index = 0; index < sorted.length - 1; index += 1) {
-      const previous = sorted[index];
-      const next = sorted[index + 1];
+    // Student intersection is not transitive, so every close pair in the bucket is compared.
+    for (let previousIndex = 0; previousIndex < sorted.length - 1; previousIndex += 1) {
+      const previous = sorted[previousIndex];
 
-      if (!hasStudentIntersection(previous.event, next.event)) {
-        continue;
-      }
+      for (let nextIndex = previousIndex + 1; nextIndex < sorted.length; nextIndex += 1) {
+        const next = sorted[nextIndex];
+        const freeDays = (next.dateMs - previous.dateMs) / MS_PER_DAY - 1;
 
-      const freeDays = (next.dateMs - previous.dateMs) / MS_PER_DAY - 1;
-      const pairKey =
-        previous.event.id < next.event.id
-          ? `${previous.event.id}\0${next.event.id}`
-          : `${next.event.id}\0${previous.event.id}`;
+        if (freeDays >= MIN_EXAM_FREE_DAYS) {
+          break;
+        }
 
-      if (freeDays < MIN_EXAM_FREE_DAYS && !reportedPairs.has(pairKey)) {
-        reportedPairs.add(pairKey);
-        conflicts.push({
-          code: TIMETABLE_CONFLICT_CODE.EXAM_INTERVAL_VIOLATION,
-          message: `Participant ${label} needs ${MIN_EXAM_FREE_DAYS} exam-free day(s) between exams`,
-          eventIds: [previous.event.id, next.event.id],
-          details: { participant: key, freeDays },
-        });
+        if (!hasStudentIntersection(previous.event, next.event)) {
+          continue;
+        }
+
+        const pairKey =
+          previous.event.id < next.event.id
+            ? `${previous.event.id}\0${next.event.id}`
+            : `${next.event.id}\0${previous.event.id}`;
+
+        if (!reportedPairs.has(pairKey)) {
+          reportedPairs.add(pairKey);
+          conflicts.push({
+            code: TIMETABLE_CONFLICT_CODE.EXAM_INTERVAL_VIOLATION,
+            message: `Participant ${label} needs ${MIN_EXAM_FREE_DAYS} exam-free day(s) between exams`,
+            eventIds: [previous.event.id, next.event.id],
+            details: { participant: key, freeDays },
+          });
+        }
       }
     }
   }
@@ -671,8 +677,7 @@ export function checkTimetableConflicts({
       message: `Event ${event.id} must specify participants and parent group for subgroup`,
       eventIds: [event.id],
     }));
-  const hardConflicts = [
-    ...getDuplicateIdConflicts(events),
+  const nonFixedConflicts = [
     ...invalidConflicts,
     ...participantConflicts,
     ...getOverlapConflicts(slots),
@@ -684,6 +689,7 @@ export function checkTimetableConflicts({
     (conflict): boolean =>
       !fixedEventIds || conflict.eventIds.some((id): boolean => !fixedEventIds.has(id)),
   );
+  const hardConflicts = [...getDuplicateIdConflicts(events), ...nonFixedConflicts];
   const softPenalties = [
     ...getLoadAndWindowPenalties(slots),
     ...getPrecedencePenalties(slots),
