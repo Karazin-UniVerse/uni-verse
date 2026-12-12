@@ -116,5 +116,12 @@ export const WithFooter: Story = {
         <Button>Save</Button>
       </>
     ),
+    closeOnClickOutside: false,
+    closeOnEscape: false,
   },
+  render: (args) => (
+    <FixedCell width={600} height={320}>
+      <Modal {...args} />
+    </FixedCell>
+  ),
 };
