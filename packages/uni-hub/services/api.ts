@@ -17,3 +17,4 @@ export type { GetAssignmentsParams } from './api.moodle';
 export { OpportunitiesApi, opportunitiesApi } from './api.opportunities';
 export { NotificationsApi, notificationsApi } from './api.notifications';
 export type { PlatformNotification, MarkAllAsReadResponse } from './api.notifications';
+export { TimetableApi, timetableApi } from './api.timetable';
