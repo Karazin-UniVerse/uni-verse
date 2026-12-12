@@ -18,6 +18,7 @@ import {
 } from '@universe/core/constants/timetable';
 import type {
   AdjustDraftSlotResponse,
+  ConflictReport,
   GeneratedCandidateSummary,
   GenerateTimetableDraftResult,
   ScheduledEvent,
@@ -77,6 +78,142 @@ type EventWithCalendarAndAssignment = Prisma.TimetableEventGetPayload<{
 type DraftEventWithAssignment = Prisma.TimetableEventGetPayload<{
   include: typeof EVENT_ASSIGNMENT_INCLUDE;
 }>;
+
+type DraftVersionWithEvents = Prisma.TimetableVersionGetPayload<{
+  include: {
+    semesterCalendar: true;
+    events: { include: typeof EVENT_ASSIGNMENT_INCLUDE };
+  };
+}>;
+
+type SlotChange = { date: Date; pair: number };
+
+type DateWindow = { gte: Date; lt: Date };
+
+function getSemesterDateWindow(calendar: SemesterCalendar): DateWindow {
+  return dateWindowWhere(
+    calendar.startDate,
+    new Date(
+      getSemesterEndMs(calendar.startDate.getTime(), calendar.teachingWeeks),
+    ),
+  );
+}
+
+function collectPlanIds(events: DraftEventWithAssignment[]): string[] {
+  return [
+    ...new Set(
+      events
+        .map((event) => event.teachingAssignment?.curriculumPlanId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+}
+
+function findAdjustableEvents(
+  version: DraftVersionWithEvents,
+  dto: AdjustDraftSlotDto,
+): DraftEventWithAssignment[] {
+  const matchingEvents = version.events.filter(
+    (event) =>
+      !event.isCancelled &&
+      event.teachingAssignmentId === dto.teachingAssignmentId &&
+      event.date.getUTCDay() === dto.fromWeekday &&
+      event.pair === dto.fromPair,
+  );
+
+  if (matchingEvents.length === 0) {
+    throw new NotFoundException('Draft timetable slot not found');
+  }
+
+  if (
+    matchingEvents.some((event) => event.teachingAssignment?.deletedAt !== null)
+  ) {
+    throw new ConflictException(
+      'Draft contains an archived assignment; regenerate before adjusting',
+    );
+  }
+
+  if (
+    dto.toWeekday !== TIMETABLE_WEEKDAY.SATURDAY &&
+    matchingEvents.some((event) => event.teachingAssignment?.isSaturdayOnly)
+  ) {
+    throw new BadRequestException(
+      'Saturday-only assignments must remain on Saturday',
+    );
+  }
+
+  const mappedDates = new Set(
+    parseAutomaticMakeupDays(version.automaticMakeupDays).map(
+      (entry) => entry.date,
+    ),
+  );
+
+  if (
+    version.events.some(
+      (event) =>
+        !event.isCancelled &&
+        event.teachingAssignmentId === dto.teachingAssignmentId &&
+        mappedDates.has(toIsoDateString(event.date)),
+    )
+  ) {
+    throw new ConflictException(
+      ADJUST_SLOT_ERROR.SOURCE_DAY_REGENERATION_REQUIRED,
+    );
+  }
+
+  return matchingEvents;
+}
+
+function buildSlotChanges(
+  calendar: SemesterCalendar,
+  matchingEvents: DraftEventWithAssignment[],
+  dto: AdjustDraftSlotDto,
+): Map<string, SlotChange> {
+  return new Map(
+    matchingEvents.map((event) => {
+      const date = new Date(
+        moveWithinTeachingWeek(
+          calendar.startDate.getTime(),
+          event.date.getTime(),
+          dto.toWeekday,
+        ),
+      );
+
+      if (calendar.excludedDates.includes(toIsoDateString(date))) {
+        throw new ConflictException(
+          'Target date is excluded from the semester calendar',
+        );
+      }
+
+      return [event.id, { date, pair: dto.toPair }];
+    }),
+  );
+}
+
+function getPublishableEvents(
+  version: DraftVersionWithEvents,
+  versionId: string,
+): DraftEventWithAssignment[] {
+  if (version.status !== TimetableStatus.DRAFT) {
+    throw new ConflictException(
+      `Timetable version '${versionId}' is already ${version.status}`,
+    );
+  }
+
+  const activeEvents = version.events.filter((event) => !event.isCancelled);
+
+  if (activeEvents.length === 0) {
+    throw new ConflictException('Cannot publish an empty timetable version');
+  }
+
+  if (activeEvents.some((event) => event.teachingAssignment?.deletedAt)) {
+    throw new ConflictException(
+      'Draft contains an archived assignment; regenerate before publishing',
+    );
+  }
+
+  return activeEvents;
+}
 
 function mapPublishedEventsToScheduled(
   records: EventWithCalendarAndAssignment[],
@@ -328,10 +465,7 @@ export class TimetableGenerationService {
       );
     }
 
-    const endDate = new Date(
-      getSemesterEndMs(calendar.startDate.getTime(), calendar.teachingWeeks),
-    );
-    const dateWindow = dateWindowWhere(calendar.startDate, endDate);
+    const dateWindow = getSemesterDateWindow(calendar);
     const unavailabilityList = await loadConfirmedUnavailability(
       this.prisma,
       dateWindow,
@@ -530,86 +664,11 @@ export class TimetableGenerationService {
           );
         }
 
-        const matchingEvents = version.events.filter(
-          (event) =>
-            !event.isCancelled &&
-            event.teachingAssignmentId === dto.teachingAssignmentId &&
-            event.date.getUTCDay() === dto.fromWeekday &&
-            event.pair === dto.fromPair,
-        );
-
-        if (matchingEvents.length === 0) {
-          throw new NotFoundException('Draft timetable slot not found');
-        }
-
-        if (
-          matchingEvents.some(
-            (event) => event.teachingAssignment?.deletedAt !== null,
-          )
-        ) {
-          throw new ConflictException(
-            'Draft contains an archived assignment; regenerate before adjusting',
-          );
-        }
-
-        if (
-          dto.toWeekday !== TIMETABLE_WEEKDAY.SATURDAY &&
-          matchingEvents.some(
-            (event) => event.teachingAssignment?.isSaturdayOnly,
-          )
-        ) {
-          throw new BadRequestException(
-            'Saturday-only assignments must remain on Saturday',
-          );
-        }
-
-        const mappedDates = new Set(
-          parseAutomaticMakeupDays(version.automaticMakeupDays).map(
-            (entry) => entry.date,
-          ),
-        );
-
-        if (
-          version.events.some(
-            (event) =>
-              !event.isCancelled &&
-              event.teachingAssignmentId === dto.teachingAssignmentId &&
-              mappedDates.has(toIsoDateString(event.date)),
-          )
-        ) {
-          throw new ConflictException(
-            ADJUST_SLOT_ERROR.SOURCE_DAY_REGENERATION_REQUIRED,
-          );
-        }
-
-        const changes = new Map(
-          matchingEvents.map((event) => {
-            const date = new Date(
-              moveWithinTeachingWeek(
-                version.semesterCalendar.startDate.getTime(),
-                event.date.getTime(),
-                dto.toWeekday,
-              ),
-            );
-
-            if (
-              version.semesterCalendar.excludedDates.includes(
-                toIsoDateString(date),
-              )
-            ) {
-              throw new ConflictException(
-                'Target date is excluded from the semester calendar',
-              );
-            }
-
-            return [
-              event.id,
-              {
-                date,
-                pair: dto.toPair,
-              },
-            ];
-          }),
+        const matchingEvents = findAdjustableEvents(version, dto);
+        const changes = buildSlotChanges(
+          version.semesterCalendar,
+          matchingEvents,
+          dto,
         );
         const projected = version.events.map((event) => ({
           ...event,
@@ -619,64 +678,18 @@ export class TimetableGenerationService {
           version.semesterCalendar,
           version.automaticMakeupDates,
         );
-        const endDate = new Date(
-          getSemesterEndMs(
-            version.semesterCalendar.startDate.getTime(),
-            version.semesterCalendar.teachingWeeks,
-          ),
-        );
-        const dateWindow = dateWindowWhere(
-          version.semesterCalendar.startDate,
-          endDate,
-        );
-        const unavailability = await loadConfirmedUnavailability(
-          tx,
-          dateWindow,
-        );
         const activeProjected = projected.filter((event) => !event.isCancelled);
-        const planIds = [
-          ...new Set(
-            activeProjected
-              .map((event) => event.teachingAssignment?.curriculumPlanId)
-              .filter((id): id is string => Boolean(id)),
-          ),
-        ];
-        const otherPublishedRecords = await tx.timetableEvent.findMany({
-          where: this.buildOtherPublishedWhere({
-            versionId,
-            semesterCalendarId: version.semesterCalendarId,
-            planIds,
-            dateWindow,
-          }),
-          include: {
-            timetableVersion: { include: { semesterCalendar: true } },
-            ...EVENT_ASSIGNMENT_INCLUDE,
-          },
+        const report = await this.assertNoPublishedConflicts({
+          tx,
+          versionId,
+          semesterCalendarId: version.semesterCalendarId,
+          calendar: version.semesterCalendar,
+          planIds: collectPlanIds(activeProjected),
+          dateWindow: getSemesterDateWindow(version.semesterCalendar),
+          draftEvents: activeProjected,
+          makeupDates,
+          conflictMessage: 'Adjusting slot creates conflicts',
         });
-        const externalPublished = mapPublishedEventsToScheduled(
-          otherPublishedRecords,
-          version.semesterCalendar,
-        );
-        const draftScheduled = activeProjected.map((event) =>
-          toScheduledEvent(event, makeupDates),
-        );
-        const report = checkTimetableConflicts({
-          events: [...externalPublished, ...draftScheduled],
-          unavailability,
-          fixedEventIds: new Set(externalPublished.map((event) => event.id)),
-        });
-        const precedence = getPrecedenceConflicts(
-          report,
-          new Set(activeProjected.map((event) => event.id)),
-        );
-
-        if (!report.isValid || precedence.length > 0) {
-          throw new ConflictException({
-            message: 'Adjusting slot creates conflicts',
-            conflicts: report.hardConflicts,
-            precedence,
-          });
-        }
 
         try {
           await Promise.all(
@@ -733,35 +746,8 @@ export class TimetableGenerationService {
           );
         }
 
-        if (version.status !== TimetableStatus.DRAFT) {
-          throw new ConflictException(
-            `Timetable version '${versionId}' is already ${version.status}`,
-          );
-        }
-
-        const activeEvents = version.events.filter(
-          (event) => !event.isCancelled,
-        );
-
-        if (activeEvents.length === 0) {
-          throw new ConflictException(
-            'Cannot publish an empty timetable version',
-          );
-        }
-
-        if (activeEvents.some((event) => event.teachingAssignment?.deletedAt)) {
-          throw new ConflictException(
-            'Draft contains an archived assignment; regenerate before publishing',
-          );
-        }
-
-        const planIds = [
-          ...new Set(
-            activeEvents
-              .map((event) => event.teachingAssignment?.curriculumPlanId)
-              .filter((id): id is string => Boolean(id)),
-          ),
-        ];
+        const activeEvents = getPublishableEvents(version, versionId);
+        const planIds = collectPlanIds(activeEvents);
 
         await assertWorkloadComplete({ tx, activeEvents, planIds });
 
@@ -780,65 +766,23 @@ export class TimetableGenerationService {
           automaticMakeupDaysRaw: version.automaticMakeupDays,
         });
 
-        const dateWindow = calendar
-          ? dateWindowWhere(
-              calendar.startDate,
-              new Date(
-                getSemesterEndMs(
-                  calendar.startDate.getTime(),
-                  calendar.teachingWeeks,
-                ),
-              ),
-            )
-          : undefined;
-        const unavailabilityList = await loadConfirmedUnavailability(
-          tx,
-          dateWindow,
-        );
         const makeupDates = parseMakeupSaturdayDates(
           calendar,
           version.automaticMakeupDates,
         );
-        const otherPublishedWhere = this.buildOtherPublishedWhere({
+
+        await this.assertNoPublishedConflicts({
+          tx,
           versionId,
           semesterCalendarId: version.semesterCalendarId,
+          calendar,
           planIds,
-          dateWindow,
+          dateWindow: calendar ? getSemesterDateWindow(calendar) : undefined,
+          draftEvents: activeEvents,
+          makeupDates,
+          conflictMessage:
+            'Timetable version has conflicts and cannot be published',
         });
-        const otherPublishedEventsRecords = await tx.timetableEvent.findMany({
-          where: otherPublishedWhere,
-          include: {
-            timetableVersion: { include: { semesterCalendar: true } },
-            ...EVENT_ASSIGNMENT_INCLUDE,
-          },
-        });
-        const scheduledEvents: ScheduledEvent[] = [
-          ...mapPublishedEventsToScheduled(
-            otherPublishedEventsRecords,
-            calendar,
-          ),
-          ...activeEvents.map((event) => toScheduledEvent(event, makeupDates)),
-        ];
-        const conflictReport = checkTimetableConflicts({
-          events: scheduledEvents,
-          unavailability: unavailabilityList,
-          fixedEventIds: new Set(
-            otherPublishedEventsRecords.map((event) => event.id),
-          ),
-        });
-        const precedence = getPrecedenceConflicts(
-          conflictReport,
-          new Set(activeEvents.map((event) => event.id)),
-        );
-
-        if (!conflictReport.isValid || precedence.length > 0) {
-          throw new ConflictException({
-            message: 'Timetable version has conflicts and cannot be published',
-            conflicts: conflictReport.hardConflicts,
-            precedence,
-          });
-        }
-
         await this.archivePreviouslyPublishedVersions({
           tx,
           versionId,
@@ -855,27 +799,15 @@ export class TimetableGenerationService {
             },
             include: { events: { include: EVENT_ASSIGNMENT_INCLUDE } },
           });
-          const eventsById = new Map(
-            version.events.map((event) => [event.id, event]),
-          );
 
           return {
             id: published.id,
             curriculumPlanId: planIds[0] ?? '',
             status: published.status,
             versionNumber: (published.candidateIndex ?? 0) + 1,
-            events: published.events.map((event) => {
-              const enriched =
-                event.teachingAssignment !== undefined
-                  ? event
-                  : {
-                      ...event,
-                      teachingAssignment: eventsById.get(event.id)
-                        ?.teachingAssignment,
-                    };
-
-              return toScheduledEvent(enriched, makeupDates);
-            }),
+            events: published.events.map((event) =>
+              toScheduledEvent(event, makeupDates),
+            ),
           };
         } catch (error) {
           if (
@@ -891,6 +823,64 @@ export class TimetableGenerationService {
       },
       { conflictMessage: 'Timetable changed concurrently; retry publishing' },
     );
+  }
+
+  private async assertNoPublishedConflicts({
+    tx,
+    versionId,
+    semesterCalendarId,
+    calendar,
+    planIds,
+    draftEvents,
+    makeupDates,
+    conflictMessage,
+    dateWindow,
+  }: {
+    tx: Prisma.TransactionClient;
+    versionId: string;
+    semesterCalendarId: string | null;
+    calendar: SemesterCalendar | null;
+    planIds: string[];
+    draftEvents: DraftEventWithAssignment[];
+    makeupDates: Set<string>;
+    conflictMessage: string;
+    dateWindow?: DateWindow;
+  }): Promise<ConflictReport> {
+    const unavailability = await loadConfirmedUnavailability(tx, dateWindow);
+    const otherPublishedRecords = await tx.timetableEvent.findMany({
+      where: this.buildOtherPublishedWhere({
+        versionId,
+        semesterCalendarId,
+        planIds,
+        dateWindow,
+      }),
+      include: {
+        timetableVersion: { include: { semesterCalendar: true } },
+        ...EVENT_ASSIGNMENT_INCLUDE,
+      },
+    });
+    const report = checkTimetableConflicts({
+      events: [
+        ...mapPublishedEventsToScheduled(otherPublishedRecords, calendar),
+        ...draftEvents.map((event) => toScheduledEvent(event, makeupDates)),
+      ],
+      unavailability,
+      fixedEventIds: new Set(otherPublishedRecords.map((event) => event.id)),
+    });
+    const precedence = getPrecedenceConflicts(
+      report,
+      new Set(draftEvents.map((event) => event.id)),
+    );
+
+    if (!report.isValid || precedence.length > 0) {
+      throw new ConflictException({
+        message: conflictMessage,
+        conflicts: report.hardConflicts,
+        precedence,
+      });
+    }
+
+    return report;
   }
 
   private buildOtherPublishedWhere({

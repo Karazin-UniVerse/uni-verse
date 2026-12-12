@@ -6,7 +6,12 @@ import type {
 } from '@universe/core/types/timetable';
 
 class MockWorker extends EventEmitter {
-  terminate = jest.fn<Promise<number>, []>().mockResolvedValue(0);
+  // Like node:worker_threads, terminate() emits 'exit' before resolving.
+  terminate = jest.fn<Promise<number>, []>(async () => {
+    this.emit('exit', 1);
+
+    return 1;
+  });
 }
 
 const createdWorkers: MockWorker[] = [];
@@ -129,7 +134,6 @@ describe('TimetableSolverService', () => {
     const first = service.run(sampleParams, false);
     const second = service.run(sampleParams, false);
 
-    // Attach catch handlers because onModuleDestroy terminates without resolving promises.
     void first.catch(() => undefined);
     void second.catch(() => undefined);
 
@@ -152,5 +156,23 @@ describe('TimetableSolverService', () => {
       diagnostics: { statesExplored: 0, timeMs: 0 },
     });
     await expect(third).resolves.toMatchObject({ ok: true });
+  });
+
+  it('rejects in-flight runs and clears their timers on module destroy', async () => {
+    jest.useFakeTimers();
+
+    const runPromise = service.run(sampleParams, false);
+
+    expect(jest.getTimerCount()).toBe(1);
+
+    await service.onModuleDestroy();
+
+    await expect(runPromise).rejects.toThrow(
+      'Timetable worker exited before returning a result (code 1)',
+    );
+    expect(jest.getTimerCount()).toBe(0);
+    expect(() =>
+      createdWorkers[0].emit('error', new Error('after destroy')),
+    ).not.toThrow();
   });
 });
