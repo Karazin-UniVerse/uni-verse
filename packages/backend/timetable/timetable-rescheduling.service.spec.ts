@@ -298,6 +298,15 @@ describe('TimetableReschedulingService', () => {
     await expect(
       service.preview(input, 'teacher-1', 'INSTRUCTOR'),
     ).rejects.toThrow(ConflictException);
+    expect(prisma.teacherUnavailability.findMany).toHaveBeenCalledWith({
+      where: {
+        isConfirmed: true,
+        date: {
+          gte: new Date('2027-09-06'),
+          lt: new Date('2027-12-27'),
+        },
+      },
+    });
 
     const streamEvent = {
       ...event,

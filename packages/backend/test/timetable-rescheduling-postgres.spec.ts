@@ -1,10 +1,15 @@
-import { ConflictException, ValidationPipe } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ValidationPipe,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ThrottlerModule } from '@nestjs/throttler';
 import type { NextFunction, Request, Response } from 'express';
 import request from 'supertest';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient, Role, TeachingType } from '@universe/database';
+import { RESCHEDULE_ERROR } from '@universe/core/constants/timetable';
 import { AtGuard } from '../auth/guards/at.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { VALIDATION_PIPE_OPTIONS } from '../constants/validation';
@@ -568,7 +573,9 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
     );
   });
 
-  it('serializes concurrent publication vs move and calendar shortening vs late move', async () => {
+  it('serializes concurrent publication vs a conflicting move', async () => {
+    // Keep ver1 to plan1 only, so publishing the plan2 draft cannot archive evt1's version.
+    await client1.timetableEvent.delete({ where: { id: ids.evt2 } });
     await client1.timetableVersion.create({
       data: {
         id: ids.ver2,
@@ -591,7 +598,7 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
       },
     });
 
-    const pubVsMove = await Promise.allSettled([
+    const [publication, move] = await Promise.allSettled([
       generation1.publishTimetableVersion(ids.ver2),
       rescheduling2.reschedule(
         {
@@ -604,15 +611,49 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
         ids.admin,
       ),
     ]);
+    const isPublicationWinner = publication.status === 'fulfilled';
+    const loser = isPublicationWinner ? move : publication;
 
+    expect([publication.status, move.status].sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+    expect((loser as PromiseRejectedResult).reason).toBeInstanceOf(
+      ConflictException,
+    );
     expect(
-      pubVsMove.filter((outcome) => outcome.status === 'fulfilled'),
-    ).toHaveLength(1);
-    expect(
-      pubVsMove.filter((outcome) => outcome.status === 'rejected'),
-    ).toHaveLength(1);
+      isPublicationWinner
+        ? [
+            'Rescheduling creates timetable conflicts',
+            'Timetable changed concurrently; retry the operation',
+          ]
+        : [
+            'Timetable version has conflicts and cannot be published',
+            'Timetable changed concurrently; retry publishing',
+          ],
+    ).toContain((loser as PromiseRejectedResult).reason.message);
 
-    const shortenVsMove = await Promise.allSettled([
+    const draftVersion = await client1.timetableVersion.findUniqueOrThrow({
+      where: { id: ids.ver2 },
+    });
+    const targetEvent = await client1.timetableEvent.findUniqueOrThrow({
+      where: { id: ids.evt1 },
+      include: { timetableVersion: true },
+    });
+
+    expect(draftVersion.status).toBe(
+      isPublicationWinner ? 'PUBLISHED' : 'DRAFT',
+    );
+    expect(targetEvent.timetableVersion.status).toBe('PUBLISHED');
+    expect(targetEvent).toMatchObject(
+      isPublicationWinner
+        ? { date: new Date('2028-09-04'), pair: 1 }
+        : { date: new Date('2028-09-06'), pair: 4 },
+    );
+  });
+
+  it('serializes concurrent calendar shortening vs a late move', async () => {
+    const [shortening, move] = await Promise.allSettled([
       catalog1.configureSemesterCalendar({
         academicYear: '2028/2029',
         semester: 1,
@@ -630,12 +671,46 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
         ids.admin,
       ),
     ]);
+    const isShorteningWinner = shortening.status === 'fulfilled';
 
-    expect(
-      shortenVsMove.filter((outcome) => outcome.status === 'fulfilled'),
-    ).toHaveLength(1);
-    expect(
-      shortenVsMove.filter((outcome) => outcome.status === 'rejected'),
-    ).toHaveLength(1);
+    expect([shortening.status, move.status].sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ]);
+
+    if (isShorteningWinner) {
+      const reason = (move as PromiseRejectedResult).reason;
+      const isOutsideCalendar =
+        reason instanceof BadRequestException &&
+        reason.message === 'Invalid rescheduling proposal' &&
+        (reason.getResponse() as { code?: string }).code ===
+          RESCHEDULE_ERROR.OUTSIDE_CALENDAR;
+      const isSerializationLoss =
+        reason instanceof ConflictException &&
+        reason.message ===
+          'Timetable changed concurrently; retry the operation';
+
+      expect(isOutsideCalendar || isSerializationLoss).toBe(true);
+    } else {
+      const reason = (shortening as PromiseRejectedResult).reason;
+
+      expect(reason).toBeInstanceOf(ConflictException);
+      expect([
+        'Calendar change would exclude published classes',
+        'Calendar changed concurrently; retry saving',
+      ]).toContain(reason.message);
+    }
+
+    const calendar = await client1.semesterCalendar.findUniqueOrThrow({
+      where: { id: ids.calendar },
+    });
+    const targetEvent = await client1.timetableEvent.findUniqueOrThrow({
+      where: { id: ids.evt1 },
+    });
+
+    expect(calendar.teachingWeeks).toBe(isShorteningWinner ? 14 : 16);
+    expect(targetEvent.date).toEqual(
+      new Date(isShorteningWinner ? '2028-09-04' : '2028-12-18'),
+    );
   });
 });
