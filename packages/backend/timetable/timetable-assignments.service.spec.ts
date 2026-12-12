@@ -31,6 +31,7 @@ describe('TimetableAssignmentsService', () => {
       updateMany: jest.fn(),
     },
     teacherUnavailability: { findMany: jest.fn() },
+    user: { findFirst: jest.fn() },
   };
 
   const service = new TimetableAssignmentsService(
@@ -58,6 +59,7 @@ describe('TimetableAssignmentsService', () => {
     mockPrisma.timetableEvent.count.mockResolvedValue(0);
     mockPrisma.timetableEvent.findMany.mockResolvedValue([]);
     mockPrisma.teacherUnavailability.findMany.mockResolvedValue([]);
+    mockPrisma.user.findFirst.mockResolvedValue({ id: 'teacher-1' });
   });
 
   it('archives an assignment idempotently without deleting historical events', async () => {
@@ -158,6 +160,19 @@ describe('TimetableAssignmentsService', () => {
           subgroupId: 'sub-missing',
         }),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects a teacherId that does not belong to an instructor', async () => {
+      mockPrisma.user.findFirst.mockResolvedValueOnce(null);
+
+      await expect(service.createTeachingAssignment(validDto)).rejects.toThrow(
+        new BadRequestException('Referenced record does not exist'),
+      );
+      expect(mockPrisma.user.findFirst).toHaveBeenCalledWith({
+        where: { id: 'teacher-1', roles: { has: Role.INSTRUCTOR } },
+        select: { id: true },
+      });
+      expect(mockPrisma.teachingAssignment.create).not.toHaveBeenCalled();
     });
 
     it('resolves parent groupId from subgroup and translates P2003 with generic message', async () => {
@@ -359,6 +374,54 @@ describe('TimetableAssignmentsService', () => {
       });
     });
 
+    it('rejects moving an assignment to a missing or archived curriculum plan', async () => {
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValue(existing);
+      mockPrisma.curriculumPlan.findUnique.mockResolvedValueOnce(null);
+
+      await expect(
+        service.updateTeachingAssignment('assign-1', {
+          curriculumPlanId: 'plan-missing',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      mockPrisma.curriculumPlan.findUnique.mockResolvedValueOnce({
+        id: 'plan-archived',
+        isArchived: true,
+      });
+
+      await expect(
+        service.updateTeachingAssignment('assign-1', {
+          curriculumPlanId: 'plan-archived',
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockPrisma.teachingAssignment.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects a non-instructor teacherId but allows unassigning the teacher', async () => {
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValue(existing);
+      mockPrisma.user.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.updateTeachingAssignment('assign-1', {
+          teacherId: 'student-1',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.user.findFirst).toHaveBeenCalledWith({
+        where: { id: 'student-1', roles: { has: Role.INSTRUCTOR } },
+        select: { id: true },
+      });
+      expect(mockPrisma.teachingAssignment.update).not.toHaveBeenCalled();
+
+      mockPrisma.user.findFirst.mockClear();
+      mockPrisma.teachingAssignment.update.mockResolvedValueOnce(
+        buildUpdatedRecord({ teacherId: null }),
+      );
+
+      await service.updateTeachingAssignment('assign-1', { teacherId: null });
+
+      expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
+    });
+
     it('reassigns upcoming teacher events across versions when conflict-free and blocks conflicts', async () => {
       const futureDate = new Date('2099-10-05T00:00:00.000Z');
       const pastDate = new Date('2020-01-06T00:00:00.000Z');
@@ -404,32 +467,52 @@ describe('TimetableAssignmentsService', () => {
         buildUpdatedRecord({ teacherId: 'teacher-2' }),
       );
 
-      // 1. No upcoming events -> returns early without updating event snapshots
+      // 1. No upcoming events -> returns early without loading occupancy or updating snapshots
       mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
         makeEvent('evt-past', { date: pastDate }),
-        makeEvent('evt-other', { teachingAssignmentId: 'assign-other' }),
       ]);
 
       await service.updateTeachingAssignment('assign-1', {
         teacherId: 'teacher-2',
       });
+      expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledWith({
+        where: {
+          teachingAssignmentId: 'assign-1',
+          isCancelled: false,
+          date: { gte: expect.any(Date) },
+          timetableVersion: {
+            status: {
+              in: [TimetableStatus.PUBLISHED, TimetableStatus.DRAFT],
+            },
+          },
+        },
+        select: { id: true, date: true, pair: true },
+      });
       expect(mockPrisma.timetableEvent.updateMany).not.toHaveBeenCalled();
 
       // 2. Upcoming events across draft + published versions with no conflicts -> updates snapshots
+      const draftEvent = makeEvent('evt-draft-1', {
+        timetableVersionId: 'ver-draft-1',
+        pair: 3,
+        timetableVersion: {
+          id: 'ver-draft-1',
+          status: TimetableStatus.DRAFT,
+          semesterCalendarId: 'cal-1',
+          automaticMakeupDates: [],
+          semesterCalendar: { makeupSaturdays: [] },
+        },
+      });
+
       mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
         makeEvent('evt-future-1'),
         makeEvent('evt-future-2', { pair: 2 }),
-        makeEvent('evt-draft-1', {
-          timetableVersionId: 'ver-draft-1',
-          pair: 3,
-          timetableVersion: {
-            id: 'ver-draft-1',
-            status: TimetableStatus.DRAFT,
-            semesterCalendarId: 'cal-1',
-            automaticMakeupDates: [],
-            semesterCalendar: { makeupSaturdays: [] },
-          },
-        }),
+        draftEvent,
+      ]);
+      mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
+        makeEvent('evt-future-1'),
+        makeEvent('evt-future-2', { pair: 2 }),
+        draftEvent,
         makeEvent('evt-other-plan', {
           teachingAssignmentId: 'assign-2',
           timetableVersionId: 'ver-pub-2',
@@ -479,6 +562,9 @@ describe('TimetableAssignmentsService', () => {
       // 3. Replacement teacher already booked at the same slot -> ConflictException
       mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
         makeEvent('evt-conflict-target', { pair: 1 }),
+      ]);
+      mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
+        makeEvent('evt-conflict-target', { pair: 1 }),
         makeEvent('evt-existing-booking', {
           teachingAssignmentId: 'assign-other',
           timetableVersionId: 'ver-pub-2',
@@ -513,6 +599,21 @@ describe('TimetableAssignmentsService', () => {
           teacherId: 'teacher-2',
         }),
       ).rejects.toThrow(ConflictException);
+
+      // 4. Unassigning the teacher skips the occupancy-based conflict check
+      mockPrisma.timetableEvent.findMany.mockClear();
+      mockPrisma.timetableEvent.updateMany.mockClear();
+      mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
+        makeEvent('evt-unassign', { pair: 1 }),
+      ]);
+
+      await service.updateTeachingAssignment('assign-1', { teacherId: null });
+
+      expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.timetableEvent.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['evt-unassign'] } },
+        data: { teacherIdSnapshot: null },
+      });
     });
   });
 
