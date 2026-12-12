@@ -30,7 +30,7 @@ describe('TimetableGenerationService', () => {
       update: jest.fn(),
     },
     timetableVersion: {
-      create: jest.fn(),
+      createMany: jest.fn(),
       deleteMany: jest.fn(),
       findUnique: jest.fn(),
       update: jest.fn(),
@@ -221,7 +221,7 @@ describe('TimetableGenerationService', () => {
         diagnostics: { statesExplored: 5, timeMs: 12 },
       });
 
-      mockPrisma.timetableVersion.create.mockResolvedValue({ id: 'ver-1' });
+      mockPrisma.timetableVersion.createMany.mockResolvedValue({ count: 1 });
       mockPrisma.timetableEvent.createMany.mockResolvedValue({ count: 1 });
 
       const result = await service.generateTimetableDraft(
@@ -229,20 +229,26 @@ describe('TimetableGenerationService', () => {
         { maxCandidates: 1, compactSaturdays: false },
         'admin-1',
       );
+      const [versionId] = result.versionIds;
 
-      expect(result.versionIds).toEqual(['ver-1']);
+      expect(result.versionIds).toEqual([expect.any(String)]);
+      expect(result.candidates[0]?.versionId).toBe(versionId);
       expect(mockPrisma.$executeRaw).toHaveBeenCalled();
-      expect(mockPrisma.timetableVersion.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          semesterCalendarId: 'cal-1',
-          status: TimetableStatus.DRAFT,
-          createdById: 'admin-1',
-        }),
+      expect(mockPrisma.timetableVersion.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            id: versionId,
+            semesterCalendarId: 'cal-1',
+            status: TimetableStatus.DRAFT,
+            candidateIndex: 0,
+            createdById: 'admin-1',
+          }),
+        ],
       });
       expect(mockPrisma.timetableEvent.createMany).toHaveBeenCalledWith({
         data: [
           expect.objectContaining({
-            timetableVersionId: 'ver-1',
+            timetableVersionId: versionId,
             teachingAssignmentId: 'assign-1',
             stableKey: 'assign-1:2026-09-07:1',
           }),

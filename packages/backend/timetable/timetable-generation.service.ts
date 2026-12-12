@@ -19,12 +19,10 @@ import {
 import type {
   AdjustDraftSlotResponse,
   ConflictReport,
-  GeneratedCandidateSummary,
   GenerateTimetableDraftResult,
   ScheduledEvent,
   SemesterCalendarConfig,
   TeachingDemand,
-  TimetableCandidate,
   TimetableDemandDeficit,
   TimetableVersionResponse,
 } from '@universe/core/types/timetable';
@@ -555,16 +553,18 @@ export class TimetableGenerationService {
             },
           });
 
-          const createdVersionIds: string[] = [];
-          const createdCandidateSummaries: GeneratedCandidateSummary[] = [];
-          const createdCandidates: TimetableCandidate[] = [];
+          const candidateVersions = result.candidates.map(
+            (candidate, candidateIndex) => ({
+              versionId: crypto.randomUUID(),
+              candidate,
+              candidateIndex,
+            }),
+          );
 
-          for (const [
-            candidateIndex,
-            candidate,
-          ] of result.candidates.entries()) {
-            const version = await tx.timetableVersion.create({
-              data: {
+          await tx.timetableVersion.createMany({
+            data: candidateVersions.map(
+              ({ versionId, candidate, candidateIndex }) => ({
+                id: versionId,
                 semesterCalendarId: calendar.id,
                 status: TimetableStatus.DRAFT,
                 candidateIndex,
@@ -572,52 +572,57 @@ export class TimetableGenerationService {
                 automaticMakeupDates: candidate.automaticMakeupDates ?? [],
                 automaticMakeupDays: candidate.automaticMakeupDays ?? [],
                 createdById: userId,
-              },
-            });
+              }),
+            ),
+          });
 
-            const eventsCreate = candidate.events.map((event) => {
-              const assignment = assignmentMap.get(event.teachingAssignmentId);
+          const eventsCreate = candidateVersions.flatMap(
+            ({ versionId, candidate }) =>
+              candidate.events.map((event) => {
+                const assignment = assignmentMap.get(
+                  event.teachingAssignmentId,
+                );
 
-              return {
-                timetableVersionId: version.id,
-                teachingAssignmentId: event.teachingAssignmentId,
-                stableKey: `${event.teachingAssignmentId}:${event.date}:${event.pair}`,
-                date: new Date(event.date),
-                pair: event.pair,
-                pairSpan: event.pairSpan ?? 1,
-                meetingUrlOverride: null,
-                disciplineTitleSnapshot:
-                  assignment?.disciplineTitle ?? event.disciplineTitle,
-                teachingTypeSnapshot: (assignment?.teachingType ??
-                  event.teachingType) as TeachingType,
-                teacherIdSnapshot:
-                  assignment?.teacherId ?? event.teacherId ?? null,
-                isCancelled: false,
-              };
-            });
+                return {
+                  timetableVersionId: versionId,
+                  teachingAssignmentId: event.teachingAssignmentId,
+                  stableKey: `${event.teachingAssignmentId}:${event.date}:${event.pair}`,
+                  date: new Date(event.date),
+                  pair: event.pair,
+                  pairSpan: event.pairSpan ?? 1,
+                  meetingUrlOverride: null,
+                  disciplineTitleSnapshot:
+                    assignment?.disciplineTitle ?? event.disciplineTitle,
+                  teachingTypeSnapshot: (assignment?.teachingType ??
+                    event.teachingType) as TeachingType,
+                  teacherIdSnapshot:
+                    assignment?.teacherId ?? event.teacherId ?? null,
+                  isCancelled: false,
+                };
+              }),
+          );
 
-            if (eventsCreate.length > 0) {
-              await tx.timetableEvent.createMany({ data: eventsCreate });
-            }
-
-            createdVersionIds.push(version.id);
-            createdCandidateSummaries.push({
-              versionId: version.id,
-              candidateIndex,
-              penaltyScore: candidate.penaltyScore,
-              eventCount: candidate.events.length,
-            });
-            createdCandidates.push({
-              ...candidate,
-              versionId: version.id,
-              candidateIndex,
-            });
+          if (eventsCreate.length > 0) {
+            await tx.timetableEvent.createMany({ data: eventsCreate });
           }
 
           return {
-            versionIds: createdVersionIds,
-            candidateSummaries: createdCandidateSummaries,
-            persistedCandidates: createdCandidates,
+            versionIds: candidateVersions.map(({ versionId }) => versionId),
+            candidateSummaries: candidateVersions.map(
+              ({ versionId, candidate, candidateIndex }) => ({
+                versionId,
+                candidateIndex,
+                penaltyScore: candidate.penaltyScore,
+                eventCount: candidate.events.length,
+              }),
+            ),
+            persistedCandidates: candidateVersions.map(
+              ({ versionId, candidate, candidateIndex }) => ({
+                ...candidate,
+                versionId,
+                candidateIndex,
+              }),
+            ),
           };
         },
         {
