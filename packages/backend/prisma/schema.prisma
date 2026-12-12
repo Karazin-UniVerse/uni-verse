@@ -453,7 +453,6 @@ model TimetableEvent {
   rescheduleAudits      TimetableRescheduleAudit[]
 
   @@unique([timetableVersionId, stableKey])
-  @@index([timetableVersionId])
   @@index([teachingAssignmentId])
   @@index([date, pair])
   @@index([teacherIdSnapshot])

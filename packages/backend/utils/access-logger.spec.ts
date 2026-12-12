@@ -1,5 +1,4 @@
-import express from 'express';
-import type { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import request from 'supertest';
 import { createAccessLogger, redactCalendarFeedValue } from './access-logger';
 
@@ -124,5 +123,35 @@ describe('HTTP access log', () => {
 
     expect(() => middleware(mockRequest, mockResponse, next)).not.toThrow();
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('redacts tokens inside query params or fragments and neutralizes CRLF/quote log injection', () => {
+    const googleReferer =
+      'https://calendar.google.com/calendar/r?cid=https%3A%2F%2Funiverse.karazin.ua%2Ftimetable%2Fcalendar%2Ffeed%2Fquery-secret-123&hl=uk';
+    const redirectedUrl =
+      '/auth/login?redirect=/timetable/calendar/feed/redirect-secret-456#section';
+    const injectedReferer =
+      'https://evil.example/%22%0a127.0.0.1%20-%20-%20/timetable/calendar/%66eed/injected-token';
+
+    const redactedGoogle = redactCalendarFeedValue(googleReferer);
+    const redactedRedirect = redactCalendarFeedValue(redirectedUrl);
+    const redactedInjected = redactCalendarFeedValue(injectedReferer);
+
+    expect(redactedGoogle).toBe(
+      'https://calendar.google.com/calendar/r?cid=https://universe.karazin.ua/timetable/calendar/feed/[REDACTED]&hl=uk',
+    );
+    expect(redactedGoogle).not.toContain('query-secret-123');
+
+    expect(redactedRedirect).toBe(
+      '/auth/login?redirect=/timetable/calendar/feed/[REDACTED]#section',
+    );
+    expect(redactedRedirect).not.toContain('redirect-secret-456');
+
+    expect(redactedInjected).toBe(
+      'https://evil.example/%22%0a127.0.0.1 - - /timetable/calendar/feed/[REDACTED]',
+    );
+    expect(redactedInjected).not.toContain('\n');
+    expect(redactedInjected).not.toContain('"');
+    expect(redactedInjected).not.toContain('injected-token');
   });
 });

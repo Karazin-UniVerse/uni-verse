@@ -289,9 +289,6 @@ CREATE INDEX "TimetableVersion_status_idx" ON "TimetableVersion"("status");
 CREATE INDEX "TimetableVersion_generationId_idx" ON "TimetableVersion"("generationId");
 
 -- CreateIndex
-CREATE INDEX "TimetableEvent_timetableVersionId_idx" ON "TimetableEvent"("timetableVersionId");
-
--- CreateIndex
 CREATE INDEX "TimetableEvent_teachingAssignmentId_idx" ON "TimetableEvent"("teachingAssignmentId");
 
 -- CreateIndex

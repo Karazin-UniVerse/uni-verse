@@ -2,19 +2,37 @@ import type { Request, RequestHandler, Response } from 'express';
 import morgan from 'morgan';
 
 const CALENDAR_FEED_TOKEN_PATTERN =
-  /(\/timetable\/calendar\/feed(?:\/|%2f))(.+)/i;
+  /(\/timetable\/calendar\/feed(?:\/|%2f))([^?#&\s"'<>]+)/gi;
 const PRODUCTION_FORMAT =
   ':remote-addr - :remote-user [:date[clf]] ":method :redacted-url HTTP/:http-version" :status :res[content-length] ":redacted-referrer" ":user-agent"';
 const DEVELOPMENT_FORMAT =
   ':method :redacted-url :status :response-time ms - :res[content-length]';
 const MAX_DECODE_PASSES = 2;
+const ASCII_CONTROL_LIMIT = 0x20;
+const ASCII_DEL = 0x7f;
+
+function sanitizeLogValue(value: string): string {
+  let sanitized = '';
+
+  for (const ch of value) {
+    const code = ch.codePointAt(0) ?? 0;
+
+    if (code < ASCII_CONTROL_LIMIT || code === ASCII_DEL || ch === '"') {
+      sanitized += `%${code.toString(16).padStart(2, '0')}`;
+    } else {
+      sanitized += ch;
+    }
+  }
+
+  return sanitized;
+}
 
 function safeDecodeUriSegment(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {
-    return value.replace(/%([0-9a-fA-F]{2})/g, (_match, hex: string) =>
-      String.fromCharCode(Number.parseInt(hex, 16)),
+    return value.replaceAll(/%([0-9a-fA-F]{2})/g, (_match, hex: string) =>
+      String.fromCodePoint(Number.parseInt(hex, 16)),
     );
   }
 }
@@ -28,32 +46,37 @@ export function redactCalendarFeedValue(value?: string): string | undefined {
     return value;
   }
 
-  const separatorIndex = value.search(/[?#\s]/);
-  const pathPart =
-    separatorIndex === -1 ? value : value.slice(0, separatorIndex);
-  const suffix = separatorIndex === -1 ? '' : value.slice(separatorIndex);
+  const rawRedacted = value.replaceAll(
+    CALENDAR_FEED_TOKEN_PATTERN,
+    '$1[REDACTED]',
+  );
 
-  if (CALENDAR_FEED_TOKEN_PATTERN.test(pathPart)) {
-    return `${pathPart.replace(CALENDAR_FEED_TOKEN_PATTERN, '$1[REDACTED]')}${suffix}`;
+  if (rawRedacted !== value) {
+    return sanitizeLogValue(rawRedacted);
   }
 
-  let decodedPath = pathPart;
+  let decodedValue = value;
 
   for (let pass = 0; pass < MAX_DECODE_PASSES; pass += 1) {
-    const nextPath = safeDecodeUriSegment(decodedPath);
+    const nextValue = safeDecodeUriSegment(decodedValue);
 
-    if (nextPath === decodedPath) {
+    if (nextValue === decodedValue) {
       break;
     }
 
-    decodedPath = nextPath;
+    decodedValue = nextValue;
 
-    if (CALENDAR_FEED_TOKEN_PATTERN.test(decodedPath)) {
-      return `${decodedPath.replace(CALENDAR_FEED_TOKEN_PATTERN, '$1[REDACTED]')}${suffix}`;
+    const decodedRedacted = decodedValue.replaceAll(
+      CALENDAR_FEED_TOKEN_PATTERN,
+      '$1[REDACTED]',
+    );
+
+    if (decodedRedacted !== decodedValue) {
+      return sanitizeLogValue(decodedRedacted);
     }
   }
 
-  return value;
+  return sanitizeLogValue(value);
 }
 
 morgan.token<Request, Response>('redacted-url', (request) =>
