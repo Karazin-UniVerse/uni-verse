@@ -1,4 +1,4 @@
-import { ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import {
   IsNotEmpty,
   IsUrl,
@@ -11,9 +11,12 @@ import type { UpdateTeachingAssignmentRequest } from '@universe/core/types/timet
 import { CreateTeachingAssignmentDto } from './create-teaching-assignment.dto';
 
 export class UpdateTeachingAssignmentDto
-  extends PartialType(CreateTeachingAssignmentDto, {
-    skipNullProperties: false,
-  })
+  extends PartialType(
+    OmitType(CreateTeachingAssignmentDto, ['meetingUrl'] as const),
+    {
+      skipNullProperties: false,
+    },
+  )
   implements UpdateTeachingAssignmentRequest
 {
   @ApiPropertyOptional({
@@ -41,5 +44,5 @@ export class UpdateTeachingAssignmentDto
   )
   @MaxLength(MAX_MEETING_URL_LENGTH)
   @IsUrl({ protocols: ['https'], require_protocol: true })
-  override meetingUrl?: string;
+  meetingUrl?: string | null;
 }

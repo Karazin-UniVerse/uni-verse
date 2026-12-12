@@ -7,10 +7,7 @@ import type {
   AcademicStudyForm,
   DegreeLevel,
 } from '@universe/core/constants/academic-groups';
-import {
-  ISO_DATE_LENGTH,
-  ISO_DATE_PATTERN,
-} from '@universe/core/constants/date';
+import { ISO_DATE_LENGTH } from '@universe/core/constants/date';
 import { TIMETABLE_WEEKDAY } from '@universe/core/constants/timetable';
 import type { AcademicGroupResponse } from '@universe/core/types/academic-groups';
 import type {
@@ -61,7 +58,7 @@ type AssignmentWithRelations = TeachingAssignment & {
 export function toIsoDateString(value: Date | string): string {
   return value instanceof Date
     ? formatIsoDate(value.getTime())
-    : String(value).slice(0, ISO_DATE_LENGTH);
+    : value.slice(0, ISO_DATE_LENGTH);
 }
 
 export function toAcademicGroupResponse(
@@ -158,7 +155,7 @@ export function parseMakeupSaturdays(
       item === null ||
       !('date' in item) ||
       typeof item.date !== 'string' ||
-      !ISO_DATE_PATTERN.test(item.date)
+      parseIsoDate(item.date) === null
     ) {
       continue;
     }
