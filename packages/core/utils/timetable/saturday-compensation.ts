@@ -271,9 +271,9 @@ function hasCapacityForRemainingMissing(
   for (const { members, pairCapacity: capacity } of context.capacityGroups) {
     const remaining = remainingSlice.filter((demand): boolean =>
       members.some((member): boolean => context.units[member].demand === demand),
-    ).length;
+    );
 
-    if (remaining === 0) {
+    if (remaining.length === 0) {
       continue;
     }
 
@@ -298,12 +298,16 @@ function hasCapacityForRemainingMissing(
 
     availableUnused.sort((first, second): number => second - first);
 
-    const unusedLimit = context.maxAutomaticDates - context.automaticMakeupDates.size;
-    const totalAvailable =
+    // Saturday-only demands may use any Saturday; weekday overflow only used dates plus the unused budget.
+    const unusedLimit = Math.max(0, context.maxAutomaticDates - context.automaticMakeupDates.size);
+    const weekdayAvailable =
       availableUsed +
       availableUnused.slice(0, unusedLimit).reduce((sum, count): number => sum + count, 0);
+    const totalAvailable =
+      availableUsed + availableUnused.reduce((sum, count): number => sum + count, 0);
+    const remainingWeekday = remaining.filter((demand): boolean => !demand.isSaturdayOnly).length;
 
-    if (remaining > totalAvailable) {
+    if (remainingWeekday > weekdayAvailable || remaining.length > totalAvailable) {
       return false;
     }
   }
