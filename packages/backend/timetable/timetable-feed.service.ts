@@ -121,10 +121,10 @@ export class TimetableFeedService {
     const orConditions: Prisma.TeachingAssignmentWhereInput[] = [];
 
     if (userGroupId) {
-      orConditions.push({ groupId: userGroupId, subgroupId: null });
-      orConditions.push({
-        stream: { groups: { some: { id: userGroupId } } },
-      });
+      orConditions.push(
+        { groupId: userGroupId, subgroupId: null },
+        { stream: { groups: { some: { id: userGroupId } } } },
+      );
     }
 
     if (userSubgroupId) {
