@@ -110,4 +110,39 @@ describe('useTimetableReferences', () => {
     await waitFor(() => expect(result.current.plans.map((plan) => plan.id)).toEqual(['plan-new']));
     expect(listPlans).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps isError false when cached data exists and a background refetch fails', async () => {
+    const queryClient = createTestQueryClient();
+
+    vi.spyOn(timetableApi, 'listCurriculumPlans')
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: 'plan-1',
+            faculty: 'CS',
+            title: 'Cached Plan',
+            academicYear: '2026/2027',
+            semester: 1,
+            studySemester: null,
+            isDraft: false,
+          },
+        ],
+      })
+      .mockRejectedValueOnce(new Error('500'));
+    vi.spyOn(timetableApi, 'listTeachers').mockResolvedValue({ data: [] });
+    vi.spyOn(timetableApi, 'listAcademicStreams').mockResolvedValue({ data: [] });
+
+    const { result } = renderHook(() => useTimetableReferences(), {
+      wrapper: createQueryClientWrapper(queryClient),
+    });
+
+    await waitFor(() => expect(result.current.plans).toHaveLength(1));
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    expect(result.current.isError).toBe(false);
+    expect(result.current.plans[0]?.title).toBe('Cached Plan');
+  });
 });

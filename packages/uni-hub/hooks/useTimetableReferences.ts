@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AcademicStreamResponse } from '@core/types/academic-groups';
 import type { CurriculumPlanResponse, SafeTeacherResponse } from '@core/types/timetable';
+import { hasLoadFailed } from '@uni-hub/queries/load-state';
 import { prependCurriculumPlan } from '@uni-hub/queries/timetable/cache';
 import {
   academicStreamsQueryOptions,
@@ -45,7 +46,8 @@ export function useTimetableReferences(): TimetableReferences {
     teachers: teachersQuery.data ?? [],
     streams: streamsQuery.data ?? [],
     isLoading: plansQuery.isLoading || teachersQuery.isLoading || streamsQuery.isLoading,
-    isError: plansQuery.isError || teachersQuery.isError || streamsQuery.isError,
+    isError:
+      hasLoadFailed(plansQuery) || hasLoadFailed(teachersQuery) || hasLoadFailed(streamsQuery),
     refetch,
     addPlan,
   };
