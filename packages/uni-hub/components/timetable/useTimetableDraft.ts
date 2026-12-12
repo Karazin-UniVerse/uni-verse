@@ -1,0 +1,351 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  DEFAULT_TIMEOUT_MS,
+  FIRST_PAIR,
+  MAX_SOLVER_CANDIDATES,
+  TIMETABLE_WEEKDAY,
+} from '@core/constants/timetable';
+import type { AdjustDraftSlotRequest, GenerateTimetableDraftResult } from '@core/types/timetable';
+import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { invalidateMySchedule } from '@uni-hub/queries/timetable/cache';
+import { timetableApi } from '@uni-hub/services/api.timetable';
+import { getWeekdayNames } from '@uni-hub/utils/timetable';
+import {
+  describeAdjustError,
+  describeGenerationError,
+  getEventWeekday,
+  hasAdjustmentConflict,
+  PREVIEW_DAYS,
+} from './helpers';
+import type { PreviewEvent } from './SchedulePreview.types';
+
+type UseTimetableDraftParams = {
+  planId: string;
+  canGenerate: boolean;
+  semesterStartDate: string | undefined;
+  compactSaturdays: boolean;
+  saveWorkload: () => Promise<boolean | void>;
+  onError: (message: string | null) => void;
+  excludedDates?: string[];
+};
+
+type AdjustingState = {
+  event: PreviewEvent;
+  versionId: string;
+};
+
+type AdjustSlotVariables = {
+  versionId: string;
+  payload: AdjustDraftSlotRequest;
+  candidateIndex: number;
+  requestToken: number;
+};
+
+export type TimetableDraftController = {
+  draftResult: GenerateTimetableDraftResult | null;
+  selectedCandidateIndex: number;
+  isGenerating: boolean;
+  isPublishing: boolean;
+  isPublished: boolean;
+  adjustingEvent: PreviewEvent | null;
+  targetWeekday: string;
+  targetPair: string;
+  adjustmentError: string | null;
+  isAdjusting: boolean;
+  adjustmentConflict: boolean;
+  weekdayOptions: Array<{ value: string; label: string }>;
+  executionTimeMs: number;
+  scheduledEventsCount: number;
+  generate: () => Promise<void>;
+  publish: () => Promise<void>;
+  startAdjust: (event: PreviewEvent, weekday: number) => void;
+  adjustSlot: () => Promise<void>;
+  closeAdjust: () => void;
+  selectCandidate: (index: number) => void;
+  changeTargetWeekday: (weekday: string) => void;
+  changeTargetPair: (pair: string) => void;
+  reset: () => void;
+};
+
+/** Generating, choosing, adjusting and publishing the draft timetables of one plan. */
+export function useTimetableDraft({
+  planId,
+  canGenerate,
+  semesterStartDate,
+  compactSaturdays,
+  saveWorkload,
+  onError,
+  excludedDates,
+}: UseTimetableDraftParams): TimetableDraftController {
+  const { formatMessage, localeTag } = useLanguage();
+  const queryClient = useQueryClient();
+  const [draftResult, setDraftResult] = useState<GenerateTimetableDraftResult | null>(null);
+  const [selectedCandidateIndex, setSelectedCandidateIndex] = useState(0);
+  const [publishedVersionId, setPublishedVersionId] = useState<string | null>(null);
+  const [adjustingState, setAdjustingState] = useState<AdjustingState | null>(null);
+  const [targetWeekday, setTargetWeekday] = useState(String(TIMETABLE_WEEKDAY.MONDAY));
+  const [targetPair, setTargetPair] = useState(String(FIRST_PAIR));
+  const [adjustmentError, setAdjustmentError] = useState<string | null>(null);
+  const [activeAdjustToken, setActiveAdjustToken] = useState<number | null>(null);
+  const adjustTokenRef = useRef(0);
+
+  const selectedCandidate = draftResult?.candidates[selectedCandidateIndex];
+
+  const generateMutation = useMutation({
+    mutationFn: async () => {
+      const saved = await saveWorkload();
+
+      if (saved === false) {
+        return null;
+      }
+
+      const response = await timetableApi.generateTimetableDraft(planId, {
+        maxCandidates: MAX_SOLVER_CANDIDATES,
+        timeoutMs: DEFAULT_TIMEOUT_MS,
+        compactSaturdays,
+      });
+
+      return response.data;
+    },
+  });
+
+  const publishMutation = useMutation({
+    mutationFn: async (targetVersionId: string) => {
+      await timetableApi.publishTimetableVersion(targetVersionId);
+
+      return targetVersionId;
+    },
+    onSuccess: async (targetVersionId) => {
+      setPublishedVersionId(targetVersionId);
+      await invalidateMySchedule(queryClient);
+    },
+  });
+
+  const adjustMutation = useMutation({
+    mutationFn: async ({ versionId, payload }: AdjustSlotVariables) =>
+      (await timetableApi.adjustDraftSlot(versionId, payload)).data,
+  });
+
+  const generate = useCallback(async (): Promise<void> => {
+    if (generateMutation.isPending) {
+      return;
+    }
+
+    if (!canGenerate) {
+      onError(formatMessage('timetable.calendarError'));
+
+      return;
+    }
+
+    onError(null);
+
+    try {
+      const result = await generateMutation.mutateAsync();
+
+      if (!result) {
+        return;
+      }
+
+      setPublishedVersionId(null);
+      setDraftResult(result);
+      setSelectedCandidateIndex(0);
+    } catch (error) {
+      setPublishedVersionId(null);
+      setDraftResult(null);
+      onError(describeGenerationError(error, formatMessage));
+    }
+  }, [canGenerate, formatMessage, generateMutation, onError]);
+
+  const publish = useCallback(async (): Promise<void> => {
+    if (!draftResult || publishMutation.isPending) {
+      return;
+    }
+
+    const targetVersionId =
+      draftResult.candidates[selectedCandidateIndex]?.versionId || draftResult.versionId;
+
+    if (!targetVersionId) {
+      return;
+    }
+
+    onError(null);
+
+    try {
+      await publishMutation.mutateAsync(targetVersionId);
+    } catch {
+      onError(formatMessage('timetable.publishError'));
+    }
+  }, [draftResult, formatMessage, onError, publishMutation, selectedCandidateIndex]);
+
+  const weekdayOptions = useMemo(() => {
+    const names = getWeekdayNames(localeTag, 'long', PREVIEW_DAYS.length);
+
+    return PREVIEW_DAYS.map((day, index) => ({
+      value: String(day),
+      label: names[index] ?? String(day),
+    }));
+  }, [localeTag]);
+
+  const adjustingEvent = adjustingState?.event ?? null;
+
+  const adjustmentConflict = useMemo(
+    () =>
+      hasAdjustmentConflict({
+        adjustingEvent,
+        events: selectedCandidate?.events,
+        semesterStartDate,
+        excludedDates,
+        targetWeekday: Number(targetWeekday),
+        targetPair: Number(targetPair),
+      }),
+    [
+      adjustingEvent,
+      excludedDates,
+      selectedCandidate,
+      semesterStartDate,
+      targetPair,
+      targetWeekday,
+    ],
+  );
+
+  const startAdjust = useCallback(
+    (event: PreviewEvent, weekday: number): void => {
+      const versionId = selectedCandidate?.versionId ?? draftResult?.versionId ?? '';
+
+      adjustTokenRef.current += 1;
+      setActiveAdjustToken(null);
+      setAdjustingState({ event, versionId });
+      setTargetWeekday(String(weekday));
+      setTargetPair(String(event.pair));
+      setAdjustmentError(null);
+    },
+    [draftResult?.versionId, selectedCandidate?.versionId],
+  );
+
+  const isAdjusting = activeAdjustToken !== null;
+
+  const adjustSlot = useCallback(async (): Promise<void> => {
+    if (isAdjusting || !draftResult || !adjustingState || adjustmentConflict) {
+      return;
+    }
+
+    const fromWeekday = getEventWeekday(adjustingState.event);
+
+    if (fromWeekday === null) {
+      return;
+    }
+
+    const candidateIndex = selectedCandidateIndex;
+    const versionId =
+      adjustingState.versionId || selectedCandidate?.versionId || draftResult.versionId;
+    const requestToken = adjustTokenRef.current + 1;
+
+    adjustTokenRef.current = requestToken;
+    setActiveAdjustToken(requestToken);
+    setAdjustmentError(null);
+
+    try {
+      const response = await adjustMutation.mutateAsync({
+        versionId,
+        candidateIndex,
+        requestToken,
+        payload: {
+          teachingAssignmentId: adjustingState.event.teachingAssignmentId,
+          fromWeekday,
+          fromPair: adjustingState.event.pair,
+          toWeekday: Number(targetWeekday),
+          toPair: Number(targetPair),
+        },
+      });
+
+      if (adjustTokenRef.current !== requestToken) {
+        return;
+      }
+
+      setDraftResult(
+        (previous) =>
+          previous && {
+            ...previous,
+            candidates: previous.candidates.map((candidate, index) =>
+              index === candidateIndex && (candidate.versionId ?? previous.versionId) === versionId
+                ? {
+                    ...candidate,
+                    events: response.events,
+                    penaltyScore: response.penaltyScore,
+                  }
+                : candidate,
+            ),
+          },
+      );
+      setAdjustingState(null);
+    } catch (error) {
+      if (adjustTokenRef.current === requestToken) {
+        setAdjustmentError(describeAdjustError(error, formatMessage));
+      }
+    } finally {
+      if (adjustTokenRef.current === requestToken) {
+        setActiveAdjustToken(null);
+      }
+    }
+  }, [
+    adjustMutation,
+    adjustingState,
+    adjustmentConflict,
+    draftResult,
+    formatMessage,
+    isAdjusting,
+    selectedCandidate?.versionId,
+    selectedCandidateIndex,
+    targetPair,
+    targetWeekday,
+  ]);
+
+  const closeAdjust = useCallback((): void => {
+    adjustTokenRef.current += 1;
+    setActiveAdjustToken(null);
+    setAdjustingState(null);
+    setAdjustmentError(null);
+  }, []);
+
+  const reset = useCallback((): void => {
+    adjustTokenRef.current += 1;
+    setActiveAdjustToken(null);
+    setDraftResult(null);
+    setSelectedCandidateIndex(0);
+    setPublishedVersionId(null);
+    setAdjustingState(null);
+    setAdjustmentError(null);
+  }, []);
+
+  return {
+    draftResult,
+    selectedCandidateIndex,
+    isGenerating: generateMutation.isPending,
+    isPublishing: publishMutation.isPending,
+    isPublished:
+      publishedVersionId !== null &&
+      publishedVersionId === (selectedCandidate?.versionId ?? draftResult?.versionId),
+    adjustingEvent,
+    targetWeekday,
+    targetPair,
+    adjustmentError,
+    isAdjusting,
+    adjustmentConflict,
+    weekdayOptions,
+    executionTimeMs: draftResult?.diagnostics?.timeMs ?? 0,
+    scheduledEventsCount:
+      draftResult?.candidateSummaries?.[selectedCandidateIndex]?.eventCount ??
+      selectedCandidate?.events?.length ??
+      0,
+    generate,
+    publish,
+    startAdjust,
+    adjustSlot,
+    closeAdjust,
+    selectCandidate: setSelectedCandidateIndex,
+    changeTargetWeekday: setTargetWeekday,
+    changeTargetPair: setTargetPair,
+    reset,
+  };
+}
