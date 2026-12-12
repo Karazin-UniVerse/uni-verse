@@ -56,6 +56,40 @@ function rethrowMissingReference(error: unknown): never {
   throw error;
 }
 
+async function assertActiveCurriculumPlan(
+  db: Prisma.TransactionClient,
+  curriculumPlanId: string,
+): Promise<void> {
+  const plan = await db.curriculumPlan.findUnique({
+    where: { id: curriculumPlanId },
+    select: { id: true, isArchived: true },
+  });
+
+  if (!plan) {
+    throw new BadRequestException(MISSING_REFERENCE_MESSAGE);
+  }
+
+  if (plan.isArchived) {
+    throw new ConflictException(
+      'Cannot add assignments to an archived curriculum plan',
+    );
+  }
+}
+
+async function assertInstructor(
+  db: Prisma.TransactionClient,
+  teacherId: string,
+): Promise<void> {
+  const instructor = await db.user.findFirst({
+    where: { id: teacherId, roles: { has: Role.INSTRUCTOR } },
+    select: { id: true },
+  });
+
+  if (!instructor) {
+    throw new BadRequestException(MISSING_REFERENCE_MESSAGE);
+  }
+}
+
 function assertExclusiveParticipants(
   groupId: string | null | undefined,
   subgroupId: string | null | undefined,
@@ -173,19 +207,10 @@ export class TimetableAssignmentsService {
 
     assertExclusiveParticipants(dto.groupId, dto.subgroupId, dto.streamId);
 
-    const plan = await this.prisma.curriculumPlan.findUnique({
-      where: { id: dto.curriculumPlanId },
-      select: { id: true, isArchived: true },
-    });
+    await assertActiveCurriculumPlan(this.prisma, dto.curriculumPlanId);
 
-    if (!plan) {
-      throw new BadRequestException(MISSING_REFERENCE_MESSAGE);
-    }
-
-    if (plan.isArchived) {
-      throw new ConflictException(
-        'Cannot add assignments to an archived curriculum plan',
-      );
+    if (dto.teacherId) {
+      await assertInstructor(this.prisma, dto.teacherId);
     }
 
     const resolvedGroupId = await resolveSubgroupTarget({
@@ -233,6 +258,17 @@ export class TimetableAssignmentsService {
           throw new NotFoundException(
             `Teaching assignment with ID '${id}' not found`,
           );
+        }
+
+        if (
+          dto.curriculumPlanId !== undefined &&
+          dto.curriculumPlanId !== existing.curriculumPlanId
+        ) {
+          await assertActiveCurriculumPlan(tx, dto.curriculumPlanId);
+        }
+
+        if (dto.teacherId && dto.teacherId !== existing.teacherId) {
+          await assertInstructor(tx, dto.teacherId);
         }
 
         const targets = await resolveUpdateTargets(tx, existing, dto);
@@ -340,11 +376,63 @@ export class TimetableAssignmentsService {
     teacherId: string | null,
   ): Promise<void> {
     const now = new Date();
+    // Only upcoming classes can be reassigned; the extra day absorbs timezone offsets.
+    const upcomingFrom = new Date(now.getTime() - MS_PER_DAY);
+    const assignmentEvents = await tx.timetableEvent.findMany({
+      where: {
+        teachingAssignmentId: assignmentId,
+        isCancelled: false,
+        date: { gte: upcomingFrom },
+        timetableVersion: {
+          status: { in: [TimetableStatus.PUBLISHED, TimetableStatus.DRAFT] },
+        },
+      },
+      select: { id: true, date: true, pair: true },
+    });
+    const affected = assignmentEvents.filter((event) => {
+      const instants = getPairInstants(toIsoDateString(event.date), event.pair);
+
+      return instants.ok && instants.start > now;
+    });
+
+    if (affected.length === 0) {
+      return;
+    }
+
+    // Unassigning the teacher cannot add teacher overlaps or unavailability conflicts.
+    if (teacherId !== null) {
+      await this.assertReassignmentConflictFree({
+        tx,
+        assignmentId,
+        teacherId,
+        upcomingFrom,
+        affected,
+      });
+    }
+
+    await tx.timetableEvent.updateMany({
+      where: { id: { in: affected.map((event) => event.id) } },
+      data: { teacherIdSnapshot: teacherId },
+    });
+  }
+
+  private async assertReassignmentConflictFree({
+    tx,
+    assignmentId,
+    teacherId,
+    upcomingFrom,
+    affected,
+  }: {
+    tx: Prisma.TransactionClient;
+    assignmentId: string;
+    teacherId: string;
+    upcomingFrom: Date;
+    affected: { id: string; date: Date }[];
+  }): Promise<void> {
     const records = await tx.timetableEvent.findMany({
       where: {
         isCancelled: false,
-        // Only upcoming classes can be reassigned; the extra day absorbs timezone offsets.
-        date: { gte: new Date(now.getTime() - MS_PER_DAY) },
+        date: { gte: upcomingFrom },
         OR: [
           { timetableVersion: { status: TimetableStatus.PUBLISHED } },
           {
@@ -360,20 +448,6 @@ export class TimetableAssignmentsService {
         timetableVersion: { include: { semesterCalendar: true } },
       },
     });
-    const affected = records.filter((event) => {
-      if (event.teachingAssignmentId !== assignmentId) {
-        return false;
-      }
-
-      const instants = getPairInstants(toIsoDateString(event.date), event.pair);
-
-      return instants.ok && instants.start > now;
-    });
-
-    if (affected.length === 0) {
-      return;
-    }
-
     const changedIds = new Set(affected.map((event) => event.id));
     const affectedTimes = affected.map((event) => event.date.getTime());
     const unavailabilityRange = {
@@ -386,7 +460,9 @@ export class TimetableAssignmentsService {
     );
     const makeupCache = new Map<string, Set<string>>();
     const versions = new Map(
-      affected.map((event) => [event.timetableVersionId, event]),
+      records
+        .filter((event) => changedIds.has(event.id))
+        .map((event) => [event.timetableVersionId, event]),
     );
 
     for (const [versionId, representative] of versions) {
@@ -424,7 +500,7 @@ export class TimetableAssignmentsService {
         const scheduled = toScheduledEvent(event, makeupDates);
 
         return changedIds.has(event.id)
-          ? { ...scheduled, teacherId: teacherId ?? undefined }
+          ? { ...scheduled, teacherId }
           : scheduled;
       });
       const report = checkTimetableConflicts({ events, unavailability });
@@ -439,11 +515,6 @@ export class TimetableAssignmentsService {
         );
       }
     }
-
-    await tx.timetableEvent.updateMany({
-      where: { id: { in: [...changedIds] } },
-      data: { teacherIdSnapshot: teacherId },
-    });
   }
 
   async deleteTeachingAssignment(
