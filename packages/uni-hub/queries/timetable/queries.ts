@@ -1,8 +1,13 @@
 import { queryOptions, type QueryKey } from '@tanstack/react-query';
+import {
+  DEFAULT_RESCHEDULE_PAGE_SIZE,
+  type RescheduleRequestStatus,
+} from '@core/constants/timetable';
 import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import type {
   CurriculumPlanResponse,
   IcsCalendarEvent,
+  RescheduleRequestPage,
   SafeTeacherResponse,
   SemesterCalendarResponse,
   TeacherSlotPreference,
@@ -79,6 +84,26 @@ async function loadMyScheduleEvents(): Promise<IcsCalendarEvent[]> {
   const response = await timetableApi.getMyScheduleEvents();
 
   return asList(response.data);
+}
+
+type RescheduleRequestsQueryParams = {
+  userId: string | null;
+  isAdmin: boolean;
+  status: RescheduleRequestStatus | undefined;
+  page: number;
+};
+
+async function loadRescheduleRequests({
+  isAdmin,
+  status,
+  page,
+}: Omit<RescheduleRequestsQueryParams, 'userId'>): Promise<RescheduleRequestPage> {
+  const response = await timetableApi.listRescheduleRequests(
+    { page, pageSize: DEFAULT_RESCHEDULE_PAGE_SIZE, ...(status && { status }) },
+    !isAdmin,
+  );
+
+  return response.data;
 }
 
 export const curriculumPlansQueryOptions = queryOptions({
@@ -165,6 +190,27 @@ export function myScheduleEventsQueryOptions(
   return queryOptions({
     queryKey: timetableKeys.myEvents(userId),
     queryFn: loadMyScheduleEvents,
+    enabled: Boolean(userId),
+  });
+}
+
+export function rescheduleRequestsQueryOptions({
+  userId,
+  isAdmin,
+  status,
+  page,
+}: RescheduleRequestsQueryParams): TimetableQueryOptions<
+  RescheduleRequestPage,
+  ReturnType<typeof timetableKeys.rescheduleRequests>
+> {
+  return queryOptions({
+    queryKey: timetableKeys.rescheduleRequests({
+      userId,
+      isAdmin,
+      status: status ?? 'ALL',
+      page,
+    }),
+    queryFn: () => loadRescheduleRequests({ isAdmin, status, page }),
     enabled: Boolean(userId),
   });
 }
