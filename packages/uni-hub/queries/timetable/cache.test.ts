@@ -100,9 +100,10 @@ describe('timetable cache', () => {
     ).toBe(false);
   });
 
-  it('invalidateSemesterCalendar invalidates only the matching year and semester', async () => {
+  it('invalidateSemesterCalendar invalidates matching semester calendar and preferenceSemesters', async () => {
     queryClient.setQueryData(timetableKeys.semesterCalendar('2026/2027', 1), {});
     queryClient.setQueryData(timetableKeys.semesterCalendar('2026/2027', 2), {});
+    queryClient.setQueryData(timetableKeys.preferenceSemesters(), []);
 
     await invalidateSemesterCalendar(queryClient, '2026/2027', 1);
 
@@ -112,6 +113,9 @@ describe('timetable cache', () => {
     expect(
       queryClient.getQueryState(timetableKeys.semesterCalendar('2026/2027', 2))?.isInvalidated,
     ).toBe(false);
+    expect(queryClient.getQueryState(timetableKeys.preferenceSemesters())?.isInvalidated).toBe(
+      true,
+    );
   });
 
   it('invalidateSlotPreferences invalidates both own and semester slot preferences for that semester', async () => {
@@ -157,12 +161,14 @@ describe('timetable cache', () => {
     expect(queryClient.getQueryState(timetableKeys.teachers())?.isInvalidated).toBe(false);
   });
 
-  it('prependCurriculumPlan prepends a new plan and avoids duplicates', () => {
+  it('prependCurriculumPlan prepends a new plan when cached and ignores uncached state', () => {
     const existing = buildPlan('plan-1');
     const created = buildPlan('plan-2');
 
     prependCurriculumPlan(queryClient, existing);
-    expect(queryClient.getQueryData(timetableKeys.curriculumPlans())).toEqual([existing]);
+    expect(queryClient.getQueryData(timetableKeys.curriculumPlans())).toBeUndefined();
+
+    queryClient.setQueryData(timetableKeys.curriculumPlans(), [existing]);
 
     prependCurriculumPlan(queryClient, created);
     expect(queryClient.getQueryData(timetableKeys.curriculumPlans())).toEqual([created, existing]);

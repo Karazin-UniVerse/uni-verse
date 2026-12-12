@@ -302,7 +302,7 @@ describe('TimetableApi', () => {
     expect(calledUrl).toContain('semester=1');
   });
 
-  it('generateTimetableDraft sends POST to /timetable/plans/:id/generate', async () => {
+  it('generateTimetableDraft sends POST without automatic retries', async () => {
     const options = { maxCandidates: 3, timeoutMs: 3000 };
     const mockData = {
       versionId: 'ver-1',
@@ -318,6 +318,18 @@ describe('TimetableApi', () => {
     expect(vi.mocked(global.fetch)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(global.fetch).mock.calls[0][0]).toContain('/timetable/plans/plan-1/generate');
     expect(vi.mocked(global.fetch).mock.calls[0][1]?.method).toBe('POST');
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      statusText: 'Bad Request',
+      json: async () => ({ message: 'NO_FEASIBLE_SOLUTION' }),
+    } as Response);
+
+    await expect(timetableApi.generateTimetableDraft('plan-1', options)).rejects.toThrow(
+      'NO_FEASIBLE_SOLUTION',
+    );
+    expect(vi.mocked(global.fetch)).toHaveBeenCalledTimes(1);
   });
 
   it('publishTimetableVersion sends POST to /timetable/versions/:id/publish', async () => {
@@ -380,14 +392,41 @@ describe('TimetableApi', () => {
     expect(vi.mocked(global.fetch).mock.calls[0][1]?.method).toBe('POST');
   });
 
-  it('getIcsFeedUrl resolves relative browser API_BASE_URL (/api) against window.location.origin and normalizes custom baseOrigin', () => {
+  it('getIcsFeedUrl resolves relative browser API_BASE_URL (/api) against window.location.origin and custom baseOrigin', () => {
     const customUrl = timetableApi.getIcsFeedUrl('test-token-123', 'https://hub.karazin.ua/');
 
-    expect(customUrl).toBe('https://hub.karazin.ua/timetable/calendar/feed/test-token-123');
+    expect(customUrl).toBe('https://hub.karazin.ua/api/timetable/calendar/feed/test-token-123');
 
     const defaultUrl = timetableApi.getIcsFeedUrl('test/token');
 
     expect(defaultUrl).toBe(`${window.location.origin}/api/timetable/calendar/feed/test%2Ftoken`);
+  });
+
+  it('getIcsFeedUrl keeps relative API path on SSR without hardcoding localhost when no origin is available', async () => {
+    vi.resetModules();
+    vi.doMock('./api.storage', () => ({
+      API_BASE_URL: '/api',
+      safeStorage: {
+        getItem: () => null,
+        setItem: () => false,
+        removeItem: () => false,
+      },
+    }));
+
+    const originalWindow = globalThis.window;
+
+    vi.stubGlobal('window', undefined);
+
+    try {
+      const { timetableApi: ssrTimetableApi } = await import('./api.timetable');
+
+      expect(ssrTimetableApi.getIcsFeedUrl('tok-ssr')).toBe('/api/timetable/calendar/feed/tok-ssr');
+      expect(ssrTimetableApi.getIcsFeedUrl('tok-ssr', 'https://hub.karazin.ua/')).toBe(
+        'https://hub.karazin.ua/api/timetable/calendar/feed/tok-ssr',
+      );
+    } finally {
+      vi.stubGlobal('window', originalWindow);
+    }
   });
 
   it('getIcsFeedUrl preserves absolute API_BASE_URL without prepending window origin', async () => {

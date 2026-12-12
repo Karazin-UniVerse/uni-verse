@@ -27,15 +27,21 @@ export function invalidateTeachingAssignments(
   });
 }
 
-export function invalidateSemesterCalendar(
+export async function invalidateSemesterCalendar(
   queryClient: QueryClient,
   academicYear: string,
   semester: number,
 ): Promise<void> {
-  return queryClient.invalidateQueries({
-    queryKey: timetableKeys.semesterCalendar(academicYear, semester),
-    exact: true,
-  });
+  await Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: timetableKeys.semesterCalendar(academicYear, semester),
+      exact: true,
+    }),
+    queryClient.invalidateQueries({
+      queryKey: timetableKeys.preferenceSemesters(),
+      exact: true,
+    }),
+  ]);
 }
 
 export async function invalidateSlotPreferences(
@@ -64,7 +70,7 @@ export function prependCurriculumPlan(
 ): void {
   queryClient.setQueryData<CurriculumPlanResponse[]>(timetableKeys.curriculumPlans(), (current) => {
     if (!current) {
-      return [plan];
+      return current;
     }
 
     if (current.some((existing) => existing.id === plan.id)) {
