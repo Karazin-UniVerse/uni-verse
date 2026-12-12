@@ -73,6 +73,7 @@ export class TimetableSolverService implements OnModuleDestroy {
 
         settled = true;
         cleanup();
+        terminateSafely();
         reject(error);
       };
 
@@ -113,9 +114,9 @@ export class TimetableSolverService implements OnModuleDestroy {
 
     this.activeWorkers.clear();
 
+    // Keep run() listeners: its 'exit' handler rejects the promise and clears the timer.
     await Promise.all(
       workers.map(async (worker) => {
-        worker.removeAllListeners();
         worker.on('error', () => undefined);
         await worker.terminate().catch(() => undefined);
       }),
