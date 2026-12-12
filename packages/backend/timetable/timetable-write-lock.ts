@@ -30,7 +30,7 @@ export async function runSerializableTransaction<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
   options: { conflictMessage: string; timeout?: number },
 ): Promise<T> {
-  for (let attempt = 1; ; attempt += 1) {
+  const runAttempt = async (attempt: number): Promise<T> => {
     try {
       return await prisma.$transaction(fn, {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
@@ -50,6 +50,10 @@ export async function runSerializableTransaction<T>(
       if (attempt === MAX_SERIALIZABLE_ATTEMPTS) {
         throw new ConflictException(options.conflictMessage);
       }
+
+      return runAttempt(attempt + 1);
     }
-  }
+  };
+
+  return runAttempt(1);
 }
