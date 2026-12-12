@@ -78,11 +78,6 @@
   margin-bottom: var(--space-16);
   padding-bottom: var(--space-4);
   border-radius: var(--border-radius-small);
-
-  &:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring-color);
-    outline-offset: var(--focus-ring-offset);
-  }
 }
 
 .gridTable {
@@ -166,17 +161,6 @@
   }
 }
 
-.preferred {
-  border-color: var(--success-color);
-  background: color-mix(in srgb, var(--success-color) 14%, var(--bg-card));
-}
-
-.undesirable {
-  border-style: dashed;
-  border-color: var(--error-color);
-  background: color-mix(in srgb, var(--error-color) 14%, var(--bg-card));
-}
-
 .legendRow {
   display: flex;
   flex-wrap: wrap;
@@ -247,7 +231,8 @@
 
 .dayTabs {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -358,6 +343,17 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
+}
+
+.preferred {
+  border-color: var(--success-color);
+  background: color-mix(in srgb, var(--success-color) 14%, var(--bg-card));
+}
+
+.undesirable {
+  border-style: dashed;
+  border-color: var(--error-color);
+  background: color-mix(in srgb, var(--error-color) 14%, var(--bg-card));
 }
 
 .alert {

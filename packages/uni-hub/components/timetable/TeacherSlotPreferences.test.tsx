@@ -124,7 +124,7 @@ describe('TeacherSlotPreferences', () => {
     expect(api.getMySlotPreferences).toHaveBeenCalledWith('semester-2');
   });
 
-  it('lets a phone pick an explicit preference per pair, one day at a time', async () => {
+  it('lets a phone pick an explicit preference per pair, one day at a time, including ArrowUp/ArrowDown', async () => {
     media.isMobile = true;
     const user = userEvent.setup();
 
@@ -136,15 +136,38 @@ describe('TeacherSlotPreferences', () => {
     await user.click(screen.getByRole('tab', { name: 'Tue' }));
 
     const secondPair = screen.getByRole('radiogroup', { name: 'Tue, pair 2' });
+    const neutralRadio = within(secondPair).getByRole('radio', { name: 'Neutral' });
+    const undesirableRadio = within(secondPair).getByRole('radio', { name: 'Undesirable' });
 
-    expect(within(secondPair).getByRole('radio', { name: 'Neutral' })).toBeChecked();
+    expect(neutralRadio).toBeChecked();
+    expect(undesirableRadio.className).not.toMatch(/undesirable/);
 
-    await user.click(within(secondPair).getByRole('radio', { name: 'Undesirable' }));
+    neutralRadio.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(undesirableRadio).toBeChecked();
+    expect(undesirableRadio).toHaveFocus();
+
+    await user.keyboard('{ArrowUp}');
+    expect(neutralRadio).toBeChecked();
+    expect(neutralRadio).toHaveFocus();
+
+    await user.click(undesirableRadio);
     await user.click(screen.getByRole('button', { name: /Apply preferences/i }));
 
     expect(api.saveMySlotPreferences).toHaveBeenCalledWith('semester-1', {
       slots: [{ weekday: 2, pair: 2, preference: 'UNDESIRABLE' }],
     });
+  });
+
+  it('renders desktop grid inside a semantic section landmark without wrapper tabIndex', async () => {
+    renderPreferences();
+
+    const region = await screen.findByRole('region', {
+      name: 'Schedule Preferences (Teacher)',
+    });
+
+    expect(region.tagName).toBe('SECTION');
+    expect(region).not.toHaveAttribute('tabindex');
   });
 
   it('shows an empty state when no semester calendars are configured', async () => {

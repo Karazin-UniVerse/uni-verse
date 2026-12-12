@@ -20,12 +20,7 @@ export const SlotPreferenceGrid: React.FC<SlotPreferenceViewProps> = ({
   const { formatMessage } = useLanguage();
 
   return (
-    <div
-      className={styles.scrollContainer}
-      role="region"
-      tabIndex={0}
-      aria-label={formatMessage('preferences.title')}
-    >
+    <section className={styles.scrollContainer} aria-label={formatMessage('preferences.title')}>
       <table className={styles.gridTable}>
         <thead>
           <tr>
@@ -80,6 +75,6 @@ export const SlotPreferenceGrid: React.FC<SlotPreferenceViewProps> = ({
           })}
         </tbody>
       </table>
-    </div>
+    </section>
   );
 };

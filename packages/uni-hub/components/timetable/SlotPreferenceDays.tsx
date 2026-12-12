@@ -11,6 +11,11 @@ const CHOICES: Array<SlotPreference | undefined> = [
   SLOT_PREFERENCE.UNDESIRABLE,
 ];
 
+const RADIO_DIRECTION_KEYS: Readonly<Record<string, string>> = {
+  ArrowDown: 'ArrowRight',
+  ArrowUp: 'ArrowLeft',
+};
+
 const PREFERENCE_TONE_CLASS: Readonly<Record<SlotPreference, string>> = {
   [SLOT_PREFERENCE.PREFERRED]: styles.preferred,
   [SLOT_PREFERENCE.UNDESIRABLE]: styles.undesirable,
@@ -48,7 +53,8 @@ export const SlotPreferenceDays: React.FC<SlotPreferenceViewProps> = ({
     pair: number,
     currentIndex: number,
   ): void => {
-    const targetIndex = getRovingTargetIndex(event.key, currentIndex, CHOICES.length);
+    const normalizedKey = RADIO_DIRECTION_KEYS[event.key] ?? event.key;
+    const targetIndex = getRovingTargetIndex(normalizedKey, currentIndex, CHOICES.length);
 
     if (targetIndex === null) {
       return;
@@ -139,7 +145,8 @@ export const SlotPreferenceDays: React.FC<SlotPreferenceViewProps> = ({
               >
                 {CHOICES.map((preference, choiceIndex) => {
                   const isChecked = current === preference;
-                  const toneClass = preference ? PREFERENCE_TONE_CLASS[preference] : '';
+                  const toneClass =
+                    isChecked && preference ? PREFERENCE_TONE_CLASS[preference] : '';
 
                   return (
                     <button
