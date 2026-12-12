@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEOUT_MS } from '@core/constants/timetable';
 import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import type {
   AdjustDraftSlotRequest,
@@ -28,6 +29,8 @@ import type {
 import { trimTrailingSlashes } from '@uni-hub/utils/url';
 import { ApiClient, buildQueryString } from './api.request';
 import { API_BASE_URL } from './api.storage';
+
+const GENERATE_REQUEST_TIMEOUT_BUFFER_MS = 10_000;
 
 export class TimetableApi extends ApiClient {
   async previewReschedule(
@@ -215,11 +218,16 @@ export class TimetableApi extends ApiClient {
     planId: string,
     options?: GenerateTimetableRequest,
   ): Promise<{ data: GenerateTimetableDraftResult }> {
+    const timeoutMs =
+      (options?.timeoutMs ?? DEFAULT_TIMEOUT_MS) + GENERATE_REQUEST_TIMEOUT_BUFFER_MS;
+
     return this.request<GenerateTimetableDraftResult>(
       `/timetable/plans/${encodeURIComponent(planId)}/generate`,
       {
         method: 'POST',
         body: JSON.stringify(options ?? {}),
+        retries: 0,
+        timeoutMs,
       },
     );
   }
@@ -260,19 +268,17 @@ export class TimetableApi extends ApiClient {
 
   getIcsFeedUrl(token: string, baseOrigin?: string): string {
     const encodedToken = encodeURIComponent(token);
-
-    if (baseOrigin) {
-      return `${trimTrailingSlashes(baseOrigin)}/timetable/calendar/feed/${encodedToken}`;
-    }
-
     const normalizedBase = trimTrailingSlashes(API_BASE_URL);
     const feedPath = `${normalizedBase}/timetable/calendar/feed/${encodedToken}`;
 
     if (API_BASE_URL.startsWith('/')) {
-      const origin =
-        typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
+      const origin = baseOrigin
+        ? trimTrailingSlashes(baseOrigin)
+        : typeof window !== 'undefined'
+          ? window.location.origin
+          : '';
 
-      return new URL(feedPath, origin).toString();
+      return origin ? new URL(feedPath, origin).toString() : feedPath;
     }
 
     return feedPath;
