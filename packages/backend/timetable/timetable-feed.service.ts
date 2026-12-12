@@ -17,6 +17,8 @@ import { TEACHER_SAFE_SELECT, toIsoDateString } from './timetable.helpers';
 import { runSerializableTransaction } from './timetable-write-lock';
 
 const LAST_ACCESSED_STALE_MS = 15 * MS_PER_MINUTE;
+const SUBSCRIPTION_CONFLICT_MESSAGE =
+  'Calendar subscription changed concurrently; retry the request';
 
 type ScheduleUserTarget = {
   id: string;
@@ -223,7 +225,7 @@ export class TimetableFeedService {
       },
     });
 
-    if (!tokenRecord || !tokenRecord.isActive) {
+    if (!tokenRecord?.isActive) {
       throw new NotFoundException(
         'Calendar subscription token not found or inactive',
       );
@@ -279,8 +281,7 @@ export class TimetableFeedService {
         return toSubscriptionTokenResponse(created, plaintext);
       },
       {
-        conflictMessage:
-          'Calendar subscription changed concurrently; retry the request',
+        conflictMessage: SUBSCRIPTION_CONFLICT_MESSAGE,
       },
     );
   }
@@ -309,8 +310,7 @@ export class TimetableFeedService {
         return toSubscriptionTokenResponse(created, plaintext);
       },
       {
-        conflictMessage:
-          'Calendar subscription changed concurrently; retry the request',
+        conflictMessage: SUBSCRIPTION_CONFLICT_MESSAGE,
       },
     );
   }
@@ -327,8 +327,7 @@ export class TimetableFeedService {
         return { count: result.count };
       },
       {
-        conflictMessage:
-          'Calendar subscription changed concurrently; retry the request',
+        conflictMessage: SUBSCRIPTION_CONFLICT_MESSAGE,
       },
     );
   }
