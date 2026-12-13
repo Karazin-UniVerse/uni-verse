@@ -383,6 +383,7 @@ export const en = {
   'timetable.publishing': 'Publishing...',
   'timetable.publishError': 'Failed to publish timetable',
   'timetable.publishedSuccess': 'Timetable successfully published!',
+  'timetable.archivedVersion': 'A newer publication replaced this version',
   'timetable.typeLecture': 'Lecture',
   'timetable.typePractical': 'Practical',
   'timetable.typeSeminar': 'Seminar',

@@ -6,7 +6,12 @@ import {
   MAX_SOLVER_CANDIDATES,
   TIMETABLE_WEEKDAY,
 } from '@core/constants/timetable';
-import type { AdjustDraftSlotRequest, GenerateTimetableDraftResult } from '@core/types/timetable';
+import type {
+  AdjustDraftSlotRequest,
+  GenerateTimetableDraftResult,
+  TeacherSlotPreference,
+} from '@core/types/timetable';
+import { buildPreferenceMap, getPreferenceViolations } from '@core/utils/timetable/solver';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { invalidateMySchedule } from '@uni-hub/queries/timetable/cache';
 import { timetableApi } from '@uni-hub/services/api.timetable';
@@ -28,6 +33,7 @@ type UseTimetableDraftParams = {
   saveWorkload: () => Promise<boolean | void>;
   onError: (message: string | null) => void;
   excludedDates?: string[];
+  slotPreferences?: TeacherSlotPreference[];
 };
 
 type AdjustingState = {
@@ -48,6 +54,7 @@ export type TimetableDraftController = {
   isGenerating: boolean;
   isPublishing: boolean;
   isPublished: boolean;
+  isArchived: boolean;
   adjustingEvent: PreviewEvent | null;
   targetWeekday: string;
   targetPair: string;
@@ -77,12 +84,14 @@ export function useTimetableDraft({
   saveWorkload,
   onError,
   excludedDates,
+  slotPreferences,
 }: UseTimetableDraftParams): TimetableDraftController {
   const { formatMessage, localeTag } = useLanguage();
   const queryClient = useQueryClient();
   const [draftResult, setDraftResult] = useState<GenerateTimetableDraftResult | null>(null);
   const [selectedCandidateIndex, setSelectedCandidateIndex] = useState(0);
-  const [publishedVersionId, setPublishedVersionId] = useState<string | null>(null);
+  // Every version published in this session: publishing another archives it, so it stays read-only.
+  const [publishedVersionIds, setPublishedVersionIds] = useState<string[]>([]);
   const [adjustingState, setAdjustingState] = useState<AdjustingState | null>(null);
   const [targetWeekday, setTargetWeekday] = useState(String(TIMETABLE_WEEKDAY.MONDAY));
   const [targetPair, setTargetPair] = useState(String(FIRST_PAIR));
@@ -117,7 +126,7 @@ export function useTimetableDraft({
       return targetVersionId;
     },
     onSuccess: async (targetVersionId) => {
-      setPublishedVersionId(targetVersionId);
+      setPublishedVersionIds((ids) => [...ids, targetVersionId]);
       await invalidateMySchedule(queryClient);
     },
   });
@@ -147,11 +156,11 @@ export function useTimetableDraft({
         return;
       }
 
-      setPublishedVersionId(null);
+      setPublishedVersionIds([]);
       setDraftResult(result);
       setSelectedCandidateIndex(0);
     } catch (error) {
-      setPublishedVersionId(null);
+      setPublishedVersionIds([]);
       setDraftResult(null);
       onError(describeGenerationError(error, formatMessage));
     }
@@ -273,6 +282,13 @@ export function useTimetableDraft({
                     ...candidate,
                     events: response.events,
                     penaltyScore: response.penaltyScore,
+                    ...(candidate.preferenceViolations &&
+                      slotPreferences && {
+                        preferenceViolations: getPreferenceViolations(
+                          response.events,
+                          buildPreferenceMap(slotPreferences),
+                        ),
+                      }),
                   }
                 : candidate,
             ),
@@ -297,6 +313,7 @@ export function useTimetableDraft({
     isAdjusting,
     selectedCandidate?.versionId,
     selectedCandidateIndex,
+    slotPreferences,
     targetPair,
     targetWeekday,
   ]);
@@ -313,10 +330,12 @@ export function useTimetableDraft({
     setActiveAdjustToken(null);
     setDraftResult(null);
     setSelectedCandidateIndex(0);
-    setPublishedVersionId(null);
+    setPublishedVersionIds([]);
     setAdjustingState(null);
     setAdjustmentError(null);
   }, []);
+
+  const selectedVersionId = selectedCandidate?.versionId ?? draftResult?.versionId;
 
   return {
     draftResult,
@@ -324,8 +343,10 @@ export function useTimetableDraft({
     isGenerating: generateMutation.isPending,
     isPublishing: publishMutation.isPending,
     isPublished:
-      publishedVersionId !== null &&
-      publishedVersionId === (selectedCandidate?.versionId ?? draftResult?.versionId),
+      selectedVersionId !== undefined && publishedVersionIds.at(-1) === selectedVersionId,
+    isArchived:
+      selectedVersionId !== undefined &&
+      publishedVersionIds.slice(0, -1).includes(selectedVersionId),
     adjustingEvent,
     targetWeekday,
     targetPair,

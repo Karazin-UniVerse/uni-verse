@@ -58,6 +58,7 @@ export const TimetableManagement: React.FC<TimetableManagementProps> = ({
     compactSaturdays: isShortSemester && compactSaturdays,
     saveWorkload: editor.persist,
     onError: setError,
+    slotPreferences: slotPreferencesQuery.data,
   });
   const isBusy = editor.isSaving || draft.isGenerating || draft.isAdjusting || draft.isPublishing;
   const hasPendingWorkload = editor.hasUnsavedChanges || isBusy;

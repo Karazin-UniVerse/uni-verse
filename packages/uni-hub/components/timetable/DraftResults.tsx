@@ -23,6 +23,7 @@ type DraftResultsProps = {
   teachers: SafeTeacherResponse[];
   academicGroups: AcademicGroupResponse[];
   isPublished: boolean;
+  isArchived: boolean;
   isPublishing: boolean;
   isGenerating: boolean;
   onSelect: (index: number) => void;
@@ -43,6 +44,7 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
   teachers,
   academicGroups,
   isPublished,
+  isArchived,
   isPublishing,
   isGenerating,
   onSelect,
@@ -86,10 +88,12 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
           >
             <RefreshCw size={16} aria-hidden="true" /> {formatMessage('timetable.regenerate')}
           </Button>
-          {isPublished ? (
+          {isPublished || isArchived ? (
             <span className={styles.publishedBanner}>
               <CheckCircle2 size={18} aria-hidden="true" />{' '}
-              {formatMessage('timetable.publishedSuccess')}
+              {formatMessage(
+                isArchived ? 'timetable.archivedVersion' : 'timetable.publishedSuccess',
+              )}
             </span>
           ) : (
             <Button
@@ -136,7 +140,7 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
             <SchedulePreview
               events={events}
               academicGroups={academicGroups}
-              onAdjust={isPublished ? undefined : onAdjust}
+              onAdjust={isPublished || isArchived ? undefined : onAdjust}
               teachers={teachers}
               slotPreferences={slotPreferences}
             />

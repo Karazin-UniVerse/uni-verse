@@ -32,6 +32,7 @@ export const TimetableDraftSection: React.FC<TimetableDraftSectionProps> = ({
         teachers={teachers}
         academicGroups={academicGroups}
         isPublished={draft.isPublished}
+        isArchived={draft.isArchived}
         isPublishing={draft.isPublishing}
         isGenerating={draft.isGenerating}
         onSelect={draft.selectCandidate}
