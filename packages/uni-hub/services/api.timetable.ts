@@ -45,9 +45,11 @@ export class TimetableApi extends ApiClient {
   async createRescheduleRequest(
     payload: RescheduleProposalInput,
   ): Promise<{ data: RescheduleRequestResponse }> {
+    // Not idempotent: a retry after a lost response would file a second request.
     return this.request<RescheduleRequestResponse>('/timetable/my/reschedule-requests', {
       method: 'POST',
       body: JSON.stringify(payload),
+      retries: 0,
     });
   }
 
