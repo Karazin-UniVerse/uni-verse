@@ -60,14 +60,13 @@ export class OpportunitiesController {
   })
   getFavorites(
     @GetUser('sub') userId: string,
-    @GetUser('roles') roles: string[] = [],
     @Res({ passthrough: true }) res?: Response,
   ): Promise<(OpportunityWithOwner | UnavailableOpportunity)[]> {
     if (!userId) throw new ForbiddenException('User not authenticated');
 
     res?.setHeader(CACHE_CONTROL_HEADER, PRIVATE_CACHE_CONTROL);
 
-    return this.opportunitiesService.getFavorites(userId, roles);
+    return this.opportunitiesService.getFavorites(userId);
   }
 
   @ApiBearerAuth()
