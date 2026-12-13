@@ -14,6 +14,7 @@ import {
 import { MS_PER_DAY } from '@universe/core/constants/date';
 import type {
   ArchiveTeachingAssignmentResponse,
+  HardConflict,
   TeachingAssignmentResponse,
 } from '@universe/core/types/timetable';
 import { getPairInstants } from '@universe/core/utils/timetable/calendar';
@@ -47,6 +48,10 @@ type ResolvedTargets = {
   subgroupId: string | null;
   streamId: string | null;
 };
+
+function getConflictKey({ code, eventIds }: HardConflict): string {
+  return `${code}|${[...eventIds].sort().join(',')}`;
+}
 
 function rethrowMissingReference(error: unknown): never {
   if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.FOREIGN_KEY) {
@@ -486,7 +491,7 @@ export class TimetableAssignmentsService {
             representative.teachingAssignment.curriculumPlanId
         );
       });
-      const events = occupancy.map((event) => {
+      const currentEvents = occupancy.map((event) => {
         let makeupDates = makeupCache.get(event.timetableVersionId);
 
         if (!makeupDates) {
@@ -497,17 +502,28 @@ export class TimetableAssignmentsService {
           makeupCache.set(event.timetableVersionId, makeupDates);
         }
 
-        const scheduled = toScheduledEvent(event, makeupDates);
-
-        return changedIds.has(event.id)
-          ? { ...scheduled, teacherId }
-          : scheduled;
+        return toScheduledEvent(event, makeupDates);
       });
-      const report = checkTimetableConflicts({ events, unavailability });
+      const replacedEvents = currentEvents.map((event) =>
+        changedIds.has(event.id) ? { ...event, teacherId } : event,
+      );
+      // Only conflicts the new teacher brings block the change; ones already in the layout stay.
+      const existingConflicts = new Set(
+        checkTimetableConflicts({
+          events: currentEvents,
+          unavailability,
+        }).hardConflicts.map(getConflictKey),
+      );
+      const report = checkTimetableConflicts({
+        events: replacedEvents,
+        unavailability,
+      });
 
       if (
-        report.hardConflicts.some((conflict) =>
-          conflict.eventIds.some((eventId) => changedIds.has(eventId)),
+        report.hardConflicts.some(
+          (conflict) =>
+            conflict.eventIds.some((eventId) => changedIds.has(eventId)) &&
+            !existingConflicts.has(getConflictKey(conflict)),
         )
       ) {
         throw new ConflictException(

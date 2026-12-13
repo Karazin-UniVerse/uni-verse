@@ -600,7 +600,52 @@ describe('TimetableAssignmentsService', () => {
         }),
       ).rejects.toThrow(ConflictException);
 
-      // 4. Unassigning the teacher skips the occupancy-based conflict check
+      // 4. A student overlap that existed before the change does not block a free teacher
+      mockPrisma.timetableEvent.updateMany.mockClear();
+      mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
+        makeEvent('evt-overlapped', { pair: 1 }),
+      ]);
+      mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
+        makeEvent('evt-overlapped', { pair: 1 }),
+        makeEvent('evt-same-group', {
+          teachingAssignmentId: 'assign-other',
+          timetableVersionId: 'ver-pub-2',
+          pair: 1,
+          teacherIdSnapshot: 'teacher-3',
+          teachingAssignment: {
+            curriculumPlanId: 'plan-2',
+            teachingType: TeachingType.LECTURE,
+            disciplineTitle: 'Physics',
+            groupId: 'group-1',
+            subgroupId: null,
+            streamId: null,
+            hasLateSlotAuthorization: false,
+            isSaturdayOnly: false,
+            curriculumPlan: { studySemester: 1 },
+            group: null,
+            subgroup: null,
+            stream: null,
+          },
+          timetableVersion: {
+            id: 'ver-pub-2',
+            status: TimetableStatus.PUBLISHED,
+            semesterCalendarId: 'cal-2',
+            automaticMakeupDates: [],
+            semesterCalendar: { makeupSaturdays: [] },
+          },
+        }),
+      ]);
+
+      await service.updateTeachingAssignment('assign-1', {
+        teacherId: 'teacher-2',
+      });
+
+      expect(mockPrisma.timetableEvent.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['evt-overlapped'] } },
+        data: { teacherIdSnapshot: 'teacher-2' },
+      });
+
+      // 5. Unassigning the teacher skips the occupancy-based conflict check
       mockPrisma.timetableEvent.findMany.mockClear();
       mockPrisma.timetableEvent.updateMany.mockClear();
       mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
