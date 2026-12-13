@@ -376,6 +376,7 @@ export const uk = {
   'timetable.publishing': 'Публікація...',
   'timetable.publishError': 'Не вдалося опублікувати розклад',
   'timetable.publishedSuccess': 'Розклад успішно опубліковано!',
+  'timetable.archivedVersion': 'Цю версію замінила новіша публікація',
   'timetable.typeLecture': 'Лекція',
   'timetable.typePractical': 'Практика',
   'timetable.typeSeminar': 'Семінар',

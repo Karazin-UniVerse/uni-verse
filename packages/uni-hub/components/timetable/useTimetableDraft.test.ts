@@ -78,7 +78,7 @@ describe('useTimetableDraft publication status', () => {
     expect(result.current.isPublished).toBe(false);
   });
 
-  it('should clear publication status for an archived candidate when another version replaces it', async () => {
+  it('keeps an archived candidate read-only after another version replaces it', async () => {
     const { result } = renderHook(
       () =>
         useTimetableDraft({
@@ -113,6 +113,7 @@ describe('useTimetableDraft publication status', () => {
     });
 
     expect(result.current.isPublished).toBe(false);
+    expect(result.current.isArchived).toBe(true);
   });
 
   it('preserves already-published candidate state when publishing another candidate fails', async () => {
@@ -370,6 +371,69 @@ describe('useTimetableDraft adjustment context', () => {
       penaltyScore: 7,
     });
     expect(result.current.isAdjusting).toBe(false);
+  });
+
+  it('recomputes preference violations after moving a class', async () => {
+    const teacherEvent = { ...originalEvent, teacherId: 'teacher-1' };
+
+    generateTimetableDraft.mockResolvedValueOnce({
+      data: {
+        ...originalDraft,
+        candidates: [
+          {
+            versionId: 'version-original',
+            events: [teacherEvent],
+            penaltyScore: 0,
+            preferenceViolations: [],
+          },
+        ],
+      },
+    });
+    adjustDraftSlot.mockResolvedValueOnce({
+      data: {
+        id: 'version-original',
+        status: 'DRAFT',
+        events: [{ ...teacherEvent, pair: 2 }],
+        penaltyScore: 0,
+      },
+    });
+
+    const { result } = renderHook(
+      () =>
+        useTimetableDraft({
+          planId: 'plan-1',
+          canGenerate: true,
+          semesterStartDate: '2026-09-07',
+          compactSaturdays: false,
+          saveWorkload: async (): Promise<void> => {},
+          onError: vi.fn(),
+          slotPreferences: [
+            {
+              teacherId: 'teacher-1',
+              semesterCalendarId: 'calendar-1',
+              weekday: 1,
+              pair: 2,
+              preference: 'UNDESIRABLE',
+            },
+          ],
+        }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    await act(async () => {
+      await result.current.generate();
+    });
+    act(() => {
+      result.current.startAdjust(teacherEvent, 1);
+      result.current.changeTargetPair('2');
+    });
+    await act(async () => {
+      await result.current.adjustSlot();
+    });
+
+    expect(result.current.draftResult?.candidates[0]?.preferenceViolations).toEqual([
+      { teacherId: 'teacher-1', date: '2026-09-07', pair: 2, eventId: 'event-original' },
+    ]);
   });
 
   it('flags a conflict when moving the earlier of two weekly lectures past a practice', async () => {
