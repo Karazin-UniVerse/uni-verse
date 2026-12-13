@@ -46,17 +46,10 @@ export function redactCalendarFeedValue(value?: string): string | undefined {
     return value;
   }
 
-  const rawRedacted = value.replaceAll(
-    CALENDAR_FEED_TOKEN_PATTERN,
-    '$1[REDACTED]',
-  );
+  let logged = redactFeedTokens(value);
+  let decodedValue = logged;
 
-  if (rawRedacted !== value) {
-    return sanitizeLogValue(rawRedacted);
-  }
-
-  let decodedValue = value;
-
+  // Keep decoding the already-redacted value: one URL can hold tokens at different encoding levels.
   for (let pass = 0; pass < MAX_DECODE_PASSES; pass += 1) {
     const nextValue = safeDecodeUriSegment(decodedValue);
 
@@ -66,17 +59,19 @@ export function redactCalendarFeedValue(value?: string): string | undefined {
 
     decodedValue = nextValue;
 
-    const decodedRedacted = decodedValue.replaceAll(
-      CALENDAR_FEED_TOKEN_PATTERN,
-      '$1[REDACTED]',
-    );
+    const decodedRedacted = redactFeedTokens(decodedValue);
 
     if (decodedRedacted !== decodedValue) {
-      return sanitizeLogValue(decodedRedacted);
+      logged = decodedRedacted;
+      decodedValue = decodedRedacted;
     }
   }
 
-  return sanitizeLogValue(value);
+  return sanitizeLogValue(logged);
+}
+
+function redactFeedTokens(value: string): string {
+  return value.replaceAll(CALENDAR_FEED_TOKEN_PATTERN, '$1[REDACTED]');
 }
 
 morgan.token<Request, Response>('redacted-url', (request) =>

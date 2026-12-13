@@ -154,4 +154,14 @@ describe('HTTP access log', () => {
     expect(redactedInjected).not.toContain('"');
     expect(redactedInjected).not.toContain('injected-token');
   });
+
+  it('redacts every token when one URL mixes raw and encoded feed paths', () => {
+    const redacted = redactCalendarFeedValue(
+      '/redirect?first=/timetable/calendar/feed/first-secret&second=%2Ftimetable%2Fcalendar%2Ffeed%2Fsecond-secret&third=%252Ftimetable%252Fcalendar%252Ffeed%252Fthird-secret',
+    );
+
+    expect(redacted).not.toContain('first-secret');
+    expect(redacted).not.toContain('second-secret');
+    expect(redacted).not.toContain('third-secret');
+  });
 });
