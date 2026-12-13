@@ -50,7 +50,7 @@ type ResolvedTargets = {
 };
 
 function getConflictKey({ code, eventIds }: HardConflict): string {
-  return `${code}|${[...eventIds].sort().join(',')}`;
+  return `${code}|${[...eventIds].sort((left, right) => left.localeCompare(right)).join(',')}`;
 }
 
 function rethrowMissingReference(error: unknown): never {
