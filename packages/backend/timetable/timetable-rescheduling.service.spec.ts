@@ -220,7 +220,7 @@ describe('TimetableReschedulingService', () => {
     });
   });
 
-  it('bounds the occupancy query to affected dates and the same semester', async () => {
+  it('bounds the occupancy query to affected dates, their exam-spacing days and the same semester', async () => {
     await service.preview(input, 'teacher-1', 'INSTRUCTOR');
 
     const occupancyQuery = prisma.timetableEvent.findMany.mock.calls[1][0];
@@ -229,7 +229,15 @@ describe('TimetableReschedulingService', () => {
       isCancelled: false,
       timetableVersion: { status: 'PUBLISHED' },
       OR: [
-        { date: { in: [new Date('2027-10-04'), new Date('2027-10-05')] } },
+        {
+          date: {
+            in: [
+              new Date('2027-10-04'),
+              new Date('2027-10-05'),
+              new Date('2027-10-06'),
+            ],
+          },
+        },
         { timetableVersion: { semesterCalendarId: 'semester-1' } },
       ],
     });
