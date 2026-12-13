@@ -14,9 +14,11 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Button } from '@una';
+import Link from 'next/link';
 import {
   MAX_APPLICATION_REAPPLIES,
   OPPORTUNITY_APP_STATUS,
+  OPPORTUNITY_ERROR,
   OPPORTUNITY_PAYMENT_TYPE,
 } from '@core/constants/opportunities';
 import {
@@ -27,14 +29,35 @@ import {
 } from '@core/utils/opportunities';
 import type { OpportunityApplication } from '@core/types/opportunities';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import type { TranslationKey } from '@uni-hub/i18n/translations';
 import { ContactTags } from '@ui';
 import { ApplicationStatusBadge } from './ApplicationStatusBadge';
 import { OpportunityUnavailableNotice } from './OpportunityUnavailableNotice';
+import { getOpportunityHref } from '@uni-hub/views/dashboard/routes';
 import styles from '../../OpportunitiesTab.module.scss';
 
 export interface MyApplicationCardProps {
   application: OpportunityApplication;
   onWithdraw: (appId: string) => void;
+}
+
+function getLimitNoticeKey(
+  status: OpportunityApplication['status'],
+  reapplyCount?: number,
+): TranslationKey | null {
+  if (!hasReachedApplicationReapplyLimit(reapplyCount)) {
+    return null;
+  }
+
+  if (isWithdrawableApplicationStatus(status)) {
+    return OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED;
+  }
+
+  if (isReapplicableApplicationStatus(status)) {
+    return OPPORTUNITY_ERROR.REAPPLY_LIMIT_REACHED;
+  }
+
+  return null;
 }
 
 /** Renders an application with either full opportunity details or its public summary. */
@@ -46,11 +69,20 @@ export function MyApplicationCard({
   const record = application.opportunity;
   const unavailable = record && isUnavailableOpportunity(record) ? record : undefined;
   const opportunity = record && !isUnavailableOpportunity(record) ? record : undefined;
+
+  const title = record?.title || formatMessage('opportunities.myApplications.defaultTitle');
+  const titleContent = opportunity ? (
+    <Link href={getOpportunityHref(opportunity.id)} className={styles.applicationTitleLink}>
+      {title}
+    </Link>
+  ) : (
+    title
+  );
+
   const paymentType = record?.paymentType;
-  const isWithdrawable = isWithdrawableApplicationStatus(application.status);
-  const isReapplyBlocked =
-    isReapplicableApplicationStatus(application.status) &&
-    hasReachedApplicationReapplyLimit(application.reapplyCount);
+  const limitNoticeKey = getLimitNoticeKey(application.status, application.reapplyCount);
+  const isWithdrawable =
+    isWithdrawableApplicationStatus(application.status) && limitNoticeKey === null;
   const paidLabel = opportunity?.paymentDetails
     ? formatMessage('opportunities.myApplications.paidWithAmount', {
         amount: opportunity.paymentDetails,
@@ -85,9 +117,7 @@ export function MyApplicationCard({
           </div>
 
           {unavailable && <OpportunityUnavailableNotice availability={unavailable.availability} />}
-          <h3 className={styles.applicationTitle}>
-            {record?.title || formatMessage('opportunities.myApplications.defaultTitle')}
-          </h3>
+          <h3 className={styles.applicationTitle}>{titleContent}</h3>
 
           {opportunity?.owner && (
             <div className={styles.authorStrip}>
@@ -139,7 +169,7 @@ export function MyApplicationCard({
       )}
 
       {(application.applicant?.email || application.contactInfo.trim()) && (
-        <div className={styles.authorStrip}>
+        <div className={styles.applicantContacts}>
           <ContactTags
             email={application.applicant?.email}
             alternativeContact={application.contactInfo}
@@ -168,9 +198,9 @@ export function MyApplicationCard({
         </span>
 
         <div className={styles.applicationActions}>
-          {isReapplyBlocked && (
+          {limitNoticeKey && (
             <span className={styles.statusNoticeNeutral}>
-              {formatMessage('opportunities.errors.reapplyLimitReached', {
+              {formatMessage(limitNoticeKey, {
                 limit: MAX_APPLICATION_REAPPLIES,
               })}
             </span>

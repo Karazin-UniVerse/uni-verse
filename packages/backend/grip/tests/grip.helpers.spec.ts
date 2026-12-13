@@ -231,5 +231,16 @@ describe('grip.helpers', () => {
         '198.51.100.5',
       );
     });
+
+    it('reads the client IP set by Caddy on a private Docker network', () => {
+      const req = {
+        socket: { remoteAddress: '172.18.0.5' },
+        headers: { 'x-forwarded-for': '198.51.100.1' },
+      };
+
+      expect(resolveClientIp(req, ['loopback', 'uniquelocal'])).toBe(
+        '198.51.100.1',
+      );
+    });
   });
 });
