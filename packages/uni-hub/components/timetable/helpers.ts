@@ -8,7 +8,6 @@ import {
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_WEEK_PARITY,
   TIMETABLE_WEEKDAY,
-  type PairNumber,
   type SlotPreference,
   type TimetableTeachingType,
   type TimetableWeekParity,
@@ -42,8 +41,6 @@ export const PREVIEW_DAYS = [
   TIMETABLE_WEEKDAY.FRIDAY,
   TIMETABLE_WEEKDAY.SATURDAY,
 ] as const;
-
-export const PREVIEW_PAIRS: PairNumber[] = PAIR_NUMBERS;
 
 export const DAY_LABEL_KEYS = [
   'timetable.dayMon',
@@ -167,7 +164,7 @@ export const buildPreviewSlots = (events: PreviewEvent[]): Map<string, PreviewEv
 };
 
 export const countDayEvents = (slots: Map<string, PreviewEvent[]>, weekday: number): number =>
-  PREVIEW_PAIRS.reduce((total, pair) => total + (slots.get(`${weekday}-${pair}`)?.length ?? 0), 0);
+  PAIR_NUMBERS.reduce((total, pair) => total + (slots.get(`${weekday}-${pair}`)?.length ?? 0), 0);
 
 export const getTeachingTypeKey = (type: string): TeachingTypeKey =>
   TEACHING_TYPE_KEY_MAP[normalizeTeachingType(type)];
