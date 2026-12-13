@@ -1,14 +1,13 @@
 import React, { useId, useMemo, useRef, useState } from 'react';
 import { PAIR_SCHEDULE, SLOT_PREFERENCE } from '@core/constants/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { getWeekdayNames } from '@uni-hub/utils/timetable';
+import { getWeekdayNames, PAIR_NUMBERS } from '@uni-hub/utils/timetable';
 import {
   countDayEvents,
   DAY_LABEL_KEYS,
   getRovingTargetIndex,
   getSlotPreference,
   PREVIEW_DAYS,
-  PREVIEW_PAIRS,
 } from './helpers';
 import { ScheduleEventCard } from './ScheduleEventCard';
 import type { ScheduleViewProps } from './SchedulePreview.types';
@@ -30,7 +29,7 @@ export const ScheduleDayAgenda: React.FC<ScheduleViewProps> = ({
   const firstBusyDay =
     PREVIEW_DAYS.find((day) => countDayEvents(slots, day) > 0) ?? PREVIEW_DAYS[0];
   const activeDay = chosenDay ?? firstBusyDay;
-  const dayPairs = PREVIEW_PAIRS.filter(
+  const dayPairs = PAIR_NUMBERS.filter(
     (pair) => (slots.get(`${activeDay}-${pair}`)?.length ?? 0) > 0,
   );
   const fullDayNames = useMemo(
