@@ -121,6 +121,16 @@ describe('TimetableApi', () => {
       expect.stringContaining('/timetable/my/reschedule-requests'),
       expect.objectContaining({ method: 'POST', body: JSON.stringify(payload) }),
     );
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      statusText: 'Service Unavailable',
+      json: async () => ({ message: 'Unavailable' }),
+    } as Response);
+
+    await expect(timetableApi.createRescheduleRequest(payload)).rejects.toThrow();
+    expect(vi.mocked(global.fetch)).toHaveBeenCalledTimes(1);
   });
 
   it('listRescheduleRequests uses own or dean endpoint with query string', async () => {
