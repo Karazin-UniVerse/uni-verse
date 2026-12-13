@@ -20,6 +20,7 @@ import type {
   GenerateTimetableDiagnostics,
   GenerateTimetableParams,
   GenerateTimetableResult,
+  PreferenceViolation,
   ScheduledEvent,
   SoftPenalty,
   TeacherSlotPreference,
@@ -250,7 +251,9 @@ function buildDemandLayers(
   return units;
 }
 
-function buildPreferenceMap(preferences: TeacherSlotPreference[]): Map<string, SlotPreference> {
+export function buildPreferenceMap(
+  preferences: TeacherSlotPreference[],
+): Map<string, SlotPreference> {
   const preferenceMap = new Map<string, SlotPreference>();
 
   for (const entry of preferences) {
@@ -260,6 +263,25 @@ function buildPreferenceMap(preferences: TeacherSlotPreference[]): Map<string, S
   }
 
   return preferenceMap;
+}
+
+export function getPreferenceViolations(
+  events: ScheduledEvent[],
+  preferenceMap: Map<string, SlotPreference>,
+): PreferenceViolation[] {
+  return events.flatMap((event) => {
+    if (event.teacherId === undefined) {
+      return [];
+    }
+
+    const preference = preferenceMap.get(
+      `${event.teacherId}|${new Date(event.date).getUTCDay()}|${event.pair}`,
+    );
+
+    return preference === SLOT_PREFERENCE.UNDESIRABLE
+      ? [{ teacherId: event.teacherId, date: event.date, pair: event.pair, eventId: event.id }]
+      : [];
+  });
 }
 
 function buildFixedByTimeKey(fixedEvents: ScheduledEvent[]): Map<string, ScheduledEvent[]> {
@@ -990,19 +1012,7 @@ function finalizeCandidate(context: SolverContext): void {
     return;
   }
 
-  const preferenceViolations = events.flatMap((event) => {
-    if (event.teacherId === undefined) {
-      return [];
-    }
-
-    const preference = context.preferenceMap.get(
-      `${event.teacherId}|${new Date(event.date).getUTCDay()}|${event.pair}`,
-    );
-
-    return preference === SLOT_PREFERENCE.UNDESIRABLE
-      ? [{ teacherId: event.teacherId, date: event.date, pair: event.pair, eventId: event.id }]
-      : [];
-  });
+  const preferenceViolations = getPreferenceViolations(events, context.preferenceMap);
 
   context.candidates.push({
     events,
