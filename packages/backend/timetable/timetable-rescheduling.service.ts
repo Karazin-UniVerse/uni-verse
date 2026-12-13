@@ -6,7 +6,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, Role, TimetableStatus } from '@universe/database';
-import { TIMETABLE_SOFT_PENALTY_CODE } from '@universe/core/constants/timetable';
+import { MS_PER_DAY } from '@universe/core/constants/date';
+import {
+  MIN_EXAM_FREE_DAYS,
+  TIMETABLE_SOFT_PENALTY_CODE,
+} from '@universe/core/constants/timetable';
 import type {
   ReschedulePreviewResponse,
   RescheduleProposalInput,
@@ -37,6 +41,13 @@ const EVENT_CONTEXT_INCLUDE = {
 type EventContextRecord = Prisma.TimetableEventGetPayload<{
   include: typeof EVENT_CONTEXT_INCLUDE;
 }>;
+
+function getExamSpacingWindow(dateMs: number): number[] {
+  return Array.from(
+    { length: MIN_EXAM_FREE_DAYS * 2 + 1 },
+    (_, index) => dateMs + (index - MIN_EXAM_FREE_DAYS) * MS_PER_DAY,
+  );
+}
 
 @Injectable()
 export class TimetableReschedulingService {
@@ -234,11 +245,16 @@ export class TimetableReschedulingService {
     const changes = new Map(
       changesList.map((change) => [change.eventId, change]),
     );
+    // Other calendars' events are loaded by date only, so take the exam-spacing days around each
+    // new date too; otherwise an adjacent exam from another calendar is never seen.
     const affectedDates = [
       ...new Set(
-        changesList.flatMap((change) => [change.oldDate, change.newDate]),
+        changesList.flatMap((change) => [
+          new Date(change.oldDate).getTime(),
+          ...getExamSpacingWindow(new Date(change.newDate).getTime()),
+        ]),
       ),
-    ].map((date) => new Date(date));
+    ].map((dateMs) => new Date(dateMs));
     const occupancy = await tx.timetableEvent.findMany({
       where: {
         isCancelled: false,
