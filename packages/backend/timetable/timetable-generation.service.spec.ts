@@ -67,6 +67,7 @@ describe('TimetableGenerationService', () => {
     streamId: null,
     isSaturdayOnly: false,
     hasLateSlotAuthorization: false,
+    updatedAt: new Date('2026-09-01T10:00:00Z'),
     deletedAt: null,
     teacher: { id: 'teacher-1', name: 'Dr. Smith', roles: ['INSTRUCTOR'] },
     group: { id: 'group-1' },
@@ -93,6 +94,9 @@ describe('TimetableGenerationService', () => {
     mockPrisma.timetableEvent.findMany.mockResolvedValue([]);
     mockPrisma.timetableVersion.deleteMany.mockResolvedValue({ count: 0 });
     mockPrisma.timetableVersion.updateMany.mockResolvedValue({ count: 0 });
+    mockPrisma.teachingAssignment.findMany.mockResolvedValue([
+      { id: baseAssignment.id, updatedAt: baseAssignment.updatedAt },
+    ]);
   });
 
   describe('generateTimetableDraft', () => {
@@ -267,6 +271,23 @@ describe('TimetableGenerationService', () => {
           }),
         }),
       );
+    });
+
+    it('rejects saving drafts when an assignment changed while the solver ran', async () => {
+      mockSolverService.run.mockResolvedValue({
+        ok: true,
+        candidates: [{ penaltyScore: 0, events: [] }],
+        diagnostics: { statesExplored: 1, timeMs: 1 },
+      });
+      mockPrisma.teachingAssignment.findMany.mockResolvedValue([
+        { id: baseAssignment.id, updatedAt: new Date('2026-09-02T10:00:00Z') },
+      ]);
+
+      await expect(
+        service.generateTimetableDraft('plan-1', {}, 'admin-1'),
+      ).rejects.toThrow(ConflictException);
+      expect(mockPrisma.timetableVersion.deleteMany).not.toHaveBeenCalled();
+      expect(mockPrisma.timetableVersion.createMany).not.toHaveBeenCalled();
     });
 
     it('throws BadRequestException when solver returns an error', async () => {

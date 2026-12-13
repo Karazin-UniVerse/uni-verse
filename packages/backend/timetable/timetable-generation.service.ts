@@ -234,6 +234,26 @@ function mapPublishedEventsToScheduled(
   });
 }
 
+function haveAssignmentsChanged(
+  snapshot: Array<{ id: string; updatedAt: Date }>,
+  current: Array<{ id: string; updatedAt: Date }>,
+): boolean {
+  const snapshotTimes = new Map(
+    snapshot.map((assignment) => [
+      assignment.id,
+      assignment.updatedAt.getTime(),
+    ]),
+  );
+
+  return (
+    current.length !== snapshot.length ||
+    current.some(
+      (assignment) =>
+        snapshotTimes.get(assignment.id) !== assignment.updatedAt.getTime(),
+    )
+  );
+}
+
 function buildSortedDemands(
   assignments: Array<
     Prisma.TeachingAssignmentGetPayload<{
@@ -541,6 +561,18 @@ export class TimetableGenerationService {
         this.prisma,
         async (tx) => {
           await lockTimetableWrites(tx, `plan:${planId}`);
+
+          // The solver ran on a snapshot; an assignment edited meanwhile would be saved stale.
+          const currentAssignments = await tx.teachingAssignment.findMany({
+            where: { curriculumPlanId: planId, deletedAt: null },
+            select: { id: true, updatedAt: true },
+          });
+
+          if (haveAssignmentsChanged(assignments, currentAssignments)) {
+            throw new ConflictException(
+              'Teaching assignments changed during generation; generate the timetable again',
+            );
+          }
 
           // Older drafts of this plan are replaced by the new ones; published versions stay.
           await tx.timetableVersion.deleteMany({
