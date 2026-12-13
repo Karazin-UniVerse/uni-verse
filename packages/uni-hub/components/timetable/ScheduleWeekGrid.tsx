@@ -1,7 +1,8 @@
 import React from 'react';
 import { PAIR_SCHEDULE, SLOT_PREFERENCE } from '@core/constants/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { DAY_LABEL_KEYS, getSlotPreference, PREVIEW_DAYS, PREVIEW_PAIRS } from './helpers';
+import { PAIR_NUMBERS } from '@uni-hub/utils/timetable';
+import { DAY_LABEL_KEYS, getSlotPreference, PREVIEW_DAYS } from './helpers';
 import { ScheduleEventCard } from './ScheduleEventCard';
 import type { ScheduleViewProps } from './SchedulePreview.types';
 import styles from './SchedulePreview.module.scss';
@@ -29,7 +30,7 @@ export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
           </tr>
         </thead>
         <tbody>
-          {PREVIEW_PAIRS.map((pair) => {
+          {PAIR_NUMBERS.map((pair) => {
             const schedule = PAIR_SCHEDULE[pair];
 
             return (
