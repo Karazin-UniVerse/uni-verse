@@ -380,6 +380,8 @@ describe('ScheduleView component', () => {
   it('places the reschedule button in the modal actions, not between label and input', async () => {
     vi.mocked(useCurrentUser).mockReturnValue({ userId: 'admin', roles: ['ADMIN'] });
     vi.mocked(useMediaQuery).mockReturnValue(true);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 11, 12));
     const start = new Date();
     const user = userEvent.setup();
 
@@ -406,6 +408,8 @@ describe('ScheduleView component', () => {
 
   it('does not offer rescheduling to teachers without admin role', async () => {
     vi.mocked(useMediaQuery).mockReturnValue(true);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 11, 12));
     const start = new Date();
     const user = userEvent.setup();
 
