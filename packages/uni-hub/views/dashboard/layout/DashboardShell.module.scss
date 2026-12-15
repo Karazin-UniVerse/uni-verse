@@ -779,7 +779,7 @@ $sidebar-collapsed-width: 88px;
     transform var(--transition-fast) var(--ease-standard);
 
   &:hover {
-    background: var(--btn-primary-active);
+    background: var(--btn-primary-hover);
     transform: scale(1.02);
     color: var(--accent-text-on-primary, #fff);
   }

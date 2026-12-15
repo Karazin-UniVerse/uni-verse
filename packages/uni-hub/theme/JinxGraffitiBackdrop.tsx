@@ -1,39 +1,12 @@
+'use client';
+
 import React from 'react';
+import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import styles from './JinxGraffitiBackdrop.module.scss';
 
-export type JinxGraffitiQuotes = {
-  rulesLine1: string;
-  rulesLine2: string;
-  jinxLine1: string;
-  jinxLine2: string;
-  crazyLine1: string;
-  crazyLine2: string;
-  standStillLine1: string;
-  standStillLine2: string;
-  sayHelloLine1: string;
-  sayHelloLine2: string;
-};
+export const JinxGraffitiBackdrop = (): React.ReactElement => {
+  const { formatMessage } = useLanguage();
 
-const DEFAULT_QUOTES: JinxGraffitiQuotes = {
-  rulesLine1: 'RULES ARE MADE',
-  rulesLine2: 'TO BE BROKEN...',
-  jinxLine1: 'JINX?',
-  jinxLine2: 'STANDS FOR JINX!',
-  crazyLine1: "I'M CRAZY!",
-  crazyLine2: "GOT A DOCTOR'S NOTE.",
-  standStillLine1: 'STAND STILL!',
-  standStillLine2: "I'M TRYING TO SHOOT YOU!",
-  sayHelloLine1: 'SAY HELLO',
-  sayHelloLine2: 'TO MY FRIENDS!',
-};
-
-type JinxGraffitiBackdropProps = {
-  quotes?: JinxGraffitiQuotes;
-};
-
-export const JinxGraffitiBackdrop = ({
-  quotes = DEFAULT_QUOTES,
-}: JinxGraffitiBackdropProps): React.ReactElement => {
   return (
     <div className={styles.backdrop} aria-hidden="true">
       <svg
@@ -50,10 +23,10 @@ export const JinxGraffitiBackdrop = ({
           transform="rotate(-5 640 82)"
         >
           <tspan x="640" dy="0">
-            {quotes.rulesLine1}
+            {formatMessage('theme.jinxQuoteRulesLine1')}
           </tspan>
           <tspan x="662" dy="34">
-            {quotes.rulesLine2}
+            {formatMessage('theme.jinxQuoteRulesLine2')}
           </tspan>
         </text>
         <text
@@ -64,10 +37,10 @@ export const JinxGraffitiBackdrop = ({
           transform="rotate(-7 64 286)"
         >
           <tspan x="64" dy="0">
-            {quotes.jinxLine1}
+            {formatMessage('theme.jinxQuoteJinxLine1')}
           </tspan>
           <tspan x="78" dy="28">
-            {quotes.jinxLine2}
+            {formatMessage('theme.jinxQuoteJinxLine2')}
           </tspan>
         </text>
         <text
@@ -78,10 +51,10 @@ export const JinxGraffitiBackdrop = ({
           transform="rotate(5 1265 474)"
         >
           <tspan x="1265" dy="0">
-            {quotes.crazyLine1}
+            {formatMessage('theme.jinxQuoteCrazyLine1')}
           </tspan>
           <tspan x="1240" dy="26">
-            {quotes.crazyLine2}
+            {formatMessage('theme.jinxQuoteCrazyLine2')}
           </tspan>
         </text>
         <text
@@ -92,10 +65,10 @@ export const JinxGraffitiBackdrop = ({
           transform="rotate(-4 268 714)"
         >
           <tspan x="268" dy="0">
-            {quotes.standStillLine1}
+            {formatMessage('theme.jinxQuoteStandStillLine1')}
           </tspan>
           <tspan x="254" dy="26">
-            {quotes.standStillLine2}
+            {formatMessage('theme.jinxQuoteStandStillLine2')}
           </tspan>
         </text>
         <text
@@ -106,10 +79,10 @@ export const JinxGraffitiBackdrop = ({
           transform="rotate(6 1245 598)"
         >
           <tspan x="1245" dy="0">
-            {quotes.sayHelloLine1}
+            {formatMessage('theme.jinxQuoteSayHelloLine1')}
           </tspan>
           <tspan x="1230" dy="26">
-            {quotes.sayHelloLine2}
+            {formatMessage('theme.jinxQuoteSayHelloLine2')}
           </tspan>
         </text>
       </svg>
