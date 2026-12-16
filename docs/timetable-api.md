@@ -66,6 +66,21 @@ pnpm --filter @universe/backend db:migrate:status
 | `DELETE` | `/timetable/calendar/tokens`                                    | Authenticated              | Revoke all active subscription tokens for the current user.                                                                          |
 | `GET`    | `/timetable/calendar/feed/:token`                               | Public (Token)             | Fetch personal `.ics` calendar feed (`text/calendar; charset=utf-8`).                                                                |
 
+### Lecture streams
+
+The API has no endpoint that creates a stream yet: `GET /timetable/streams` only lists them. Until one exists, an administrator adds the stream and links its groups in the database. Each link row in `_AcademicGroupToAcademicStream` has the group ID in `A` and the stream ID in `B`:
+
+```sql
+INSERT INTO "AcademicStream" ("id", "name", "updatedAt")
+VALUES (gen_random_uuid()::text, 'CS year 1, stream 1', now())
+RETURNING "id";
+
+INSERT INTO "_AcademicGroupToAcademicStream" ("A", "B")
+VALUES ('<group id>', '<stream id>'), ('<another group id>', '<stream id>');
+```
+
+A teaching assignment then takes the stream by its `streamId`.
+
 ### Assigning student schedules
 
 Administrators can provision new and existing students with `PUT /user/:id/academic-membership`. Use a user ID from `GET /user` and group/subgroup IDs from `GET /timetable/groups`. The body replaces the entire membership atomically:
