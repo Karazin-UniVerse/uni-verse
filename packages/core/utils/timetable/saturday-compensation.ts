@@ -8,6 +8,7 @@ import {
   MAX_STANDARD_PAIR,
   MID_PAIR_COST,
   MID_STANDARD_PAIR,
+  OCCUPANCY_KIND,
   SATURDAY_LATE_PENALTY_MULTIPLIER,
   SOURCE_DAYS_PER_SATURDAY,
   TIMETABLE_TEACHING_TYPE,
@@ -15,6 +16,7 @@ import {
 } from '../../constants/timetable.ts';
 import type { AutomaticMakeupDay, ScheduledEvent } from '../../types/timetable.ts';
 import type {
+  CapacityResource,
   CollectEligibleSaturdayTargetsParams,
   CollectTypicalSourceLoadParams,
   CountMemberSaturdayPairsParams,
@@ -222,7 +224,14 @@ export function buildGuidedMakeupDays(
     : undefined;
 }
 
+function isResourceEvent(resource: CapacityResource, event: ScheduledEvent): boolean {
+  return resource.kind === OCCUPANCY_KIND.TEACHER
+    ? event.teacherId === resource.id
+    : event.subgroupId === undefined && event.groupIds.includes(resource.id);
+}
+
 function countMemberOccupiedSaturdayPairs({
+  resource,
   existingEvents,
   date,
   members,
@@ -230,6 +239,7 @@ function countMemberOccupiedSaturdayPairs({
   capacity,
 }: CountMemberSaturdayPairsParams): number {
   const occupied = new Set<number>();
+  const resourcePairs = new Set<number>();
 
   for (const existing of existingEvents) {
     if (existing.date !== date) {
@@ -250,13 +260,22 @@ function countMemberOccupiedSaturdayPairs({
     }
 
     for (let pair = existing.pair; pair < existing.pair + getEventSpan(existing); pair += 1) {
+      // The five-pair limit is per teacher or group. A resource pair some member can still share
+      // does not grow that resource's pair set, so only pairs blocked for every member count.
+      if (isResourceEvent(resource, existing)) {
+        resourcePairs.add(pair);
+      }
+
       if (pair <= capacity) {
         occupied.add(pair);
       }
     }
   }
 
-  return Math.max(0, Math.min(capacity, MAX_PAIRS_PER_SATURDAY) - occupied.size);
+  return Math.max(
+    0,
+    Math.min(capacity - occupied.size, MAX_PAIRS_PER_SATURDAY - resourcePairs.size),
+  );
 }
 
 function hasCapacityForRemainingMissing(
@@ -265,8 +284,9 @@ function hasCapacityForRemainingMissing(
 ): boolean {
   const remainingSlice = context.missing.slice(missingIndex);
   const allEvents = [...context.fixedEvents, ...context.events];
+  const sourceDates = new Set(context.sourceSaturdayDates);
 
-  for (const { members, pairCapacity: capacity } of context.capacityGroups) {
+  for (const { resource, members, pairCapacity: capacity } of context.capacityGroups) {
     const remaining = remainingSlice.filter((demand): boolean =>
       members.some((member): boolean => context.units[member].demand === demand),
     );
@@ -275,11 +295,13 @@ function hasCapacityForRemainingMissing(
       continue;
     }
 
+    let availableManual = 0;
     let availableUsed = 0;
     const availableUnused: number[] = [];
 
     for (const date of context.saturdayDates) {
       const available = countMemberOccupiedSaturdayPairs({
+        resource,
         existingEvents: allEvents,
         date,
         members,
@@ -287,7 +309,9 @@ function hasCapacityForRemainingMissing(
         capacity,
       });
 
-      if (context.automaticMakeupDates.has(date)) {
+      if (!sourceDates.has(date)) {
+        availableManual += available;
+      } else if (context.automaticMakeupDates.has(date)) {
         availableUsed += available;
       } else {
         availableUnused.push(available);
@@ -296,13 +320,15 @@ function hasCapacityForRemainingMissing(
 
     availableUnused.sort((first, second): number => second - first);
 
-    // Saturday-only demands may use any Saturday; weekday overflow only used dates plus the unused budget.
+    // Saturday-only demands may use any Saturday; weekday overflow only used source dates plus the unused budget.
     const unusedLimit = Math.max(0, context.maxAutomaticDates - context.automaticMakeupDates.size);
     const weekdayAvailable =
       availableUsed +
       availableUnused.slice(0, unusedLimit).reduce((sum, count): number => sum + count, 0);
     const totalAvailable =
-      availableUsed + availableUnused.reduce((sum, count): number => sum + count, 0);
+      availableManual +
+      availableUsed +
+      availableUnused.reduce((sum, count): number => sum + count, 0);
     const remainingWeekday = remaining.filter((demand): boolean => !demand.isSaturdayOnly).length;
 
     if (remainingWeekday > weekdayAvailable || remaining.length > totalAvailable) {
@@ -451,10 +477,12 @@ export function completeMissing(context: SaturdayCompletionContext, missingIndex
       computeSlotHeuristicCost({ demand, pair: first }) -
       computeSlotHeuristicCost({ demand, pair: second }),
   );
+  // A manual makeup Saturday runs its configured weekday, so weekday overflow never lands on it.
+  const eligibleDates = demand.isSaturdayOnly ? context.saturdayDates : context.sourceSaturdayDates;
   const orderedDates =
     demand.teachingType === TIMETABLE_TEACHING_TYPE.LECTURE
-      ? context.saturdayDates
-      : [...context.saturdayDates].sort(
+      ? eligibleDates
+      : [...eligibleDates].sort(
           (first, second): number =>
             Number(context.automaticMakeupDates.has(second)) -
             Number(context.automaticMakeupDates.has(first)),
