@@ -6,6 +6,7 @@ import {
   FIRST_PAIR,
   GENERATE_TIMETABLE_ERROR,
   MAX_PAIRS_PER_SATURDAY,
+  OCCUPANCY_KIND,
   PREFERENCE_HEURISTIC_COST,
   SATURDAY_ATTEMPT_TIME_SHARE,
   SATURDAY_ROTATION_TEACHING_WEEKS,
@@ -33,6 +34,7 @@ import type {
   CalculateDeficitsParams,
   CandidateSlot,
   CapacityGroup,
+  CapacityResource,
   ComputeMissingRotationParams,
   SaturdayCompletionContext,
   SchedulableDemandLayer,
@@ -251,6 +253,14 @@ function buildDemandLayers(
   return units;
 }
 
+function getTimeKey(date: string, pair: number): string {
+  return `${date}|${pair}`;
+}
+
+function getPreferenceKey(teacherId: string, weekday: number, pair: number): string {
+  return `${teacherId}|${weekday}|${pair}`;
+}
+
 export function buildPreferenceMap(
   preferences: TeacherSlotPreference[],
 ): Map<string, SlotPreference> {
@@ -258,7 +268,10 @@ export function buildPreferenceMap(
 
   for (const entry of preferences) {
     if (entry.weekday <= TIMETABLE_WEEKDAY.FRIDAY) {
-      preferenceMap.set(`${entry.teacherId}|${entry.weekday}|${entry.pair}`, entry.preference);
+      preferenceMap.set(
+        getPreferenceKey(entry.teacherId, entry.weekday, entry.pair),
+        entry.preference,
+      );
     }
   }
 
@@ -275,7 +288,7 @@ export function getPreferenceViolations(
     }
 
     const preference = preferenceMap.get(
-      `${event.teacherId}|${new Date(event.date).getUTCDay()}|${event.pair}`,
+      getPreferenceKey(event.teacherId, new Date(event.date).getUTCDay(), event.pair),
     );
 
     return preference === SLOT_PREFERENCE.UNDESIRABLE
@@ -289,7 +302,7 @@ function buildFixedByTimeKey(fixedEvents: ScheduledEvent[]): Map<string, Schedul
 
   for (const fixedEvent of fixedEvents) {
     for (let offset = 0; offset < getEventSpan(fixedEvent); offset += 1) {
-      const key = `${fixedEvent.date}|${fixedEvent.pair + offset}`;
+      const key = getTimeKey(fixedEvent.date, fixedEvent.pair + offset);
 
       fixedByTimeKey.set(key, [...(fixedByTimeKey.get(key) ?? []), fixedEvent]);
     }
@@ -344,7 +357,7 @@ function isFixedSlotOccupied(
   fixedByTimeKey: Map<string, ScheduledEvent[]>,
 ): boolean {
   return occurrences.some((occurrence): boolean =>
-    (fixedByTimeKey.get(`${occurrence.date}|${occurrence.pair}`) ?? []).some(
+    (fixedByTimeKey.get(getTimeKey(occurrence.date, occurrence.pair)) ?? []).some(
       (fixedEvent): boolean =>
         (demand.teacherId !== undefined && fixedEvent.teacherId === demand.teacherId) ||
         hasStudentIntersection(demand, fixedEvent),
@@ -383,7 +396,7 @@ function applyRotationMakeupReplacements({
           entry.date === event.date &&
           entry.pair === event.pair,
       ) ||
-      (fixedByTimeKey.get(`${event.date}|${event.pair}`) ?? []).some(
+      (fixedByTimeKey.get(getTimeKey(event.date, event.pair)) ?? []).some(
         (other): boolean =>
           (event.teacherId !== undefined && event.teacherId === other.teacherId) ||
           hasStudentIntersection(event, other),
@@ -442,7 +455,7 @@ function buildCandidateSlotsForUnit(params: BuildCandidateSlotsParams):
   for (const weekday of weekdays) {
     for (let pair = FIRST_PAIR; pair <= maxPair; pair += 1) {
       const preference = demand.teacherId
-        ? preferenceMap.get(`${demand.teacherId}|${weekday}|${pair}`)
+        ? preferenceMap.get(getPreferenceKey(demand.teacherId, weekday, pair))
         : undefined;
 
       if (strictPreferences && preference === SLOT_PREFERENCE.UNDESIRABLE) {
@@ -474,6 +487,20 @@ function buildCandidateSlotsForUnit(params: BuildCandidateSlotsParams):
 
       if (!expandResult.ok) {
         return { ok: false, error: GENERATE_TIMETABLE_ERROR.INVALID_INPUT };
+      }
+
+      const timeKeys = new Set(
+        expandResult.occurrences.map((occurrence): string =>
+          getTimeKey(occurrence.date, occurrence.pair),
+        ),
+      );
+      const isUnavailable = confirmedUnavailability.some(
+        (entry): boolean =>
+          entry.teacherId === demand.teacherId && timeKeys.has(getTimeKey(entry.date, entry.pair)),
+      );
+
+      if (isUnavailable || isFixedSlotOccupied(demand, expandResult.occurrences, fixedByTimeKey)) {
+        continue;
       }
 
       const currentMax = unitMaxOccurrences.get(unitIndex) ?? 0;
@@ -512,20 +539,6 @@ function buildCandidateSlotsForUnit(params: BuildCandidateSlotsParams):
         missingOccurrences = computed;
       }
 
-      const timeKeys = new Set(
-        expandResult.occurrences.map(
-          (occurrence): string => `${occurrence.date}|${occurrence.pair}`,
-        ),
-      );
-      const isUnavailable = confirmedUnavailability.some(
-        (entry): boolean =>
-          entry.teacherId === demand.teacherId && timeKeys.has(`${entry.date}|${entry.pair}`),
-      );
-
-      if (isUnavailable || isFixedSlotOccupied(demand, expandResult.occurrences, fixedByTimeKey)) {
-        continue;
-      }
-
       const events: ScheduledEvent[] = expandResult.occurrences.map((occurrence): ScheduledEvent =>
         createScheduledEvent({
           demand,
@@ -555,7 +568,7 @@ function buildCandidateSlotsForUnit(params: BuildCandidateSlotsParams):
         );
 
         for (const event of applied.replacements) {
-          timeKeys.add(`${event.date}|${event.pair}`);
+          timeKeys.add(getTimeKey(event.date, event.pair));
         }
 
         materializedSourceDates = applied.materializedSourceDates;
@@ -598,18 +611,24 @@ function buildCapacityGroups(
   unitCandidateSlots: CandidateSlot[][],
   saturdayDates: string[],
 ): CapacityGroup[] {
-  const resourceUnits = new Map<string, number[]>();
+  const resourceUnits = new Map<string, { resource: CapacityResource; members: number[] }>();
 
   for (const unit of units) {
-    const keys = [
-      ...(unit.demand.teacherId ? [`teacher:${unit.demand.teacherId}`] : []),
-      ...unit.demand.groupIds.map((groupId): string => `group:${groupId}`),
+    const resources: CapacityResource[] = [
+      ...(unit.demand.teacherId
+        ? [{ kind: OCCUPANCY_KIND.TEACHER, id: unit.demand.teacherId }]
+        : []),
+      ...[...new Set(unit.demand.groupIds)].map((groupId): CapacityResource => ({
+        kind: OCCUPANCY_KIND.GROUP,
+        id: groupId,
+      })),
     ];
 
-    for (const key of keys) {
-      const members = resourceUnits.get(key) ?? [];
+    for (const resource of resources) {
+      const key = `${resource.kind}:${resource.id}`;
+      const members = resourceUnits.get(key)?.members ?? [];
       const fitsClique = members.every((memberIndex): boolean =>
-        key.startsWith('teacher:')
+        resource.kind === OCCUPANCY_KIND.TEACHER
           ? hasTeacherConflict(unit.demand, units[memberIndex].demand) ||
             unit.demandIndex === units[memberIndex].demandIndex
           : hasStudentIntersection(unit.demand, units[memberIndex].demand),
@@ -617,12 +636,12 @@ function buildCapacityGroups(
 
       if (fitsClique) {
         members.push(unit.unitIndex);
-        resourceUnits.set(key, members);
+        resourceUnits.set(key, { resource, members });
       }
     }
   }
 
-  return [...resourceUnits.values()].map((members): CapacityGroup => {
+  return [...resourceUnits.values()].map(({ resource, members }): CapacityGroup => {
     const pairCapacity = getLastAllowedPair(
       members.some(
         (memberIndex): boolean => units[memberIndex].demand.hasLateSlotAuthorization === true,
@@ -648,7 +667,7 @@ function buildCapacityGroups(
 
     dateCapacities.sort((first, second): number => second - first);
 
-    return { members, dateCapacities, pairCapacity };
+    return { resource, members, dateCapacities, pairCapacity };
   });
 }
 
@@ -1530,7 +1549,8 @@ export function generateTimetableCandidates(
     if (isFinal) {
       const diagnostics = { ...result.diagnostics, statesExplored, timeMs: Date.now() - started };
 
-      return !result.ok && timedOut
+      // The last attempt allows the most Saturdays, so its answer stands even after an earlier timeout.
+      return !result.ok && timedOut && maxAutomaticDates < lastAttempt
         ? { ok: false, error: GENERATE_TIMETABLE_ERROR.TIMEOUT, diagnostics }
         : { ...result, diagnostics };
     }
