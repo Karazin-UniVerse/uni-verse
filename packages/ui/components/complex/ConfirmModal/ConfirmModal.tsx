@@ -19,6 +19,7 @@ export interface ConfirmModalProps {
   icon?: React.ReactNode;
   width?: number | string;
   className?: string;
+  children?: React.ReactNode;
 }
 
 export const ConfirmModal: React.FC<ConfirmModalProps> = ({
@@ -33,6 +34,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   loadingLabel,
   icon,
   className,
+  children,
   loading = false,
   variant = 'danger',
   width = 420,
@@ -56,6 +58,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           {defaultIcon}
           <p className={styles.messageText}>{message}</p>
         </div>
+
+        {children}
 
         <div className={styles.actions}>
           <Button variant="secondary" onClick={onClose} disabled={loading}>

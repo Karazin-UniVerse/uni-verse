@@ -9,6 +9,7 @@ import {
   Query,
   Res,
   ForbiddenException,
+  UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import {
@@ -34,6 +35,7 @@ import {
   FindOpportunitiesDto,
 } from './dto';
 import { GetUser } from '../auth/decorators/get-user.decorator';
+import { OpportunitiesFeatureGuard } from './guards/opportunities-feature.guard';
 import {
   Opportunity,
   OpportunityApplication,
@@ -48,6 +50,7 @@ const CACHE_CONTROL_HEADER = 'Cache-Control';
 const PRIVATE_CACHE_CONTROL = 'private, no-cache, no-store, must-revalidate';
 
 @ApiTags('Opportunities')
+@UseGuards(OpportunitiesFeatureGuard)
 @Controller('opportunities')
 export class OpportunitiesController {
   constructor(private readonly opportunitiesService: OpportunitiesService) {}

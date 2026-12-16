@@ -494,6 +494,9 @@ export const en = {
   'opportunities.confirm.reject':
     'Are you sure you want to reject this applicant? The decision is final and cannot be changed.',
   'opportunities.confirm.rejectConfirm': 'Reject',
+  'opportunities.confirm.commentLabel': 'Comment for the applicant (optional)',
+  'opportunities.confirm.commentPlaceholder':
+    'Add an explanation or next steps for the applicant...',
   'opportunities.confirm.delete':
     'Are you sure you want to delete this opportunity draft? This action cannot be undone.',
   'opportunities.confirm.deleteTitle': 'Delete draft',

@@ -131,6 +131,7 @@ model Opportunity {
   moderationComment     String?
   moderationContentHash String?
   tags                  OpportunityTag[]          @default([])
+  submittedAt           DateTime?
   publishedAt           DateTime?
   publishedTitle        String?
   publishedPaymentType  PaymentType?
