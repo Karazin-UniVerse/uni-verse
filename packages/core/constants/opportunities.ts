@@ -67,6 +67,7 @@ export const OPPORTUNITY_ERROR = {
   CHANGES_REQUIRED: 'opportunities.errors.changesRequired',
   LIFECYCLE_CONFLICT: 'opportunities.errors.lifecycleConflict',
   REAPPLY_LIMIT_REACHED: 'opportunities.errors.reapplyLimitReached',
+  WITHDRAWAL_LIMIT_REACHED: 'opportunities.errors.withdrawalLimitReached',
   INVALID_STATUS_TRANSITION: 'opportunities.errors.invalidStatusTransition',
 } as const;
 

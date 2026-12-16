@@ -118,6 +118,15 @@ describe('MyApplicationsTab component', () => {
     },
   );
 
+  it('should link the opportunity title to its details page', () => {
+    renderMyApplicationsTab();
+
+    expect(screen.getByRole('link', { name: 'Frontend Intern' })).toHaveAttribute(
+      'href',
+      '/opportunities/opp-1',
+    );
+  });
+
   it('should render list of user applications with opportunity title and status badge', () => {
     renderMyApplicationsTab();
 
@@ -166,6 +175,7 @@ describe('MyApplicationsTab component', () => {
       ],
     });
 
+    expect(screen.queryByRole('link', { name: 'Last published title' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Last published title' })).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Тимчасово недоступна');
     expect(screen.getByText('Оплачувана')).toBeInTheDocument();
@@ -262,13 +272,31 @@ describe('MyApplicationsTab component', () => {
     },
   );
 
-  it('should keep the withdraw button for active applications that used all re-applies', () => {
+  it.each(['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED'] as const)(
+    'hides the withdraw button and explains the withdrawal limit for %s applications at the limit',
+    (status) => {
+      renderMyApplicationsTab({
+        myApplications: [{ ...mockApplications[0], status, reapplyCount: 3 }],
+      });
+
+      expect(screen.queryByRole('button', { name: /відкликати відгук/i })).not.toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Після 3 повторних подань відгуку на цю можливість відкликання недоступне.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/повторно максимальну кількість/)).not.toBeInTheDocument();
+    },
+  );
+
+  it('should keep the withdraw button for active applications below the limit', () => {
     renderMyApplicationsTab({
-      myApplications: [{ ...mockApplications[0], status: 'SUBMITTED', reapplyCount: 3 }],
+      myApplications: [{ ...mockApplications[0], status: 'SUBMITTED', reapplyCount: 2 }],
     });
 
     expect(screen.getByRole('button', { name: /відкликати відгук/i })).toBeInTheDocument();
-    expect(screen.queryByText(/повторно максимальну кількість/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/відкликання недоступне/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/максимальну кількість разів/)).not.toBeInTheDocument();
   });
 
   it('should render empty state when myApplications is empty', () => {

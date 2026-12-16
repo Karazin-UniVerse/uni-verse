@@ -1407,8 +1407,6 @@ $sidebar-collapsed-width: 88px;
 }
 
 .desktopOnly {
-  display: block;
-
   @include narrower-than('md') {
     display: none;
   }
@@ -1546,4 +1544,11 @@ $sidebar-collapsed-width: 88px;
   @include narrower-than('md') {
     display: block;
   }
+}
+
+.nestedSwitcherPanel {
+  --dropdown-width: max-content;
+
+  right: 0;
+  margin-inline: auto;
 }

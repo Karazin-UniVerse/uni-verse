@@ -52,10 +52,12 @@ type ThemeSwitcherProps = {
   isFullWidth?: boolean;
   placement?: PopoverPlacement;
   className?: string;
+  panelClassName?: string;
 };
 
 export const ThemeSwitcher: React.FC<Readonly<ThemeSwitcherProps>> = ({
   className,
+  panelClassName,
   compact = false,
   showLabel = true,
   isFullWidth = false,
@@ -71,6 +73,7 @@ export const ThemeSwitcher: React.FC<Readonly<ThemeSwitcherProps>> = ({
       <Dropdown
         isPadded
         isFullWidth={isFullWidth}
+        panelClassName={panelClassName}
         placement={placement}
         renderTrigger={(triggerProps, isOpen) => (
           <button

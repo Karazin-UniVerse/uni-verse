@@ -91,7 +91,20 @@ describe('getOpportunityErrorMessage', () => {
         String(MAX_APPLICATION_REAPPLIES),
       ),
     );
+    expect(
+      getOpportunityErrorMessage(
+        new Error(OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED),
+        formatMessage,
+        'fallback',
+      ),
+    ).toBe(
+      messages[OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED].replace(
+        '{limit}',
+        String(MAX_APPLICATION_REAPPLIES),
+      ),
+    );
     expect(messages[OPPORTUNITY_ERROR.REAPPLY_LIMIT_REACHED]).toContain('{limit}');
+    expect(messages[OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED]).toContain('{limit}');
     expect(messages['opportunities.confirm.withdraw']).toContain('{limit}');
   });
   it.each([
@@ -106,6 +119,10 @@ describe('getOpportunityErrorMessage', () => {
     [
       'opportunities.errors.reapplyLimitReached (HTTP 400)',
       'translated:opportunities.errors.reapplyLimitReached',
+    ],
+    [
+      'opportunities.errors.withdrawalLimitReached (HTTP 400)',
+      'translated:opportunities.errors.withdrawalLimitReached',
     ],
     [
       'opportunities.errors.invalidStatusTransition (HTTP 409)',

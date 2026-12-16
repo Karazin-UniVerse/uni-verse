@@ -17,6 +17,7 @@ export type LanguageSwitcherProps = {
   className?: string;
   compact?: boolean;
   isFullWidth?: boolean;
+  panelClassName?: string;
   placement?: PopoverPlacement;
   showLabel?: boolean;
   variant?: 'default' | 'glass' | 'sider';
@@ -24,6 +25,7 @@ export type LanguageSwitcherProps = {
 
 export const LanguageSwitcher: React.FC<Readonly<LanguageSwitcherProps>> = ({
   className,
+  panelClassName,
   compact = false,
   isFullWidth = false,
   placement = 'bottom-end',
@@ -41,6 +43,7 @@ export const LanguageSwitcher: React.FC<Readonly<LanguageSwitcherProps>> = ({
       className={className}
       isFullWidth={isFullWidth}
       isPadded
+      panelClassName={panelClassName}
       placement={placement}
       renderTrigger={(triggerProps, isOpen) => (
         <button
