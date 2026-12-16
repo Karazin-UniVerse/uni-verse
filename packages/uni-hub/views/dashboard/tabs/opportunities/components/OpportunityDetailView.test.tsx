@@ -211,4 +211,56 @@ describe('OpportunityDetailView resubmission', () => {
       expect(onSendToReview).toHaveBeenCalledWith('revision-1');
     },
   );
+
+  it('disables applying with a limit notice when the candidate reached the reapply limit', () => {
+    localStorage.setItem('universe-lang', 'uk');
+    render(
+      withLanguage(
+        <OpportunityDetailView
+          opportunity={{ ...buildOpportunity('limit-1'), status: 'PUBLISHED' }}
+          userId="candidate-1"
+          onBack={vi.fn()}
+          onSendToReview={vi.fn()}
+          onOpenApply={vi.fn()}
+          hasReachedReapplyLimit={true}
+        />,
+      ),
+    );
+
+    const disabledBtn = screen.getByRole('button', {
+      name: 'Ви вже подавали відгук на цю можливість повторно максимальну кількість разів (3).',
+    });
+
+    expect(disabledBtn).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: 'Відгукнутися на можливість' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps applicationsClosedText instead of reapply limit when opportunity is closed', () => {
+    localStorage.setItem('universe-lang', 'uk');
+    render(
+      withLanguage(
+        <OpportunityDetailView
+          opportunity={{
+            ...buildOpportunity('closed-1'),
+            status: 'PUBLISHED',
+            acceptsApplications: false,
+          }}
+          userId="candidate-1"
+          onBack={vi.fn()}
+          onSendToReview={vi.fn()}
+          onOpenApply={vi.fn()}
+          hasReachedReapplyLimit={true}
+        />,
+      ),
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Прийом заявок призупинено автором' }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: /максимальну кількість разів/ }),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -484,6 +484,8 @@ export const en = {
   'opportunities.toast.statusUpdateError': 'Error updating status',
   'opportunities.confirm.withdraw':
     'Are you sure you want to withdraw your application? You can withdraw and re-apply to the same opportunity at most {limit} times.',
+  'opportunities.confirm.withdrawLast':
+    'Are you sure you want to withdraw your application? This is your last chance to withdraw — after reapplying, you will no longer be able to withdraw it.',
   'opportunities.confirm.withdrawTitle': 'Withdraw application',
   'opportunities.confirm.withdrawConfirm': 'Withdraw',
   'opportunities.confirm.acceptTitle': 'Accept applicant',

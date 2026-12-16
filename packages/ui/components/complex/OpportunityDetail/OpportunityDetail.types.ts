@@ -44,6 +44,7 @@ export type OpportunityDetailProps = {
   // Candidate application status
   acceptsApplications?: boolean;
   applicationsClosedText?: string;
+  applyDisabledText?: string;
   // Candidate actions
   canApply?: boolean;
   applyText?: string;

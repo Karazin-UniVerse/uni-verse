@@ -269,6 +269,10 @@ describe('MyApplicationsTab component', () => {
           'Ви вже подавали відгук на цю можливість повторно максимальну кількість разів (3).',
         ),
       ).toBeInTheDocument();
+
+      if (status === 'WITHDRAWN') {
+        expect(screen.queryByText('Ви відкликали цей відгук')).not.toBeInTheDocument();
+      }
     },
   );
 

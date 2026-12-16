@@ -21,7 +21,9 @@
 
   @include narrower-than('sm') {
     top: var(--space-16);
+    left: var(--space-16);
     right: var(--space-16);
+    justify-content: center;
   }
 
   .themeTrigger {

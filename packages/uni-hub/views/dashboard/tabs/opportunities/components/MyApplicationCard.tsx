@@ -230,7 +230,7 @@ export function MyApplicationCard({
             </span>
           )}
 
-          {application.status === OPPORTUNITY_APP_STATUS.WITHDRAWN && (
+          {application.status === OPPORTUNITY_APP_STATUS.WITHDRAWN && limitNoticeKey === null && (
             <span className={styles.statusNoticeNeutral}>
               {formatMessage('opportunities.myApplications.statusWithdrawn')}
             </span>
