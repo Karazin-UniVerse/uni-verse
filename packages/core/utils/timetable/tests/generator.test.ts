@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
+import { MS_PER_DAY } from '../../../constants/date.ts';
 import {
+  LAST_PAIR,
   MAX_PAIRS_PER_SATURDAY,
   TIMETABLE_CONFLICT_CODE,
   TIMETABLE_TEACHING_TYPE,
@@ -13,6 +15,7 @@ import type {
   TeacherUnavailability,
   TeachingDemand,
 } from '../../../types/timetable.ts';
+import { formatIsoDate } from '../calendar.ts';
 import { checkTimetableConflicts } from '../conflicts.ts';
 import { generateTimetableCandidates } from '../solver.ts';
 
@@ -24,6 +27,28 @@ const calendar: SemesterCalendarConfig = {
   excludedDates: [],
   makeupSaturdays: [],
 };
+
+const getDateAfterStart = (days: number): string =>
+  formatIsoDate(Date.parse(`${calendar.startDate}T00:00:00Z`) + days * MS_PER_DAY);
+
+const getSaturdays = (weeks: number): string[] =>
+  Array.from({ length: weeks }, (_, week): string => getDateAfterStart(week * 7 + 5));
+
+const blockWeekdays = (
+  teacherId: string,
+  weeks: number,
+  weekdays: number[],
+): TeacherUnavailability[] =>
+  Array.from({ length: weeks }, (_, week) =>
+    weekdays.flatMap((weekday) =>
+      Array.from({ length: LAST_PAIR }, (_, pairIndex): TeacherUnavailability => ({
+        teacherId,
+        date: getDateAfterStart(week * 7 + weekday - 1),
+        pair: pairIndex + 1,
+        isConfirmed: true,
+      })),
+    ),
+  ).flat();
 
 describe('timetable generator', () => {
   test('generates a candidate despite an unrelated published teacher absence', () => {
@@ -1539,9 +1564,10 @@ describe('timetable generator', () => {
 
     test('reports TIMEOUT when the source-day search cannot finish', () => {
       const originalNow = Date.now;
-      let calls = 0;
 
-      Date.now = (): number => calls++;
+      // The clock runs out only inside the source-day search, so slot building finishes first.
+      Date.now = (): number =>
+        new Error('clock').stack?.includes('completeSourceDays') ? Number.MAX_SAFE_INTEGER : 0;
 
       try {
         const result = generateTimetableCandidates({
@@ -1554,6 +1580,114 @@ describe('timetable generator', () => {
 
         if (!result.ok) {
           assert.equal(result.error, 'TIMEOUT');
+        }
+      } finally {
+        Date.now = originalNow;
+      }
+    });
+
+    test('counts a demand once when its group ids repeat', () => {
+      const saturdays = getSaturdays(13);
+      const generate = (groupIds: string[]) =>
+        generateTimetableCandidates({
+          calendar: { ...calendar, teachingWeeks: 13, excludedDates: saturdays.slice(1) },
+          demands: [{ ...demand32h, groupIds }],
+          options: { timeoutMs: 2000 },
+        });
+
+      assert.ok(generate(['MATH-101']).ok);
+      assert.ok(generate(['MATH-101', 'MATH-101']).ok);
+    });
+
+    test('keeps weekday overflow off a manual makeup Saturday', () => {
+      const saturdays = getSaturdays(13);
+      const result = generateTimetableCandidates({
+        calendar: {
+          ...calendar,
+          teachingWeeks: 13,
+          excludedDates: saturdays.slice(2),
+          makeupSaturdays: [{ date: saturdays[0], followsWeekday: TIMETABLE_WEEKDAY.MONDAY }],
+        },
+        unavailability: blockWeekdays(demand32h.teacherId!, 13, [1, 3, 4, 5]),
+        demands: [demand32h],
+        options: { timeoutMs: 2000 },
+      });
+
+      assert.ok(result.ok);
+      assert.equal(result.candidates[0].events.length, 16);
+      assert.equal(
+        result.candidates[0].events.filter((event) => event.date === saturdays[0]).length,
+        0,
+      );
+    });
+
+    test('limits Saturday load per teacher and per group, not for both together', () => {
+      const saturdays = getSaturdays(12);
+      const open = saturdays[3];
+      const makeFixed = (pair: number, teacherId: string, groupId: string): ScheduledEvent => ({
+        id: `fixed-${pair}`,
+        teachingAssignmentId: `fixed-${pair}`,
+        disciplineTitle: 'Other',
+        teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+        teacherId,
+        groupIds: [groupId],
+        date: open,
+        pair,
+      });
+      const result = generateTimetableCandidates({
+        calendar: {
+          ...calendar,
+          teachingWeeks: 12,
+          excludedDates: [
+            ...[0, 1, 2, 3, 4].map(getDateAfterStart),
+            ...saturdays.filter((date) => date !== open),
+          ],
+        },
+        fixedEvents: [
+          makeFixed(1, demand32h.teacherId!, 'OTHER-GROUP'),
+          makeFixed(2, demand32h.teacherId!, 'OTHER-GROUP'),
+          makeFixed(3, 'OTHER-TEACHER', 'MATH-101'),
+          makeFixed(4, 'OTHER-TEACHER', 'MATH-101'),
+          makeFixed(5, 'OTHER-TEACHER', 'MATH-101'),
+        ],
+        demands: [{ ...demand32h, academicHours: 24, hasLateSlotAuthorization: true }],
+        options: { timeoutMs: 3000 },
+      });
+
+      assert.ok(result.ok);
+      assert.deepEqual(
+        result.candidates[0].events
+          .filter((event) => event.date === open)
+          .map((event) => event.pair),
+        [6],
+      );
+    });
+
+    test('keeps the last attempt answer after an earlier attempt timed out', () => {
+      const originalNow = Date.now;
+      const weekdays = Array.from({ length: 12 }, (_, week) =>
+        [0, 1, 2, 3, 4].map((day) => getDateAfterStart(week * 7 + day)),
+      ).flat();
+      let calls = 0;
+
+      // Only the first attempt sees its budget run out; the clock then stops.
+      Date.now = (): number => (++calls <= 3 ? 0 : 300);
+
+      try {
+        const result = generateTimetableCandidates({
+          calendar: {
+            ...calendar,
+            teachingWeeks: 12,
+            excludedDates: [...weekdays, ...getSaturdays(12).slice(1)],
+          },
+          demands: [{ ...demand32h, academicHours: 24 }],
+          options: { timeoutMs: 1000 },
+        });
+
+        assert.equal(result.ok, false);
+
+        if (!result.ok) {
+          assert.equal(result.error, 'NO_FEASIBLE_SOLUTION');
         }
       } finally {
         Date.now = originalNow;
@@ -2098,5 +2232,28 @@ describe('timetable generator', () => {
 
     assert.strictEqual(report.isValid, true);
     assert.deepStrictEqual(report.softPenalties, []);
+  });
+
+  test('reports the deficit of a demand whose full-length slots are all blocked', () => {
+    const result = generateTimetableCandidates({
+      calendar: { ...calendar, excludedDates: [calendar.startDate] },
+      unavailability: blockWeekdays('teacher', WEEKS, [2, 3, 4, 5]),
+      demands: [
+        {
+          id: 'lecture',
+          disciplineTitle: 'Math',
+          teachingType: TIMETABLE_TEACHING_TYPE.LECTURE,
+          teacherId: 'teacher',
+          groupIds: ['group'],
+          academicHours: 32,
+        },
+      ],
+      options: { timeoutMs: 2000 },
+    });
+
+    assert.equal(result.ok, false);
+    assert.deepEqual(result.diagnostics.deficits, [
+      { demandId: 'lecture', required: 16, scheduled: 15 },
+    ]);
   });
 });

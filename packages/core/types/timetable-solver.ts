@@ -113,7 +113,13 @@ export type CollectMakeupsParams = {
   weekday: number;
 };
 
+export type CapacityResource = {
+  kind: OccupancyKind;
+  id: string;
+};
+
 export type CapacityGroup = {
+  resource: CapacityResource;
   members: number[];
   dateCapacities: number[];
   pairCapacity: number;
@@ -230,6 +236,7 @@ export type CollectEligibleSaturdayTargetsParams = {
 };
 
 export type CountMemberSaturdayPairsParams = {
+  resource: CapacityResource;
   existingEvents: ScheduledEvent[];
   date: string;
   members: number[];
