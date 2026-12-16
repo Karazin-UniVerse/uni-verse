@@ -80,4 +80,46 @@ describe('completeMissing', () => {
     );
     assert.deepStrictEqual([...context.automaticMakeupDates], [USED_SATURDAY]);
   });
+
+  test('keeps searching later pairs after the group reaches its Saturday limit', () => {
+    const makeElectiveEvent = (pair: number, studentId: string): ScheduledEvent => ({
+      ...makeFixedEvent(pair),
+      studentIds: [studentId],
+    });
+    const demand: TeachingDemand = {
+      ...makeDemand('elective'),
+      studentIds: ['s2'],
+      hasLateSlotAuthorization: true,
+    };
+    const fixedEvents = [
+      makeElectiveEvent(1, 's2'),
+      makeElectiveEvent(2, 's2'),
+      makeElectiveEvent(3, 's2'),
+      makeElectiveEvent(4, 's2'),
+      makeElectiveEvent(6, 's1'),
+    ];
+    const context: SaturdayCompletionContext = {
+      units: [makeUnit(demand, 0)],
+      capacityGroups: [],
+      fixedEvents,
+      fixedIds: new Set(fixedEvents.map(({ id }) => id)),
+      confirmedUnavailability: [],
+      saturdayDates: [USED_SATURDAY],
+      sourceSaturdayDates: [],
+      maxAutomaticDates: 1,
+      events: [],
+      automaticMakeupDates: new Set([USED_SATURDAY]),
+      automaticMakeupDays: [],
+      orderedSourceDays: [],
+      missing: [demand],
+      stats: { statesExplored: 0, timedOut: false, startTime: Date.now(), timeoutMs: 10_000 },
+      getNewPrecedencePenalties: () => [],
+    };
+
+    assert.strictEqual(completeMissing(context, 0), true);
+    assert.deepStrictEqual(
+      context.events.map(({ pair }) => pair),
+      [6],
+    );
+  });
 });

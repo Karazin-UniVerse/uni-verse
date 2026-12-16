@@ -5,6 +5,7 @@ import {
   EUROPE_KYIV_VTIMEZONE,
   EXAM_PAIR_COUNT,
   ICS_FIELD_LABELS,
+  ICS_MAX_INTEGER,
   ICS_PRODID,
   ICS_UID_DOMAIN,
   TEACHING_TYPE_LABELS,
@@ -88,7 +89,7 @@ export function escapeIcsText(value: string): string {
 }
 
 export function sanitizeIcsUrl(url: string): string {
-  return isSafeMeetingUrl(url) ? url.trim() : '';
+  return isSafeMeetingUrl(url) ? new URL(url.trim()).href : '';
 }
 
 export function foldLine(line: string, maxOctets: number = DEFAULT_ICS_FOLD_LIMIT): string {
@@ -150,9 +151,10 @@ function resolveEventTimes(event: IcsCalendarEvent): { dtstart: string; dtend: s
       return null;
     }
 
+    // Explicit instants stay in UTC: a local time in the repeated autumn hour is ambiguous.
     return {
-      dtstart: formatLocalDateTime(event.start),
-      dtend: formatLocalDateTime(end),
+      dtstart: `DTSTART:${formatUtcDateTime(event.start)}`,
+      dtend: `DTEND:${formatUtcDateTime(end)}`,
     };
   }
 
@@ -182,8 +184,8 @@ function resolveEventTimes(event: IcsCalendarEvent): { dtstart: string; dtend: s
   }
 
   return {
-    dtstart: formatLocalDateTime(startResult.start),
-    dtend: formatLocalDateTime(endResult.end),
+    dtstart: `DTSTART;TZID=${TIMETABLE_TIME_ZONE}:${formatLocalDateTime(startResult.start)}`,
+    dtend: `DTEND;TZID=${TIMETABLE_TIME_ZONE}:${formatLocalDateTime(endResult.end)}`,
   };
 }
 
@@ -236,14 +238,16 @@ function formatIcsEvent(event: IcsCalendarEvent, dtstamp: string): string[] {
   const meetingUrl = event.meetingUrl ? sanitizeIcsUrl(event.meetingUrl) : '';
   const descriptionLines = buildEventDescription(event, meetingUrl);
   const rawSequence = event.sequence ?? 0;
-  const sequence = Number.isFinite(rawSequence) ? Math.max(0, Math.trunc(rawSequence)) : 0;
+  const sequence = Number.isFinite(rawSequence)
+    ? Math.min(ICS_MAX_INTEGER, Math.max(0, Math.trunc(rawSequence)))
+    : 0;
 
   const eventLines: string[] = [
     'BEGIN:VEVENT',
     `UID:${escapeIcsText(rawUid)}`,
     `DTSTAMP:${dtstamp}`,
-    `DTSTART;TZID=${TIMETABLE_TIME_ZONE}:${times.dtstart}`,
-    `DTEND;TZID=${TIMETABLE_TIME_ZONE}:${times.dtend}`,
+    times.dtstart,
+    times.dtend,
     `SUMMARY:${escapeIcsText(formatEventSummary(event))}`,
   ];
 
