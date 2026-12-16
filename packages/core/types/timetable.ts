@@ -359,9 +359,7 @@ export type CreateCurriculumPlanRequest = {
   isDraft?: boolean;
 };
 
-export type GenerateTimetableRequest = {
-  maxCandidates?: number;
-  timeoutMs?: number;
+export type GenerateTimetableRequest = GenerateTimetableOptions & {
   /** Short semesters: use as few extra Saturdays as possible, mixing classes of different weekdays. */
   compactSaturdays?: boolean;
 };

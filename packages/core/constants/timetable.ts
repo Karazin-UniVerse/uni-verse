@@ -221,8 +221,6 @@ export const MAX_ACADEMIC_HOURS = 400 as const;
 export const MAX_MEETING_URL_LENGTH = 2048 as const;
 export const MAX_SOLVER_CANDIDATES = 5 as const;
 export const MAX_SOLVER_TIMEOUT_MS = 10_000 as const;
-export const MIN_ENTRY_YEAR = 1990 as const;
-export const MAX_ENTRY_YEAR = 2100 as const;
 
 export const DEFAULT_MAX_CANDIDATES = 1 as const;
 export const DEFAULT_TIMEOUT_MS = 5000 as const;
