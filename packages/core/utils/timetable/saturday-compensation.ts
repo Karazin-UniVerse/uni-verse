@@ -8,7 +8,6 @@ import {
   MAX_STANDARD_PAIR,
   MID_PAIR_COST,
   MID_STANDARD_PAIR,
-  OCCUPANCY_KIND,
   SATURDAY_LATE_PENALTY_MULTIPLIER,
   SOURCE_DAYS_PER_SATURDAY,
   TIMETABLE_TEACHING_TYPE,
@@ -40,7 +39,6 @@ import {
 } from './calendar.ts';
 import {
   checkTimetableConflicts,
-  getDayOccupancies,
   hasSaturdayCapacityConflict,
   hasStudentIntersection,
   toEventSlots,
@@ -315,34 +313,6 @@ function hasCapacityForRemainingMissing(
   return true;
 }
 
-function hasEntityReachedSaturdayLimit(sameDay: ScheduledEvent[], event: ScheduledEvent): boolean {
-  for (const occupancy of getDayOccupancies(toEventSlots(sameDay), true)) {
-    if (occupancy.pairs.size < MAX_PAIRS_PER_SATURDAY) {
-      continue;
-    }
-
-    if (
-      event.teacherId !== undefined &&
-      occupancy.kind === OCCUPANCY_KIND.TEACHER &&
-      occupancy.id === event.teacherId
-    ) {
-      return true;
-    }
-
-    if (
-      occupancy.kind !== OCCUPANCY_KIND.TEACHER &&
-      sameDay.some(
-        (existing): boolean =>
-          occupancy.eventIds.has(existing.id) && hasStudentIntersection(event, existing),
-      )
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 /** Fast search-time overlap check (non-exam makeup events placed here span a single pair). */
 function hasEventPlacementOverlap(
   context: SaturdayCompletionContext,
@@ -413,15 +383,11 @@ function tryPlaceMissingOnDate({
       isMakeupSaturday: demand.isSaturdayOnly ? undefined : true,
     });
 
-    if (hasSaturdayCapacityConflict([...sameDay, event], context.fixedIds)) {
-      if (hasEntityReachedSaturdayLimit(sameDay, event)) {
-        break;
-      }
-
-      continue;
-    }
-
-    if (hasEventPlacementOverlap(context, event)) {
+    // A later pair may still fit: it can share an occupied pair with students of another elective.
+    if (
+      hasSaturdayCapacityConflict([...sameDay, event], context.fixedIds) ||
+      hasEventPlacementOverlap(context, event)
+    ) {
       continue;
     }
 

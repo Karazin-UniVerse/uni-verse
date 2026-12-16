@@ -43,6 +43,13 @@ describe('timetable-ics', () => {
         'https://meet.google.com/abc',
       );
     });
+
+    test('percent-encodes non-ASCII characters so URL holds a URI', () => {
+      assert.strictEqual(
+        sanitizeIcsUrl('https://example.com/пара'),
+        'https://example.com/%D0%BF%D0%B0%D1%80%D0%B0',
+      );
+    });
   });
 
   describe('foldLine', () => {
@@ -169,9 +176,37 @@ describe('timetable-ics', () => {
         now: fixedNow,
       });
 
-      assert.ok(ics.includes('DTSTART;TZID=Europe/Kyiv:20261005T101000\r\n'));
-      assert.ok(ics.includes('DTEND;TZID=Europe/Kyiv:20261005T113000\r\n'));
+      assert.ok(ics.includes('DTSTART:20261005T071000Z\r\n'));
+      assert.ok(ics.includes('DTEND:20261005T083000Z\r\n'));
       assert.ok(ics.includes('SUMMARY:Консультація перед іспитом\r\n'));
+    });
+
+    test('keeps explicit instants ordered across the repeated autumn hour', () => {
+      const ics = generateIcsCalendar({
+        events: [
+          {
+            id: 'dst-event',
+            disciplineTitle: 'Нічна подія',
+            start: new Date('2026-10-25T00:30:00Z'),
+            end: new Date('2026-10-25T01:10:00Z'),
+          },
+        ],
+        now: fixedNow,
+      });
+
+      assert.ok(ics.includes('DTSTART:20261025T003000Z\r\n'));
+      assert.ok(ics.includes('DTEND:20261025T011000Z\r\n'));
+    });
+
+    test('caps SEQUENCE at the RFC 5545 INTEGER maximum', () => {
+      const ics = generateIcsCalendar({
+        events: [
+          { id: 'seq', disciplineTitle: 'Seq', date: '2026-09-01', pair: 1, sequence: 1e21 },
+        ],
+        now: fixedNow,
+      });
+
+      assert.ok(ics.includes('SEQUENCE:2147483647\r\n'));
     });
 
     test('escapes commas, newlines, and quotes in SUMMARY and DESCRIPTION', () => {
