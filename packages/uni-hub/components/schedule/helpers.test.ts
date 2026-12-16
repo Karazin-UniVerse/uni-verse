@@ -264,7 +264,7 @@ describe('schedule helpers', () => {
       },
     ];
 
-    it('generates a valid iCalendar VCALENDAR string with escaped fields and Europe/Kyiv timezone', () => {
+    it('generates a valid iCalendar VCALENDAR string with escaped fields and UTC event times', () => {
       const ics = generateICSContent(sampleEvents);
 
       expect(ics).toContain('BEGIN:VCALENDAR');
@@ -273,8 +273,8 @@ describe('schedule helpers', () => {
       expect(ics).toContain('TZID:Europe/Kyiv');
       expect(ics).toContain('BEGIN:VEVENT');
       expect(ics).toContain('UID:test-event-1@timetable.universe.karazin.ua');
-      expect(ics).toContain('DTSTART;TZID=Europe/Kyiv:');
-      expect(ics).toContain('DTEND;TZID=Europe/Kyiv:');
+      expect(ics).toContain('DTSTART:20260201T083000Z');
+      expect(ics).toContain('DTEND:20260201T095000Z');
       expect(ics).toContain('SUMMARY:[Лекція] Math\\, Logic & AI\\; Lecture');
       expect(ics).toContain('LOCATION:Room 101\\, Building 2');
       expect(ics).toContain('END:VEVENT');
