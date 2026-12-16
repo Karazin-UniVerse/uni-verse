@@ -17,14 +17,12 @@ import {
 import {
   ACADEMIC_STUDY_FORM,
   DEGREE_LEVEL,
+  MAX_ENTRY_YEAR,
+  MIN_ENTRY_YEAR,
   type AcademicStudyForm,
   type DegreeLevel,
 } from '@universe/core/constants/academic-groups';
-import {
-  ACADEMIC_YEAR_PATTERN,
-  MAX_ENTRY_YEAR,
-  MIN_ENTRY_YEAR,
-} from '@universe/core/constants/timetable';
+import { ACADEMIC_YEAR_PATTERN } from '@universe/core/constants/timetable';
 import type { CreateAcademicGroupRequest } from '@universe/core/types/academic-groups';
 import { Trim } from './decorators';
 
