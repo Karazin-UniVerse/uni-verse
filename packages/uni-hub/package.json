@@ -40,7 +40,7 @@
     "@types/react-datepicker": "^7.0.0",
     "@types/react-dom": "^19",
     "eslint": "^10.16.0",
-    "eslint-config-next": "16.5.0",
+    "eslint-config-next": "16.5.1",
     "happy-dom": "^21.0.4",
     "typescript": "^6.0.3"
   }
