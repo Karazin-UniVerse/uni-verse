@@ -314,10 +314,7 @@ describe('DashboardShell', () => {
       { queryKey: ['opportunities'] },
       { throwOnError: true },
     );
-    expect(mockInvalidateQueries).toHaveBeenCalledWith(
-      { queryKey: ['timetable'] },
-      { throwOnError: true },
-    );
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['timetable'] });
     expect(mockRefresh).toHaveBeenCalled();
   });
 

@@ -35,7 +35,7 @@ export const ScheduleSubscribeDialog: React.FC<ScheduleSubscribeDialogProps> = (
 
   let content: React.ReactNode;
 
-  if (isLoadingToken) {
+  if (isLoadingToken || isRotatingToken) {
     content = <Spinner size="small" tip={formatMessage('schedule.loading')} />;
   } else if (error) {
     content = (
@@ -44,12 +44,7 @@ export const ScheduleSubscribeDialog: React.FC<ScheduleSubscribeDialogProps> = (
           {error}
         </p>
         <div>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={hasExistingToken ? onRotate : onRetry}
-            disabled={isRotatingToken}
-          >
+          <Button type="button" variant="secondary" onClick={hasExistingToken ? onRotate : onRetry}>
             {formatMessage('common.error.retry')}
           </Button>
         </div>
@@ -60,7 +55,7 @@ export const ScheduleSubscribeDialog: React.FC<ScheduleSubscribeDialogProps> = (
       <>
         <p className={dialog.hint}>{formatMessage('schedule.existingSubscriptionNotice')}</p>
         <div>
-          <Button type="button" onClick={onRotate} disabled={isRotatingToken}>
+          <Button type="button" onClick={onRotate}>
             {formatMessage('schedule.rotateFeedUrl')}
           </Button>
         </div>
@@ -72,7 +67,7 @@ export const ScheduleSubscribeDialog: React.FC<ScheduleSubscribeDialogProps> = (
         <TextInput
           readOnly
           value={feedUrl}
-          aria-label={formatMessage('schedule.subscribeTitle')}
+          aria-label={formatMessage('schedule.feedUrlLabel')}
           onFocus={(event) => event.target.select()}
         />
         <Button type="button" onClick={onCopy} disabled={!feedUrl}>

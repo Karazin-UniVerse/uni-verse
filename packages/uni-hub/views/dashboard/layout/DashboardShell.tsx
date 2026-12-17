@@ -130,7 +130,7 @@ export const DashboardShell: React.FC<{ children: React.ReactNode }> = ({ childr
 
     try {
       await invalidateOpportunities(queryClient, { throwOnError: true });
-      await invalidateTimetableAll(queryClient, { throwOnError: true });
+      await invalidateTimetableAll(queryClient);
       await dashboard.refresh();
     } catch {
       toast.error(formatMessage('dashboard.loadError'));
