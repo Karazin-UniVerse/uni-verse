@@ -3,12 +3,14 @@ import { Select, TextInput } from '@una';
 import { MAX_STUDY_SEMESTER } from '@core/constants/timetable';
 import { getSemesterOfYear } from '@core/utils/timetable/study-semester';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import type { CurriculumPlanFieldsProps } from './CurriculumPlanDialog.types';
+import type { CurriculumPlanFieldsProps, RequiredPlanField } from './CurriculumPlanDialog.types';
 import dialog from './dialog.module.scss';
 
 export const CurriculumPlanFields: React.FC<CurriculumPlanFieldsProps> = ({
   values,
   disabled,
+  invalidFields,
+  errorId,
   onChange,
 }) => {
   const { formatMessage } = useLanguage();
@@ -24,6 +26,17 @@ export const CurriculumPlanFields: React.FC<CurriculumPlanFieldsProps> = ({
       label: formatMessage('timetable.planSemesterOption', { semester: index + 1 }),
     })),
   ];
+  const validationProps = (
+    field: RequiredPlanField,
+  ): { name: RequiredPlanField; 'aria-invalid'?: true; 'aria-describedby'?: string } => {
+    const isInvalid = invalidFields.includes(field);
+
+    return {
+      name: field,
+      'aria-invalid': isInvalid || undefined,
+      'aria-describedby': isInvalid ? errorId : undefined,
+    };
+  };
 
   return (
     <div className={dialog.fields}>
@@ -31,6 +44,7 @@ export const CurriculumPlanFields: React.FC<CurriculumPlanFieldsProps> = ({
         {formatMessage('timetable.planTitle')}
         <TextInput
           id={`${baseId}-title`}
+          {...validationProps('title')}
           value={values.title}
           onChange={(event) => onChange({ title: event.target.value })}
           disabled={disabled}
@@ -40,6 +54,7 @@ export const CurriculumPlanFields: React.FC<CurriculumPlanFieldsProps> = ({
         {formatMessage('timetable.planFaculty')}
         <TextInput
           id={`${baseId}-faculty`}
+          {...validationProps('faculty')}
           value={values.faculty}
           onChange={(event) => onChange({ faculty: event.target.value })}
           disabled={disabled}
@@ -49,6 +64,7 @@ export const CurriculumPlanFields: React.FC<CurriculumPlanFieldsProps> = ({
         {formatMessage('timetable.planAcademicYear')}
         <TextInput
           id={`${baseId}-year`}
+          {...validationProps('academicYear')}
           value={values.academicYear}
           placeholder={formatMessage('timetable.planAcademicYearHint')}
           onChange={(event) => onChange({ academicYear: event.target.value })}
@@ -65,10 +81,13 @@ export const CurriculumPlanFields: React.FC<CurriculumPlanFieldsProps> = ({
           disabled={disabled || values.studySemester !== ''}
         />
       </label>
-      <label className={dialog.field} htmlFor={`${baseId}-study-semester`}>
-        {formatMessage('timetable.planStudySemester')}
+      <div className={dialog.field}>
+        <label htmlFor={`${baseId}-study-semester`}>
+          {formatMessage('timetable.planStudySemester')}
+        </label>
         <Select
           id={`${baseId}-study-semester`}
+          aria-describedby={`${baseId}-study-semester-hint`}
           value={values.studySemester}
           options={studySemesterOptions}
           onChange={(studySemester) =>
@@ -81,8 +100,10 @@ export const CurriculumPlanFields: React.FC<CurriculumPlanFieldsProps> = ({
           }
           disabled={disabled}
         />
-        <span className={dialog.hint}>{formatMessage('timetable.planStudySemesterHint')}</span>
-      </label>
+        <span id={`${baseId}-study-semester-hint`} className={dialog.hint}>
+          {formatMessage('timetable.planStudySemesterHint')}
+        </span>
+      </div>
     </div>
   );
 };

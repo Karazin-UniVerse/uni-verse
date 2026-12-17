@@ -93,7 +93,13 @@ describe('CurriculumPlanDialog', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Створити план' }));
 
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('2026/2027');
+    const alert = within(dialog).getByRole('alert');
+    const titleInput = within(dialog).getByRole('textbox', { name: 'Назва плану' });
+
+    expect(alert).toHaveTextContent('2026/2027');
+    expect(titleInput).toHaveAttribute('aria-invalid', 'true');
+    expect(titleInput).toHaveAttribute('aria-describedby', alert.id);
+    expect(titleInput).toHaveFocus();
     expect(createPlan).not.toHaveBeenCalled();
   });
 

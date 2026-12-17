@@ -471,7 +471,7 @@ export const en = {
   'timetable.viewMode': 'Schedule view',
   'timetable.viewWeek': 'Week',
   'timetable.viewDay': 'By day',
-  'timetable.dayClasses': '{day}, classes: {count}',
+  'timetable.dayClasses': '{shortDay} ({day}), classes: {count}',
   'timetable.dayEmpty': 'No classes on this day',
   'timetable.makeupDaysTitle': 'Makeup Saturdays',
   'timetable.makeupDayItem': '{date} — follows {weekday} ({parity}), source date {sourceDate}',

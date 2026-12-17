@@ -1,9 +1,10 @@
 import React from 'react';
-import { PAIR_SCHEDULE, SLOT_PREFERENCE } from '@core/constants/timetable';
+import { PAIR_SCHEDULE } from '@core/constants/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { PAIR_NUMBERS } from '@uni-hub/utils/timetable';
-import { DAY_LABEL_KEYS, getSlotPreference, PREVIEW_DAYS } from './helpers';
+import { DAY_LABEL_KEYS, getPreviewEventFlags, getSlotPreference, PREVIEW_DAYS } from './helpers';
 import { ScheduleEventCard } from './ScheduleEventCard';
+import { getPreferenceStateKey } from './slot-preferences';
 import type { ScheduleViewProps } from './SchedulePreview.types';
 import styles from './SchedulePreview.module.scss';
 
@@ -17,8 +18,16 @@ export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
   const { formatMessage } = useLanguage();
 
   return (
-    <section className={styles.weekGrid} aria-label={formatMessage('timetable.previewTitle')}>
+    <section
+      className={styles.weekGrid}
+      aria-label={formatMessage('timetable.previewTitle')}
+      // The grid scrolls sideways, so keyboard users must be able to focus it.
+      tabIndex={0}
+    >
       <table>
+        <caption className={styles.visuallyHidden}>
+          {formatMessage('timetable.previewTitle')}
+        </caption>
         <thead>
           <tr>
             <th scope="col">{formatMessage('timetable.pairHeader')}</th>
@@ -52,6 +61,11 @@ export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
                       data-preference={tone?.toLowerCase()}
                       className={`${styles.gridCell} ${tone ? styles[tone.toLowerCase()] : ''}`}
                     >
+                      {tone && (
+                        <span className={styles.visuallyHidden}>
+                          {formatMessage(getPreferenceStateKey(tone))}
+                        </span>
+                      )}
                       {slotEvents.length > 0 && (
                         <div className={styles.slotStack}>
                           {slotEvents.map((event) => (
@@ -61,14 +75,12 @@ export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
                               weekday={day}
                               academicGroups={academicGroups}
                               onAdjust={onAdjust}
-                              isDimmed={
-                                Boolean(highlightTeacherId) &&
-                                event.teacherId !== highlightTeacherId
-                              }
-                              isUndesirable={
-                                getSlotPreference(preferences, event.teacherId, slotKey) ===
-                                SLOT_PREFERENCE.UNDESIRABLE
-                              }
+                              {...getPreviewEventFlags({
+                                event,
+                                slotKey,
+                                preferences,
+                                highlightTeacherId,
+                              })}
                             />
                           ))}
                         </div>

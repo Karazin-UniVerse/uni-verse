@@ -99,7 +99,6 @@
   border: 1px solid var(--border-color);
   border-radius: var(--border-radius-medium);
   background: var(--bg-surface);
-  -webkit-overflow-scrolling: touch;
 
   &:focus-visible {
     outline: var(--focus-ring-width) solid var(--focus-ring-color);
@@ -394,4 +393,15 @@
   border-right-color: var(--error-color);
   border-bottom-color: var(--error-color);
   background: color-mix(in srgb, var(--event-accent) 6%, var(--bg-surface));
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

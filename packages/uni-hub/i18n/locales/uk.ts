@@ -471,7 +471,7 @@ export const uk = {
   'timetable.viewMode': 'Вигляд розкладу',
   'timetable.viewWeek': 'Тиждень',
   'timetable.viewDay': 'За днями',
-  'timetable.dayClasses': '{day}, занять: {count}',
+  'timetable.dayClasses': '{shortDay} ({day}), занять: {count}',
   'timetable.dayEmpty': 'На цей день занять немає',
   'timetable.makeupDaysTitle': 'Суботи відпрацювань',
   'timetable.makeupDayItem': '{date} — за {weekday} ({parity}), початковий день {sourceDate}',

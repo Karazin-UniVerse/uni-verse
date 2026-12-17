@@ -31,12 +31,12 @@ export const ScheduleEventCard: React.FC<ScheduleEventCardProps> = ({
   const meetingUrl = isSafeMeetingUrl(event.meetingUrl) ? event.meetingUrl : null;
 
   return (
-    <article
+    <div
       className={`${styles.eventCard} ${styles[typeKey]} ${isDimmed ? styles.dimmed : ''} ${
         isUndesirable ? styles.undesirable : ''
       }`}
     >
-      <header className={styles.eventHeader}>
+      <div className={styles.eventHeader}>
         <span className={styles.typeLabel}>
           {getTeachingTypeLabel(event.teachingType, formatMessage)}
         </span>
@@ -54,15 +54,20 @@ export const ScheduleEventCard: React.FC<ScheduleEventCardProps> = ({
             <SlidersHorizontal size={14} aria-hidden="true" />
           </Button>
         )}
-      </header>
-      <h5 className={styles.eventTitle}>{event.disciplineTitle}</h5>
+      </div>
+      <strong className={styles.eventTitle}>{event.disciplineTitle}</strong>
       {isUndesirable && (
         <span className={styles.warning}>{formatMessage('timetable.slotUndesirableWarning')}</span>
       )}
       {(targetBadges.length > 0 || event.isSaturdayOnly) && (
         <div className={styles.eventBadges}>
-          {targetBadges.map((badge) => (
-            <Tag key={badge} size="small" tone="neutral" className={styles.eventBadge}>
+          {targetBadges.map((badge, index) => (
+            <Tag
+              key={`${index}-${badge}`}
+              size="small"
+              tone="neutral"
+              className={styles.eventBadge}
+            >
               {badge}
             </Tag>
           ))}
@@ -84,6 +89,6 @@ export const ScheduleEventCard: React.FC<ScheduleEventCardProps> = ({
           <ExternalLink size={12} aria-hidden="true" /> {formatMessage('timetable.onlineLink')}
         </a>
       )}
-    </article>
+    </div>
   );
 };
