@@ -55,11 +55,14 @@ export const ModerationQueueTab: React.FC<ModerationQueueTabProps> = ({
                     <span className={styles.submissionDate}>
                       <Calendar size={12} />
                       {formatMessage('opportunities.moderation.submittedOn', {
-                        date: new Date(item.createdAt).toLocaleDateString(localeTag, {
-                          day: 'numeric',
-                          month: 'long',
-                          year: 'numeric',
-                        }),
+                        date: new Date(item.submittedAt ?? item.createdAt).toLocaleDateString(
+                          localeTag,
+                          {
+                            day: 'numeric',
+                            month: 'long',
+                            year: 'numeric',
+                          },
+                        ),
                       })}
                     </span>
                   </div>

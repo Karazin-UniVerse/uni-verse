@@ -3,6 +3,7 @@ import {
   INestApplication,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
@@ -30,6 +31,12 @@ describe('OpportunitiesController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [OpportunitiesController],
       providers: [
+        {
+          provide: ConfigService,
+          useValue: {
+            get: jest.fn(),
+          },
+        },
         {
           provide: OpportunitiesService,
           useValue: {
@@ -458,6 +465,7 @@ describe('OpportunitiesController', () => {
 describe('OpportunitiesController HTTP authentication', () => {
   let app: INestApplication<App>;
   let jwtService: JwtService;
+  let configService: ConfigService;
 
   const originalEnv: Record<string, string | undefined> = {};
   const mockOpportunitiesService = {
@@ -481,13 +489,19 @@ describe('OpportunitiesController HTTP authentication', () => {
   };
 
   beforeAll(async () => {
-    for (const key of ['AT_SECRET', 'RT_SECRET', 'MOODLE_BASEURL']) {
+    for (const key of [
+      'AT_SECRET',
+      'RT_SECRET',
+      'MOODLE_BASEURL',
+      'FEATURE_OPPORTUNITIES',
+    ]) {
       originalEnv[key] = process.env[key];
     }
 
     process.env.AT_SECRET = 'opportunities-auth-test-at-secret-1234567890';
     process.env.RT_SECRET = 'opportunities-auth-test-rt-secret-1234567890';
     process.env.MOODLE_BASEURL = 'https://moodle.karazin.ua';
+    process.env.FEATURE_OPPORTUNITIES = 'true';
 
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -504,6 +518,7 @@ describe('OpportunitiesController HTTP authentication', () => {
     await app.init();
 
     jwtService = moduleFixture.get(JwtService);
+    configService = moduleFixture.get(ConfigService);
   });
 
   afterAll(async () => {
@@ -560,6 +575,39 @@ describe('OpportunitiesController HTTP authentication', () => {
         .expect(CACHE_CONTROL_HEADER, PRIVATE_CACHE_CONTROL);
 
       expect(mockOpportunitiesService[method]).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    { path: '/opportunities', method: 'findAll' as const },
+    { path: '/opportunities/opp1', method: 'getDetails' as const },
+  ])(
+    'returns 404 for authenticated GET $path when FEATURE_OPPORTUNITIES is disabled',
+    async ({ path, method }) => {
+      const token = await jwtService.signAsync(
+        {
+          sub: 'student-1',
+          email: 'student@karazin.ua',
+          roles: ['MOODLE_STUDENT'],
+        },
+        { secret: process.env.AT_SECRET },
+      );
+      const getSpy = jest
+        .spyOn(configService, 'get')
+        .mockImplementation((key: string) =>
+          key === 'FEATURE_OPPORTUNITIES' ? 'false' : process.env[key],
+        );
+
+      try {
+        await request(app.getHttpServer())
+          .get(path)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(404);
+
+        expect(mockOpportunitiesService[method]).not.toHaveBeenCalled();
+      } finally {
+        getSpy.mockRestore();
+      }
     },
   );
 });

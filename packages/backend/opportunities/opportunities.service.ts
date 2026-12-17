@@ -612,6 +612,7 @@ export class OpportunitiesService {
         data: {
           status,
           moderationComment: null,
+          submittedAt: new Date(),
         },
       });
     } catch (error) {

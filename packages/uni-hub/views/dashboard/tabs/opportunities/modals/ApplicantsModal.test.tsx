@@ -324,4 +324,62 @@ describe('ApplicantsModal component', () => {
     expect(contactsContainer).toHaveTextContent('olena@karazin.ua');
     expect(contactsContainer).toHaveTextContent('@olena_tg');
   });
+
+  it.each([
+    ['Прийняти', 'Прийняти кандидата', 'ACCEPTED', 'Вітаємо! Напишіть у Telegram.'],
+    ['Відхилити', 'Відхилити кандидата', 'REJECTED', 'На жаль, позиція вже закрита.'],
+  ] as const)(
+    'should forward trimmed owner comment when confirming %s',
+    async (buttonName, dialogName, status, commentText) => {
+      const user = userEvent.setup();
+      const onUpdateStatus = vi.fn();
+
+      renderApplicantsModal({ onUpdateStatus });
+
+      await user.click(screen.getAllByRole('button', { name: buttonName })[0]);
+
+      const confirmDialog = screen.getByRole('dialog', { name: dialogName });
+      const commentField = within(confirmDialog).getByLabelText(
+        'Коментар для кандидата (необовʼязково)',
+      );
+
+      await user.type(commentField, `  ${commentText}  `);
+      await user.click(within(confirmDialog).getByRole('button', { name: buttonName }));
+
+      expect(onUpdateStatus).toHaveBeenCalledTimes(1);
+      expect(onUpdateStatus).toHaveBeenCalledWith(mockApplications[0], status, commentText);
+    },
+  );
+
+  it('should omit comment when only whitespace is entered and clear it on cancel', async () => {
+    const user = userEvent.setup();
+    const onUpdateStatus = vi.fn();
+
+    renderApplicantsModal({ onUpdateStatus });
+
+    await user.click(screen.getAllByRole('button', { name: 'Прийняти' })[0]);
+
+    const firstDialog = screen.getByRole('dialog', { name: 'Прийняти кандидата' });
+    const firstCommentField = within(firstDialog).getByLabelText(
+      'Коментар для кандидата (необовʼязково)',
+    );
+
+    await user.type(firstCommentField, 'Тимчасовий коментар');
+    await user.click(within(firstDialog).getByRole('button', { name: 'Скасувати' }));
+
+    await user.click(screen.getAllByRole('button', { name: 'Відхилити' })[0]);
+
+    const secondDialog = screen.getByRole('dialog', { name: 'Відхилити кандидата' });
+    const secondCommentField = within(secondDialog).getByLabelText(
+      'Коментар для кандидата (необовʼязково)',
+    );
+
+    expect(secondCommentField).toHaveValue('');
+
+    await user.type(secondCommentField, '   ');
+    await user.click(within(secondDialog).getByRole('button', { name: 'Відхилити' }));
+
+    expect(onUpdateStatus).toHaveBeenCalledTimes(1);
+    expect(onUpdateStatus).toHaveBeenCalledWith(mockApplications[0], 'REJECTED');
+  });
 });

@@ -49,6 +49,7 @@ const publishedOpportunity: Opportunity = {
   moderationComment: null,
   moderationContentHash: null,
   tags: [],
+  submittedAt: null,
   publishedAt: new Date('2026-10-01T10:00:00Z'),
   publishedTitle: null,
   publishedPaymentType: null,
@@ -538,6 +539,7 @@ describe('OpportunitiesService', () => {
           title: 'new',
           status: 'READY_FOR_REVIEW',
           moderationComment: null,
+          submittedAt: expect.any(Date),
           publishedTitle: 'old',
           publishedPaymentType: 'UNPAID',
         },
@@ -1810,7 +1812,11 @@ describe('OpportunitiesService', () => {
 
       expect(prisma.opportunity.update).toHaveBeenCalledWith({
         where: { id: '1' },
-        data: { status: 'READY_FOR_REVIEW', moderationComment: null },
+        data: {
+          status: 'READY_FOR_REVIEW',
+          moderationComment: null,
+          submittedAt: expect.any(Date),
+        },
       });
       expect(prisma.user.findMany).toHaveBeenCalledWith({
         where: {

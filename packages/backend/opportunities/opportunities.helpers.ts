@@ -54,6 +54,7 @@ export function buildOpportunityUpdateData(
   if (opportunity.status === OpportunityStatus.PUBLISHED && hasContentChanges) {
     data.status = OpportunityStatus.READY_FOR_REVIEW;
     data.moderationComment = null;
+    data.submittedAt = new Date();
 
     if (!opportunity.publishedTitle) {
       data.publishedTitle = opportunity.title;
