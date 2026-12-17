@@ -47,7 +47,7 @@ describe('WorkloadTableRow', () => {
       ),
     );
 
-    const hoursInput = screen.getByLabelText('Hours');
+    const hoursInput = screen.getByLabelText(/^Hours: /);
 
     fireEvent.change(hoursInput, { target: { value: '32.5' } });
 

@@ -89,17 +89,33 @@ export const WorkloadTable: React.FC<WorkloadTableProps> = ({
       disabled={disabled}
     >
       <div className={styles.tableInner}>
-        <table className={styles.workloadTable}>
-          <thead className={styles.tableHead}>
-            <tr>
-              <th scope="col">{formatMessage('timetable.teachingType')}</th>
-              <th scope="col">{formatMessage('timetable.groupOrStream')}</th>
-              <th scope="col">{formatMessage('timetable.subgroup')}</th>
-              <th scope="col">{formatMessage('timetable.hours')}</th>
-              <th scope="col">{formatMessage('timetable.teacher')}</th>
-              <th scope="col">{formatMessage('timetable.saturdayOnly')}</th>
-              <th scope="col">{formatMessage('timetable.lateSlotAuth')}</th>
-              <th scope="col">{formatMessage('timetable.actions')}</th>
+        <table className={styles.workloadTable} role="table">
+          <thead className={styles.tableHead} role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                {formatMessage('timetable.teachingType')}
+              </th>
+              <th scope="col" role="columnheader">
+                {formatMessage('timetable.groupOrStream')}
+              </th>
+              <th scope="col" role="columnheader">
+                {formatMessage('timetable.subgroup')}
+              </th>
+              <th scope="col" role="columnheader">
+                {formatMessage('timetable.hours')}
+              </th>
+              <th scope="col" role="columnheader">
+                {formatMessage('timetable.teacher')}
+              </th>
+              <th scope="col" role="columnheader">
+                {formatMessage('timetable.saturdayOnly')}
+              </th>
+              <th scope="col" role="columnheader">
+                {formatMessage('timetable.lateSlotAuth')}
+              </th>
+              <th scope="col" role="columnheader">
+                {formatMessage('timetable.actions')}
+              </th>
             </tr>
           </thead>
           {workloadGroups.map((group) => {
@@ -107,9 +123,9 @@ export const WorkloadTable: React.FC<WorkloadTableProps> = ({
             const label = group.title || formatMessage('timetable.disciplineTitle');
 
             return (
-              <tbody key={group.key} className={styles.workloadGroup}>
-                <tr className={styles.groupHeaderRow}>
-                  <th colSpan={8} scope="rowgroup">
+              <tbody key={group.key} className={styles.workloadGroup} role="rowgroup">
+                <tr className={styles.groupHeaderRow} role="row">
+                  <td colSpan={8} role="cell">
                     <div className={styles.groupHeader}>
                       <Button
                         type="button"
@@ -139,7 +155,13 @@ export const WorkloadTable: React.FC<WorkloadTableProps> = ({
                           )
                         }
                         placeholder={formatMessage('timetable.disciplineTitle')}
-                        aria-label={formatMessage('timetable.disciplineTitle')}
+                        aria-label={
+                          group.title
+                            ? formatMessage('timetable.disciplineTitleFor', {
+                                discipline: group.title,
+                              })
+                            : formatMessage('timetable.disciplineTitle')
+                        }
                       />
                       <Tag>{group.rows.length}</Tag>
                       <Button
@@ -155,7 +177,7 @@ export const WorkloadTable: React.FC<WorkloadTableProps> = ({
                         <Plus size={14} aria-hidden="true" />
                       </Button>
                     </div>
-                  </th>
+                  </td>
                 </tr>
                 {!isCollapsed &&
                   group.rows.map((row) => (

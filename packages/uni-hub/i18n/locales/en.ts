@@ -367,6 +367,8 @@ export const en = {
   'timetable.lateSlotAuth': 'Late slots',
   'timetable.actions': 'Actions',
   'timetable.deleteRow': 'Delete: {discipline}',
+  'timetable.rowField': '{field}: {discipline}',
+  'timetable.disciplineTitleFor': 'Discipline title: {discipline}',
   'timetable.saturdayOnlyRow': 'Saturday only: {discipline}',
   'timetable.lateSlotAuthRow': 'Late slots: {discipline}',
   'timetable.generateDraft': 'Generate timetable',

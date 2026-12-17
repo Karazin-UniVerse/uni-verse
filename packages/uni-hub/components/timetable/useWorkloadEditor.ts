@@ -330,14 +330,8 @@ export function useWorkloadEditor({
   }, [persist]);
 
   const clear = useCallback((): void => {
-    setDraftState({
-      planId,
-      rows: [],
-      dirtyRowIds: EMPTY_IDS,
-      deletedRowIds: EMPTY_IDS,
-      tempRowIds: EMPTY_IDS,
-    });
-  }, [planId]);
+    setDraftState(createFreshDraft(planId, initialWorkload));
+  }, [initialWorkload, planId]);
 
   const { refetch: refetchAssignments } = assignmentsQuery;
   const refetch = useCallback(async (): Promise<void> => {
@@ -345,17 +339,19 @@ export function useWorkloadEditor({
   }, [refetchAssignments]);
 
   const isLoadFailed = Boolean(planId.trim()) && !initialWorkload && assignmentsQuery.isError;
+  const isLoading =
+    groupsQuery.isLoading ||
+    (Boolean(planId.trim()) && !initialWorkload && assignmentsQuery.isLoading);
 
   return {
     workload,
     academicGroups,
-    isLoading:
-      groupsQuery.isLoading ||
-      (Boolean(planId.trim()) && !initialWorkload && assignmentsQuery.isLoading),
+    isLoading,
     isSaving: saveMutation.isPending,
     isLoadFailed,
     hasUnsavedChanges: activeDraft.deletedRowIds.size > 0 || activeDraft.dirtyRowIds.size > 0,
-    canAddRow: academicGroups.length > 0 || streams.length > 0,
+    // A row added before the assignments load would replace them with a one-row draft.
+    canAddRow: !isLoading && (academicGroups.length > 0 || streams.length > 0),
     groupsQuery,
     refetch,
     addRow,

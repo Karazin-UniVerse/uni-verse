@@ -46,7 +46,7 @@ export const WorkloadSection: React.FC<WorkloadSectionProps> = ({
       <WorkloadActions
         isAddDisabled={isBusy || !editor.canAddRow}
         isGenerating={isGenerating}
-        isSaveDisabled={isBusy || !planId || editor.isLoadFailed}
+        isSaveDisabled={isBusy || !planId || editor.isLoadFailed || !editor.hasUnsavedChanges}
         isGenerateDisabled={isBusy || !planId || !calendarReady || editor.isLoadFailed}
         showCompactSaturdays={isShortSemester}
         compactSaturdays={compactSaturdays}
