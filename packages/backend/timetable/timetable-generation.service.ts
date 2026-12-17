@@ -660,7 +660,6 @@ export class TimetableGenerationService {
         {
           conflictMessage:
             'Timetable changed concurrently; retry generating drafts',
-          timeout: 15_000,
         },
       );
 
