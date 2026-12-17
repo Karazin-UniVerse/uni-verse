@@ -484,6 +484,8 @@ export const uk = {
   'opportunities.toast.statusUpdateError': 'Помилка оновлення статусу',
   'opportunities.confirm.withdraw':
     'Ви впевнені, що бажаєте відкликати свій відгук? Відкликати та подати відгук наново на одну можливість можна не більше {limit} разів.',
+  'opportunities.confirm.withdrawLast':
+    'Ви впевнені, що бажаєте відкликати свій відгук? Це остання можливість відкликати його — після повторної подачі відкликати відгук більше не вдасться.',
   'opportunities.confirm.withdrawTitle': 'Відкликання відгуку',
   'opportunities.confirm.withdrawConfirm': 'Відкликати',
   'opportunities.confirm.acceptTitle': 'Прийняти кандидата',

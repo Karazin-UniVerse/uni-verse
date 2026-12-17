@@ -11,6 +11,7 @@ function getCandidateFooterButton({
   canApply,
   onOpenApply,
   applyText,
+  applyDisabledText,
   acceptsApplications,
   applicationsClosedText,
 }: Pick<
@@ -19,11 +20,20 @@ function getCandidateFooterButton({
   | 'canApply'
   | 'onOpenApply'
   | 'applyText'
+  | 'applyDisabledText'
   | 'acceptsApplications'
   | 'applicationsClosedText'
 >): React.ReactNode {
   if (isOwner) {
     return null;
+  }
+
+  if (applyDisabledText) {
+    return (
+      <Button variant="secondary" disabled>
+        {applyDisabledText}
+      </Button>
+    );
   }
 
   if (canApply && onOpenApply) {
@@ -71,6 +81,7 @@ export const OpportunityDetail: React.FC<OpportunityDetailProps> = ({
   moderationCommentTitle,
   manageTitle,
   applicationsClosedText,
+  applyDisabledText,
   applyText,
   onOpenApply,
   onOpenApplicants,
@@ -94,6 +105,7 @@ export const OpportunityDetail: React.FC<OpportunityDetailProps> = ({
     canApply,
     onOpenApply,
     applyText,
+    applyDisabledText,
     acceptsApplications,
     applicationsClosedText,
   });

@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { ConfirmModal } from '@ui';
 import type { Opportunity } from '@core/types/opportunities';
 import { OPPORTUNITY_STATUS } from '@core/constants/opportunities';
 import { ROLE } from '@core/constants/roles';
+import { hasReachedApplicationReapplyLimit } from '@core/utils/opportunities';
 import { useCurrentUser } from '@uni-hub/hooks/useCurrentUser';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { ROUTE } from '../../routes';
@@ -23,6 +25,7 @@ import { FavoriteToggleButton } from './components/FavoriteToggleButton';
 import { canToggleFavorite } from './helpers';
 import { hasLoadFailed } from '@uni-hub/queries/load-state';
 import { useFavorites } from './hooks/useFavorites';
+import { myApplicationsQueryOptions } from './queries';
 
 export interface OpportunityDetailContentProps {
   opportunity: Opportunity;
@@ -41,6 +44,19 @@ export const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> =
   const canFavorite =
     opportunity.status === OPPORTUNITY_STATUS.PUBLISHED &&
     canToggleFavorite(opportunity, currentUser.userId);
+  const myApplicationsQuery = useQuery({
+    ...myApplicationsQueryOptions,
+    enabled:
+      Boolean(currentUser.userId) &&
+      currentUser.userId !== opportunity.ownerId &&
+      opportunity.status === OPPORTUNITY_STATUS.PUBLISHED,
+  });
+  const existingApplication = myApplicationsQuery.data?.find(
+    (application) => application.opportunityId === opportunity.id,
+  );
+  const hasReachedReapplyLimit = hasReachedApplicationReapplyLimit(
+    existingApplication?.reapplyCount,
+  );
   const favorites = useFavorites(canFavorite);
   const isFavorite = favorites.savedIds.has(opportunity.id);
   const favoriteDisabled =
@@ -89,6 +105,7 @@ export const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> =
         onDelete={() => setDeleteConfirmOpen(true)}
         onOpenApply={() => apply.setIsApplyOpen(true)}
         onOpenApplicants={() => applicants.open(opportunity)}
+        hasReachedReapplyLimit={hasReachedReapplyLimit}
         favoriteAction={
           canFavorite ? (
             <FavoriteToggleButton

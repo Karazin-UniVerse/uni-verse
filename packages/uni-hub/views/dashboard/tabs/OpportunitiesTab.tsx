@@ -100,6 +100,17 @@ export const OpportunitiesTab: React.FC = () => {
       : []),
   ];
 
+  const applicationToWithdraw = data.myApplications.items.find(
+    (application) => application.id === withdrawal.withdrawApplicationId,
+  );
+  const isLastWithdrawal =
+    (applicationToWithdraw?.reapplyCount ?? 0) === MAX_APPLICATION_REAPPLIES - 1;
+  const withdrawConfirmMessage = isLastWithdrawal
+    ? formatMessage('opportunities.confirm.withdrawLast')
+    : formatMessage('opportunities.confirm.withdraw', {
+        limit: MAX_APPLICATION_REAPPLIES,
+      });
+
   return (
     <div className={styles.container}>
       {/* Top Segmented Navigation & Action */}
@@ -227,9 +238,7 @@ export const OpportunitiesTab: React.FC = () => {
         onClose={() => withdrawal.setWithdrawApplicationId(null)}
         onConfirm={withdrawal.handleWithdraw}
         title={formatMessage('opportunities.confirm.withdrawTitle')}
-        message={formatMessage('opportunities.confirm.withdraw', {
-          limit: MAX_APPLICATION_REAPPLIES,
-        })}
+        message={withdrawConfirmMessage}
         cancelLabel={formatMessage('common.cancel')}
         confirmLabel={formatMessage('opportunities.confirm.withdrawConfirm')}
         closeLabel={formatMessage('modal.close')}

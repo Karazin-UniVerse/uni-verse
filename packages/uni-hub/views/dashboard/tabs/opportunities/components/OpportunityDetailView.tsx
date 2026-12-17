@@ -3,7 +3,11 @@
 import React from 'react';
 import { OpportunityDetail } from '@ui';
 import type { Opportunity } from '@core/types/opportunities';
-import { OPPORTUNITY_STATUS } from '@core/constants/opportunities';
+import {
+  MAX_APPLICATION_REAPPLIES,
+  OPPORTUNITY_ERROR,
+  OPPORTUNITY_STATUS,
+} from '@core/constants/opportunities';
 import { isRecruitmentPhase } from '@core/utils/opportunities';
 import { useLanguage, type FormatMessage } from '@uni-hub/i18n/LanguageContext';
 import { OpportunityStatusBadge } from './OpportunityStatusBadge';
@@ -20,6 +24,7 @@ export interface OpportunityDetailViewProps {
   onEdit?: (opportunity: Opportunity) => void;
   onDelete?: () => void;
   favoriteAction?: React.ReactNode;
+  hasReachedReapplyLimit?: boolean;
 }
 
 function getPaymentTagText(opportunity: Opportunity, formatMessage: FormatMessage): string {
@@ -77,6 +82,7 @@ export const OpportunityDetailView: React.FC<OpportunityDetailViewProps> = ({
   onEdit,
   onDelete,
   favoriteAction,
+  hasReachedReapplyLimit = false,
 }) => {
   const { formatMessage, language } = useLanguage();
 
@@ -96,7 +102,14 @@ export const OpportunityDetailView: React.FC<OpportunityDetailViewProps> = ({
   const paymentTagText = getPaymentTagText(opportunity, formatMessage);
   const lifecycleTagText = getLifecycleTagText(opportunity, formatMessage);
   const organizerName = getOrganizerName(opportunity, formatMessage);
-  const canApply = canApplyOpportunity(opportunity, isOwner);
+  const isEligibleToApply = canApplyOpportunity(opportunity, isOwner);
+  const canApply = isEligibleToApply && !hasReachedReapplyLimit;
+  const applyDisabledText =
+    isEligibleToApply && hasReachedReapplyLimit
+      ? formatMessage(OPPORTUNITY_ERROR.REAPPLY_LIMIT_REACHED, {
+          limit: MAX_APPLICATION_REAPPLIES,
+        })
+      : undefined;
   const tagNames = opportunity.tags?.map((tag) => getOpportunityTagLabel(tag, formatMessage));
 
   return (
@@ -141,6 +154,7 @@ export const OpportunityDetailView: React.FC<OpportunityDetailViewProps> = ({
       manageTitle={formatMessage('opportunities.detailModal.manageTitle')}
       acceptsApplications={opportunity.acceptsApplications !== false}
       applicationsClosedText={formatMessage('opportunities.detailModal.applicationsClosed')}
+      applyDisabledText={applyDisabledText}
       canApply={canApply}
       applyText={formatMessage('opportunities.detailModal.apply')}
       onOpenApply={onOpenApply}

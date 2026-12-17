@@ -114,4 +114,21 @@ describe('OpportunityDetail Component', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
+
+  it('should render disabled button with applyDisabledText when candidate cannot reapply', () => {
+    render(
+      <OpportunityDetail
+        {...defaultProps}
+        isOwner={false}
+        canApply={false}
+        applyDisabledText="Reapply limit reached"
+      />,
+    );
+
+    const disabledBtn = screen.getByRole('button', { name: 'Reapply limit reached' });
+
+    expect(disabledBtn).toBeInTheDocument();
+    expect(disabledBtn).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Apply now' })).not.toBeInTheDocument();
+  });
 });
