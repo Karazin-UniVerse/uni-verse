@@ -7,11 +7,7 @@ import type {
 } from '@core/types/timetable';
 
 export type PreviewEvent = ScheduledEvent & {
-  weekday?: number;
-  dayOfWeek?: number;
   teacherName?: string;
-  groupCode?: string;
-  groupCodes?: string[];
   subgroupName?: string;
   streamName?: string;
   meetingUrl?: string | null;

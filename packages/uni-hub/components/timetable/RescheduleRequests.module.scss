@@ -12,11 +12,19 @@
   border: 1px solid var(--border-color);
   border-radius: var(--border-radius-medium);
   overflow-wrap: anywhere;
+}
 
-  ul {
-    max-height: 16rem;
-    overflow: auto;
-  }
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
 }
 
 .actions {
@@ -24,6 +32,15 @@
   flex-wrap: wrap;
   align-items: end;
   gap: var(--space-12);
+
+  .rejectGroup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-12);
+    min-width: 0;
+    flex: 1;
+  }
 
   label {
     display: grid;
