@@ -77,6 +77,7 @@ describe('TimetableAssignmentsService', () => {
       where: { id: 'assignment-1', deletedAt: null },
       data: { deletedAt: expect.any(Date) },
     });
+    expect(mockPrisma.$executeRaw).toHaveBeenCalledTimes(2);
   });
 
   it('queries plan and teacher lists with deletedAt: null and TEACHER_SAFE_SELECT', async () => {

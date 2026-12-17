@@ -95,6 +95,18 @@ async function assertInstructor(
   }
 }
 
+function assertHasParticipant({
+  groupId,
+  subgroupId,
+  streamId,
+}: Partial<ResolvedTargets>): void {
+  if (!groupId && !subgroupId && !streamId) {
+    throw new BadRequestException(
+      'Teaching assignment must specify at least one of groupId, subgroupId, or streamId',
+    );
+  }
+}
+
 function assertExclusiveParticipants(
   groupId: string | null | undefined,
   subgroupId: string | null | undefined,
@@ -139,11 +151,11 @@ async function resolveUpdateTargets(
     groupId: nextGroupId,
   });
 
-  if (!nextGroupId && !nextSubgroupId && !nextStreamId) {
-    throw new BadRequestException(
-      'Teaching assignment must specify at least one of groupId, subgroupId, or streamId',
-    );
-  }
+  assertHasParticipant({
+    groupId: nextGroupId,
+    subgroupId: nextSubgroupId,
+    streamId: nextStreamId,
+  });
 
   return {
     groupId: nextGroupId,
@@ -204,46 +216,51 @@ export class TimetableAssignmentsService {
   async createTeachingAssignment(
     dto: CreateTeachingAssignmentDto,
   ): Promise<TeachingAssignmentResponse> {
-    if (!dto.groupId && !dto.subgroupId && !dto.streamId) {
-      throw new BadRequestException(
-        'Teaching assignment must specify at least one of groupId, subgroupId, or streamId',
-      );
-    }
-
+    assertHasParticipant(dto);
     assertExclusiveParticipants(dto.groupId, dto.subgroupId, dto.streamId);
 
-    await assertActiveCurriculumPlan(this.prisma, dto.curriculumPlanId);
+    return runSerializableTransaction(
+      this.prisma,
+      async (tx) => {
+        await lockTimetableWrites(tx);
+        await assertActiveCurriculumPlan(tx, dto.curriculumPlanId);
 
-    if (dto.teacherId) {
-      await assertInstructor(this.prisma, dto.teacherId);
-    }
+        if (dto.teacherId) {
+          await assertInstructor(tx, dto.teacherId);
+        }
 
-    const resolvedGroupId = await resolveSubgroupTarget({
-      db: this.prisma,
-      subgroupId: dto.subgroupId,
-      groupId: dto.groupId,
-    });
+        const resolvedGroupId = await resolveSubgroupTarget({
+          db: tx,
+          subgroupId: dto.subgroupId,
+          groupId: dto.groupId,
+        });
 
-    const created = await this.prisma.teachingAssignment
-      .create({
-        data: {
-          curriculumPlanId: dto.curriculumPlanId,
-          disciplineTitle: dto.disciplineTitle,
-          teachingType: dto.teachingType,
-          academicHours: dto.academicHours,
-          teacherId: dto.teacherId ?? null,
-          groupId: resolvedGroupId,
-          subgroupId: dto.subgroupId ?? null,
-          streamId: dto.streamId ?? null,
-          isSaturdayOnly: dto.isSaturdayOnly ?? false,
-          hasLateSlotAuthorization: dto.hasLateSlotAuthorization ?? false,
-          meetingUrl: dto.meetingUrl ?? null,
-        },
-        include: TEACHING_ASSIGNMENT_INCLUDE,
-      })
-      .catch(rethrowMissingReference);
+        const created = await tx.teachingAssignment
+          .create({
+            data: {
+              curriculumPlanId: dto.curriculumPlanId,
+              disciplineTitle: dto.disciplineTitle,
+              teachingType: dto.teachingType,
+              academicHours: dto.academicHours,
+              teacherId: dto.teacherId ?? null,
+              groupId: resolvedGroupId,
+              subgroupId: dto.subgroupId ?? null,
+              streamId: dto.streamId ?? null,
+              isSaturdayOnly: dto.isSaturdayOnly ?? false,
+              hasLateSlotAuthorization: dto.hasLateSlotAuthorization ?? false,
+              meetingUrl: dto.meetingUrl ?? null,
+            },
+            include: TEACHING_ASSIGNMENT_INCLUDE,
+          })
+          .catch(rethrowMissingReference);
 
-    return toTeachingAssignmentResponse(created);
+        return toTeachingAssignmentResponse(created);
+      },
+      {
+        conflictMessage:
+          'Timetable changed concurrently; retry creating the assignment',
+      },
+    );
   }
 
   async updateTeachingAssignment(
@@ -536,12 +553,23 @@ export class TimetableAssignmentsService {
   async deleteTeachingAssignment(
     id: string,
   ): Promise<ArchiveTeachingAssignmentResponse> {
-    const result = await this.prisma.teachingAssignment.updateMany({
-      where: { id, deletedAt: null },
-      data: { deletedAt: new Date() },
-    });
+    return runSerializableTransaction(
+      this.prisma,
+      async (tx) => {
+        await lockTimetableWrites(tx);
 
-    return { count: result.count };
+        const result = await tx.teachingAssignment.updateMany({
+          where: { id, deletedAt: null },
+          data: { deletedAt: new Date() },
+        });
+
+        return { count: result.count };
+      },
+      {
+        conflictMessage:
+          'Timetable changed concurrently; retry archiving the assignment',
+      },
+    );
   }
 
   async listTeachingAssignments(
@@ -575,7 +603,7 @@ export class TimetableAssignmentsService {
     roles = [],
   }: {
     assignmentId: string;
-    meetingUrl: string | null | undefined;
+    meetingUrl: string | null;
     userId: string;
     roles?: string[];
   }): Promise<TeachingAssignmentResponse> {
@@ -601,7 +629,7 @@ export class TimetableAssignmentsService {
 
     const updated = await this.prisma.teachingAssignment.update({
       where: { id: assignmentId },
-      data: { meetingUrl: meetingUrl || null },
+      data: { meetingUrl },
       include: TEACHING_ASSIGNMENT_INCLUDE,
     });
 
