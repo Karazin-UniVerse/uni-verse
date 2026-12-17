@@ -26,6 +26,8 @@ Required fields:
 - `Notion task title` (exact original title from Notion).
 - `GitHub branch with commits` (if cannot be resolved from local git state).
 
+**Auto-resolve from Notion first:** if a Notion task link is given and the Notion MCP is connected, take the page ID (last 32 hex chars of the URL path, ignoring `?source=...` and `?v=...`) and call `retrieve-a-page`. Read `Ticket Code` (formula) as the task code and `Task name` (title) as the exact title. If the MCP is unavailable, the call fails, or a value is empty, do not guess: treat those fields as missing and continue to the stop rule below.
+
 **CRITICAL STOP RULE:**
 If ANY required field (such as `Notion task link` or `Notion task title`) is missing:
 1. **IMMEDIATELY STOP EXECUTION.**
