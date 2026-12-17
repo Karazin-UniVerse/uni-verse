@@ -86,7 +86,8 @@ export class TimetableAssignmentsController {
   @ApiResponse({
     status: 200,
     type: Object,
-    description: 'Archived count',
+    description:
+      'Archived count; 0 when the id is missing or already archived (idempotent)',
   })
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @Delete('assignments/:id')
