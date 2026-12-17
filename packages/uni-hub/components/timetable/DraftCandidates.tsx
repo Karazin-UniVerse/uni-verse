@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { Tag } from '@una';
 import type { GenerateTimetableDraftResult, SafeTeacherResponse } from '@core/types/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { formatDateLabel } from '@uni-hub/utils/timetable';
 import styles from './TimetableManagement.module.scss';
 
 type DraftCandidatesProps = {
@@ -32,7 +33,7 @@ export const DraftCandidates: React.FC<DraftCandidatesProps> = ({
   onSelect,
   disabled = false,
 }) => {
-  const { formatMessage } = useLanguage();
+  const { formatMessage, localeTag } = useLanguage();
   const name = useId();
 
   return (
@@ -44,37 +45,37 @@ export const DraftCandidates: React.FC<DraftCandidatesProps> = ({
       {candidates.map((candidate, index) => {
         const violations = candidate.preferenceViolations ?? [];
         const scoreTone = getCandidateScoreTone(candidate.penaltyScore, violations.length);
+        const isSelected = selectedIndex === index;
+        const inputId = `${name}-${index}`;
+        const detailsId = `${inputId}-details`;
 
         return (
-          <label
+          <div
             key={candidate.versionId ?? `candidate-${candidate.candidateIndex ?? index}`}
-            className={`${styles.candidateCard} ${
-              selectedIndex === index ? styles.selectedCandidate : ''
-            }`}
+            className={`${styles.candidateCard} ${isSelected ? styles.selectedCandidate : ''}`}
           >
             <input
+              id={inputId}
               type="radio"
               name={name}
               className={styles.candidateRadio}
-              checked={selectedIndex === index}
+              checked={isSelected}
               disabled={disabled}
+              aria-describedby={detailsId}
               onChange={() => onSelect(index)}
             />
-            <div className={styles.candidateHeader}>
-              <span>{formatMessage('timetable.candidateNumbered', { number: index + 1 })}</span>
+            <label htmlFor={inputId} className={styles.candidateHeader}>
+              <span>
+                {isSelected && <Check size={14} aria-hidden="true" />}{' '}
+                {formatMessage('timetable.candidateNumbered', { number: index + 1 })}
+              </span>
               <Tag tone={scoreTone}>
                 {formatMessage('timetable.penaltyScoreVal', { score: candidate.penaltyScore })}
               </Tag>
-            </div>
-            <div className={styles.penaltyDetails}>
-              {candidate.penaltyScore === 0 && violations.length === 0 ? (
-                <span>
-                  <Check size={14} aria-hidden="true" /> {formatMessage('timetable.noPenalties')}
-                </span>
-              ) : (
-                <span>
-                  {formatMessage('timetable.softPenaltiesVal', { score: candidate.penaltyScore })}
-                </span>
+            </label>
+            <div id={detailsId} className={styles.penaltyDetails}>
+              {candidate.penaltyScore === 0 && violations.length === 0 && (
+                <span>{formatMessage('timetable.noPenalties')}</span>
               )}
               {violations.length > 0 && (
                 <>
@@ -88,7 +89,7 @@ export const DraftCandidates: React.FC<DraftCandidatesProps> = ({
                           teacher:
                             teachers.find((teacher) => teacher.id === violation.teacherId)?.name ??
                             violation.teacherId,
-                          date: violation.date,
+                          date: formatDateLabel(violation.date, localeTag),
                           pair: violation.pair,
                         })}
                       </li>
@@ -97,7 +98,7 @@ export const DraftCandidates: React.FC<DraftCandidatesProps> = ({
                 </>
               )}
             </div>
-          </label>
+          </div>
         );
       })}
     </div>

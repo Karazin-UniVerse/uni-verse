@@ -458,7 +458,7 @@ describe('TimetableManagement component', () => {
       await screen.findByRole('option', { name: /Комп’ютерні науки \(2026\/2027/ }),
     ).toBeInTheDocument();
     expect(screen.getAllByRole('option', { name: 'Буткевич М.В.' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByLabelText('Викладач')[0].tagName).toBe('SELECT');
+    expect(screen.getAllByLabelText(/^Викладач: /)[0].tagName).toBe('SELECT');
   });
 
   it('disables generate and save until a plan is available', async () => {
@@ -474,7 +474,7 @@ describe('TimetableManagement component', () => {
   it('renders workload table headers and initial workload rows', async () => {
     renderComponent({ initialWorkload: createWorkloadFixture() });
 
-    expect(screen.getAllByLabelText('Дисципліна')).toHaveLength(3);
+    expect(screen.getAllByLabelText(/^Назва дисципліни: /)).toHaveLength(3);
 
     const collapse = screen.getByRole('button', {
       name: 'Згорнути дисципліну Алгоритми та структури даних',
@@ -593,7 +593,7 @@ describe('TimetableManagement component', () => {
       'plan-cs-2026',
       expect.objectContaining({ compactSaturdays: true }),
     );
-    expect(await screen.findByText('2026-09-19')).toBeInTheDocument();
+    expect(await screen.findByText('19 вер. 2026 р.')).toBeInTheDocument();
     expect(screen.getByText(/Компактний режим/)).toBeInTheDocument();
   });
 
@@ -674,7 +674,7 @@ describe('TimetableManagement component', () => {
     await user.click(screen.getByRole('button', { name: /згенерувати розклад/i }));
 
     expect(await screen.findByText('Порушення побажань викладача (1)')).toBeInTheDocument();
-    expect(screen.getByText(/2026-09-07, пара #2/)).toBeInTheDocument();
+    expect(screen.getByText(/7 вер\. 2026 р\., пара #2/)).toBeInTheDocument();
     expect(screen.getAllByText(/розклад без штрафів/i)).toHaveLength(1);
   });
 
@@ -842,7 +842,7 @@ describe('TimetableManagement component', () => {
 
     renderComponent({ initialWorkload: createWorkloadFixture() });
 
-    const firstSelect = screen.getAllByLabelText('Група / Потік')[0];
+    const firstSelect = screen.getAllByLabelText(/^Група \/ Потік: /)[0];
 
     expect(
       await within(firstSelect).findByRole('option', { name: 'Потік Web' }),
@@ -977,8 +977,8 @@ describe('TimetableManagement component', () => {
     await waitFor(() =>
       expect(screen.getAllByRole('option', { name: 'КС12' })[0]).toHaveValue('group-cs-12'),
     );
-    const groupSelects = screen.getAllByLabelText('Група / Потік');
-    const subgroupSelects = screen.getAllByLabelText('Підгрупа');
+    const groupSelects = screen.getAllByLabelText(/^Група \/ Потік: /);
+    const subgroupSelects = screen.getAllByLabelText(/^Підгрупа: /);
 
     await user.selectOptions(groupSelects[0], 'group-cs-12');
     await user.selectOptions(
@@ -1017,8 +1017,8 @@ describe('TimetableManagement component', () => {
 
     renderComponent({ initialWorkload: createWorkloadFixture() });
 
-    const groupSelects = screen.getAllByLabelText('Група / Потік');
-    const subgroupSelects = screen.getAllByLabelText('Підгрупа');
+    const groupSelects = screen.getAllByLabelText(/^Група \/ Потік: /);
+    const subgroupSelects = screen.getAllByLabelText(/^Підгрупа: /);
 
     await within(groupSelects[0]).findByRole('option', { name: 'Потік Web' });
     await user.selectOptions(groupSelects[0], 'stream-uuid-1');
@@ -1104,7 +1104,9 @@ describe('TimetableManagement component', () => {
     await user.click(screen.getByRole('button', { name: /згенерувати розклад/i }));
 
     expect(screen.getByText('27 мс')).toBeInTheDocument();
-    expect(screen.getByText(/тижневий розклад обраного варіанта/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: /тижневий розклад обраного варіанта/i }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Пн')).toBeInTheDocument();
     expect(screen.getByText('08:30–09:50')).toBeInTheDocument();
     expect(screen.getByText('Архітектура хмарних систем')).toBeInTheDocument();
@@ -1121,16 +1123,21 @@ describe('TimetableManagement component', () => {
     ).toBeInTheDocument();
   });
   it('creates a curriculum plan from the dialog and switches to it', async () => {
-    vi.spyOn(timetableApi, 'createCurriculumPlan').mockResolvedValue({
-      data: {
-        id: 'plan-new',
-        faculty: 'ННІ КН та ШІ',
-        title: 'Новий план',
-        academicYear: '2026/2027',
-        semester: 2,
-        studySemester: null,
-        isDraft: true,
-      },
+    const createdPlan = {
+      id: 'plan-new',
+      faculty: 'ННІ КН та ШІ',
+      title: 'Новий план',
+      academicYear: '2026/2027',
+      semester: 2,
+      studySemester: null,
+      isDraft: true,
+    };
+    const listPlans = vi.spyOn(timetableApi, 'listCurriculumPlans');
+
+    vi.spyOn(timetableApi, 'createCurriculumPlan').mockImplementation(async () => {
+      listPlans.mockResolvedValue({ data: [createdPlan] });
+
+      return { data: createdPlan };
     });
     const listAssignments = vi.spyOn(timetableApi, 'listTeachingAssignments');
     const user = userEvent.setup();
