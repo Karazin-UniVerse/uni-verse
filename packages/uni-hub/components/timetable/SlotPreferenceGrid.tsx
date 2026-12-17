@@ -1,14 +1,15 @@
-import React from 'react';
-import { PAIR_SCHEDULE, SLOT_PREFERENCE, type SlotPreference } from '@core/constants/timetable';
+import React, { useState } from 'react';
+import { PAIR_SCHEDULE } from '@core/constants/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { findSlotPreference, getNextSlotPreference, getPreferenceStateKey } from './helpers';
+import { PAIR_NUMBERS } from '@uni-hub/utils/timetable';
+import {
+  findSlotPreference,
+  getNextSlotPreference,
+  getPreferenceStateKey,
+  PREFERENCE_TONE_CLASS,
+} from './slot-preferences';
 import type { SlotPreferenceViewProps } from './TeacherSlotPreferences.types';
 import styles from './TeacherSlotPreferences.module.scss';
-
-const PREFERENCE_TONE_CLASS: Readonly<Record<SlotPreference, string>> = {
-  [SLOT_PREFERENCE.PREFERRED]: styles.preferred,
-  [SLOT_PREFERENCE.UNDESIRABLE]: styles.undesirable,
-};
 
 /** Whole week at once: every click moves a slot to the next preference. */
 export const SlotPreferenceGrid: React.FC<SlotPreferenceViewProps> = ({
@@ -18,10 +19,12 @@ export const SlotPreferenceGrid: React.FC<SlotPreferenceViewProps> = ({
   onChange,
 }) => {
   const { formatMessage } = useLanguage();
+  const [announcement, setAnnouncement] = useState('');
+  const title = formatMessage('preferences.title');
 
   return (
-    <section className={styles.scrollContainer} aria-label={formatMessage('preferences.title')}>
-      <table className={styles.gridTable}>
+    <section className={styles.scrollContainer} aria-label={title}>
+      <table className={styles.gridTable} aria-label={title}>
         <thead>
           <tr>
             <th scope="col" className={styles.pairHeader}>
@@ -35,46 +38,58 @@ export const SlotPreferenceGrid: React.FC<SlotPreferenceViewProps> = ({
           </tr>
         </thead>
         <tbody>
-          {Object.entries(PAIR_SCHEDULE).map(([pairString, time]) => {
-            const pair = Number(pairString);
+          {PAIR_NUMBERS.map((pair) => (
+            <tr key={pair}>
+              <th scope="row" className={styles.pairHeader}>
+                <span className={styles.pairNumber}>
+                  {formatMessage('schedule.pairNumber', { pair })}
+                </span>
+                <span className={styles.pairTime}>{PAIR_SCHEDULE[pair].start}</span>
+              </th>
+              {weekdays.map((dayName, dayIndex) => {
+                const weekday = dayIndex + 1;
+                const preference = findSlotPreference(slots, weekday, pair);
+                const stateLabel = formatMessage(getPreferenceStateKey(preference));
+                const toneClass = preference ? PREFERENCE_TONE_CLASS[preference] : '';
 
-            return (
-              <tr key={pair}>
-                <th scope="row" className={styles.pairHeader}>
-                  <span className={styles.pairNumber}>
-                    {formatMessage('schedule.pairNumber', { pair })}
-                  </span>
-                  <span className={styles.pairTime}>{time.start}</span>
-                </th>
-                {weekdays.map((dayName, dayIndex) => {
-                  const weekday = dayIndex + 1;
-                  const preference = findSlotPreference(slots, weekday, pair);
-                  const stateLabel = formatMessage(getPreferenceStateKey(preference));
-                  const toneClass = preference ? PREFERENCE_TONE_CLASS[preference] : '';
+                const handleClick = (): void => {
+                  const next = getNextSlotPreference(preference);
 
-                  return (
-                    <td key={weekday} className={styles.slotCell}>
-                      <button
-                        type="button"
-                        className={`${styles.slotButton} ${toneClass}`}
-                        disabled={disabled}
-                        aria-label={formatMessage('preferences.slotAriaLabel', {
-                          day: dayName,
-                          pair,
-                          state: stateLabel,
-                        })}
-                        onClick={() => onChange(weekday, pair, getNextSlotPreference(preference))}
-                      >
-                        <span>{stateLabel}</span>
-                      </button>
-                    </td>
+                  onChange(weekday, pair, next);
+                  setAnnouncement(
+                    formatMessage('preferences.slotAriaLabel', {
+                      day: dayName,
+                      pair,
+                      state: formatMessage(getPreferenceStateKey(next)),
+                    }),
                   );
-                })}
-              </tr>
-            );
-          })}
+                };
+
+                return (
+                  <td key={weekday} className={styles.slotCell}>
+                    <button
+                      type="button"
+                      className={`${styles.slotButton} ${toneClass}`}
+                      disabled={disabled}
+                      aria-label={formatMessage('preferences.slotAriaLabel', {
+                        day: dayName,
+                        pair,
+                        state: stateLabel,
+                      })}
+                      onClick={handleClick}
+                    >
+                      {stateLabel}
+                    </button>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
         </tbody>
       </table>
+      <p role="status" className={styles.visuallyHidden}>
+        {announcement}
+      </p>
     </section>
   );
 };

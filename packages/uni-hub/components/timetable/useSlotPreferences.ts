@@ -4,7 +4,7 @@ import { SLOT_PREFERENCE_DAYS_PER_WEEK, type SlotPreference } from '@core/consta
 import type { SemesterCalendarResponse, SlotPreferenceItem } from '@core/types/timetable';
 import { useToast } from '@una';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { invalidateSlotPreferences } from '@uni-hub/queries/timetable/cache';
+import { invalidateSemesterSlotPreferences } from '@uni-hub/queries/timetable/cache';
 import {
   mySlotPreferencesQueryOptions,
   preferenceSemestersQueryOptions,
@@ -12,14 +12,14 @@ import {
 import { timetableKeys } from '@uni-hub/queries/timetable/queryKeys';
 import { timetableApi } from '@uni-hub/services/api.timetable';
 import { getWeekdayNames } from '@uni-hub/utils/timetable';
-import { setSlotPreference } from './helpers';
+import { setSlotPreference } from './slot-preferences';
 
 type SavePreferencesVariables = {
   semesterCalendarId: string;
   slots: SlotPreferenceItem[];
 };
 
-export type SlotPreferencesController = {
+type SlotPreferencesController = {
   semesters: SemesterCalendarResponse[];
   activeSemesterId: string;
   displayedSlots: SlotPreferenceItem[];
@@ -30,7 +30,7 @@ export type SlotPreferencesController = {
   canEdit: boolean;
   hasError: boolean;
   hasLoadError: boolean;
-  isRefetching: boolean;
+  isFetching: boolean;
   handleChange: (weekday: number, pair: number, preference?: SlotPreference) => void;
   handleSelectSemester: (targetId: string) => void;
   handleDiscard: () => void;
@@ -59,17 +59,18 @@ export function useSlotPreferences(): SlotPreferencesController {
 
       return response.data;
     },
-    onSuccess: async (savedSlots, variables) => {
+    onSuccess: (savedSlots, variables) => {
       queryClient.setQueryData(
         timetableKeys.mySlotPreferences(variables.semesterCalendarId),
         savedSlots,
       );
       setDraftSlots(null);
       toast.success(formatMessage('preferences.savedSuccess'));
-      await invalidateSlotPreferences(queryClient, variables.semesterCalendarId);
+      void invalidateSemesterSlotPreferences(queryClient, variables.semesterCalendarId);
     },
   });
 
+  // Any edit locks the semester switch until Save or Discard, even if it ends back at the server state.
   const isDirty = draftSlots !== null;
   const isBusy = semestersQuery.isLoading || preferencesQuery.isLoading || saveMutation.isPending;
   const isEmptySemesters =
@@ -80,14 +81,11 @@ export function useSlotPreferences(): SlotPreferencesController {
   const displayedSlots = draftSlots ?? preferencesQuery.data ?? [];
 
   const weekdays = useMemo(
-    () =>
-      getWeekdayNames(localeTag, 'short', SLOT_PREFERENCE_DAYS_PER_WEEK).map(
-        (name) => name.charAt(0).toUpperCase() + name.slice(1),
-      ),
+    () => getWeekdayNames(localeTag, 'short', SLOT_PREFERENCE_DAYS_PER_WEEK),
     [localeTag],
   );
 
-  const { reset: resetSaveMutation, mutate: mutatePreferences, isPending: isSaving } = saveMutation;
+  const { reset: resetSaveMutation, mutate: mutatePreferences } = saveMutation;
 
   const handleChange = useCallback(
     (weekday: number, pair: number, preference?: SlotPreference): void => {
@@ -119,22 +117,25 @@ export function useSlotPreferences(): SlotPreferencesController {
   }, [resetSaveMutation]);
 
   const handleSave = useCallback((): void => {
-    if (!canEdit || draftSlots === null || !activeSemesterId || isSaving) {
+    if (!canEdit || draftSlots === null) {
       return;
     }
 
     mutatePreferences({ semesterCalendarId: activeSemesterId, slots: draftSlots });
-  }, [activeSemesterId, canEdit, draftSlots, isSaving, mutatePreferences]);
+  }, [activeSemesterId, canEdit, draftSlots, mutatePreferences]);
+
+  const { isError: isSemestersError, refetch: refetchSemesters } = semestersQuery;
+  const { isError: isPreferencesError, refetch: refetchPreferences } = preferencesQuery;
 
   const handleRetry = useCallback((): void => {
-    if (semestersQuery.isError) {
-      void semestersQuery.refetch();
+    if (isSemestersError) {
+      void refetchSemesters();
     }
 
-    if (preferencesQuery.isError) {
-      void preferencesQuery.refetch();
+    if (isPreferencesError) {
+      void refetchPreferences();
     }
-  }, [preferencesQuery, semestersQuery]);
+  }, [isPreferencesError, isSemestersError, refetchPreferences, refetchSemesters]);
 
   return {
     semesters,
@@ -147,7 +148,7 @@ export function useSlotPreferences(): SlotPreferencesController {
     canEdit,
     hasError,
     hasLoadError,
-    isRefetching: semestersQuery.isFetching || preferencesQuery.isFetching,
+    isFetching: semestersQuery.isFetching || preferencesQuery.isFetching,
     handleChange,
     handleSelectSemester,
     handleDiscard,

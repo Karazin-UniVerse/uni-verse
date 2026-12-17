@@ -1,7 +1,7 @@
 import React from 'react';
-import { SLOT_PREFERENCE } from '@core/constants/timetable';
 import type { SlotPreferenceItem } from '@core/types/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { countSlotPreferences } from './slot-preferences';
 import styles from './TeacherSlotPreferences.module.scss';
 
 type SlotPreferenceLegendProps = {
@@ -12,13 +12,7 @@ type SlotPreferenceLegendProps = {
 /** Legend of slot preference states paired with live counts and desktop cycle hint. */
 export const SlotPreferenceLegend: React.FC<SlotPreferenceLegendProps> = ({ slots, isMobile }) => {
   const { formatMessage } = useLanguage();
-  const preferredCount = slots.filter(
-    (slot) => slot.preference === SLOT_PREFERENCE.PREFERRED,
-  ).length;
-  const undesirableCount = slots.filter(
-    (slot) => slot.preference === SLOT_PREFERENCE.UNDESIRABLE,
-  ).length;
-  const totalCount = preferredCount + undesirableCount;
+  const { preferred, undesirable } = countSlotPreferences(slots);
 
   return (
     <div className={styles.legendRow}>
@@ -38,12 +32,14 @@ export const SlotPreferenceLegend: React.FC<SlotPreferenceLegendProps> = ({ slot
       </ul>
       <div className={styles.summaryText}>
         {!isMobile && (
-          <span>{formatMessage('preferences.cycleHintWithCount', { count: totalCount })}</span>
+          <span>
+            {formatMessage('preferences.cycleHintWithCount', { count: preferred + undesirable })}
+          </span>
         )}
         <span>
           {formatMessage('preferences.summary', {
-            preferred: preferredCount,
-            undesirable: undesirableCount,
+            preferred,
+            undesirable,
           })}
         </span>
       </div>

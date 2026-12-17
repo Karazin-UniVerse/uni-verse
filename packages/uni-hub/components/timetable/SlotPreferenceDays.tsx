@@ -1,7 +1,14 @@
-import React, { useId, useRef, useState } from 'react';
+import React, { useId, useState } from 'react';
 import { PAIR_SCHEDULE, SLOT_PREFERENCE, type SlotPreference } from '@core/constants/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { findSlotPreference, getPreferenceStateKey, getRovingTargetIndex } from './helpers';
+import { PAIR_NUMBERS } from '@uni-hub/utils/timetable';
+import { handleRovingKeyDown } from './helpers';
+import {
+  findSlotPreference,
+  getDayMarks,
+  getPreferenceStateKey,
+  PREFERENCE_TONE_CLASS,
+} from './slot-preferences';
 import type { SlotPreferenceViewProps } from './TeacherSlotPreferences.types';
 import styles from './TeacherSlotPreferences.module.scss';
 
@@ -10,16 +17,6 @@ const CHOICES: Array<SlotPreference | undefined> = [
   undefined,
   SLOT_PREFERENCE.UNDESIRABLE,
 ];
-
-const RADIO_DIRECTION_KEYS: Readonly<Record<string, string>> = {
-  ArrowDown: 'ArrowRight',
-  ArrowUp: 'ArrowLeft',
-};
-
-const PREFERENCE_TONE_CLASS: Readonly<Record<SlotPreference, string>> = {
-  [SLOT_PREFERENCE.PREFERRED]: styles.preferred,
-  [SLOT_PREFERENCE.UNDESIRABLE]: styles.undesirable,
-};
 
 /** One day at a time with an explicit choice per pair, for phones. */
 export const SlotPreferenceDays: React.FC<SlotPreferenceViewProps> = ({
@@ -30,51 +27,11 @@ export const SlotPreferenceDays: React.FC<SlotPreferenceViewProps> = ({
 }) => {
   const { formatMessage } = useLanguage();
   const baseId = useId();
-  const tabsRef = useRef<HTMLDivElement>(null);
   const [weekday, setWeekday] = useState(1);
-
-  const handleTabKeyDown = (
-    event: React.KeyboardEvent<HTMLButtonElement>,
-    currentIndex: number,
-  ): void => {
-    const targetIndex = getRovingTargetIndex(event.key, currentIndex, weekdays.length);
-
-    if (targetIndex === null) {
-      return;
-    }
-
-    event.preventDefault();
-    setWeekday(targetIndex + 1);
-    tabsRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[targetIndex]?.focus();
-  };
-
-  const handleChoiceKeyDown = (
-    event: React.KeyboardEvent<HTMLButtonElement>,
-    pair: number,
-    currentIndex: number,
-  ): void => {
-    const normalizedKey = RADIO_DIRECTION_KEYS[event.key] ?? event.key;
-    const targetIndex = getRovingTargetIndex(normalizedKey, currentIndex, CHOICES.length);
-
-    if (targetIndex === null) {
-      return;
-    }
-
-    event.preventDefault();
-
-    if (!disabled) {
-      onChange(weekday, pair, CHOICES[targetIndex]);
-    }
-
-    const group = event.currentTarget.closest('[role="radiogroup"]');
-
-    group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[targetIndex]?.focus();
-  };
 
   return (
     <div className={styles.days}>
       <div
-        ref={tabsRef}
         className={styles.dayTabs}
         role="tablist"
         aria-label={formatMessage('preferences.title')}
@@ -82,6 +39,7 @@ export const SlotPreferenceDays: React.FC<SlotPreferenceViewProps> = ({
         {weekdays.map((dayName, index) => {
           const dayNumber = index + 1;
           const isSelected = weekday === dayNumber;
+          const marks = getDayMarks(slots, dayNumber);
 
           return (
             <button
@@ -94,25 +52,33 @@ export const SlotPreferenceDays: React.FC<SlotPreferenceViewProps> = ({
               tabIndex={isSelected ? 0 : -1}
               className={styles.dayTab}
               onClick={() => setWeekday(dayNumber)}
-              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              onKeyDown={(event) =>
+                handleRovingKeyDown({
+                  event,
+                  currentIndex: index,
+                  count: weekdays.length,
+                  onMove: (targetIndex) => setWeekday(targetIndex + 1),
+                })
+              }
             >
               {dayName}
               <span className={styles.dayMarks} aria-hidden="true">
-                {[SLOT_PREFERENCE.PREFERRED, SLOT_PREFERENCE.UNDESIRABLE]
-                  .filter((preference) =>
-                    slots.some(
-                      (slot) => slot.weekday === dayNumber && slot.preference === preference,
-                    ),
-                  )
-                  .map((preference) => (
-                    <span
-                      key={preference}
-                      className={`${styles.dayMark} ${
-                        preference === SLOT_PREFERENCE.UNDESIRABLE ? styles.dayMarkUndesirable : ''
-                      }`}
-                    />
-                  ))}
+                {marks.map((preference) => (
+                  <span
+                    key={preference}
+                    className={`${styles.dayMark} ${
+                      preference === SLOT_PREFERENCE.UNDESIRABLE ? styles.dayMarkUndesirable : ''
+                    }`}
+                  />
+                ))}
               </span>
+              {marks.length > 0 && (
+                <span className={styles.visuallyHidden}>
+                  {marks
+                    .map((preference) => formatMessage(getPreferenceStateKey(preference)))
+                    .join(', ')}
+                </span>
+              )}
             </button>
           );
         })}
@@ -123,8 +89,8 @@ export const SlotPreferenceDays: React.FC<SlotPreferenceViewProps> = ({
         aria-labelledby={`${baseId}-tab-${weekday}`}
         className={styles.dayPairs}
       >
-        {Object.entries(PAIR_SCHEDULE).map(([pairString, time]) => {
-          const pair = Number(pairString);
+        {PAIR_NUMBERS.map((pair) => {
+          const time = PAIR_SCHEDULE[pair];
           const current = findSlotPreference(slots, weekday, pair);
 
           return (
@@ -158,7 +124,14 @@ export const SlotPreferenceDays: React.FC<SlotPreferenceViewProps> = ({
                       disabled={disabled}
                       className={`${styles.choice} ${toneClass}`}
                       onClick={() => onChange(weekday, pair, preference)}
-                      onKeyDown={(event) => handleChoiceKeyDown(event, pair, choiceIndex)}
+                      onKeyDown={(event) =>
+                        handleRovingKeyDown({
+                          event,
+                          currentIndex: choiceIndex,
+                          count: CHOICES.length,
+                          onMove: (targetIndex) => onChange(weekday, pair, CHOICES[targetIndex]),
+                        })
+                      }
                     >
                       {formatMessage(getPreferenceStateKey(preference))}
                     </button>

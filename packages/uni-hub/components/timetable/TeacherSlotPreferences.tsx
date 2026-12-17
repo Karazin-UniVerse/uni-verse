@@ -26,7 +26,7 @@ export function TeacherSlotPreferences(): React.JSX.Element {
     canEdit,
     hasError,
     hasLoadError,
-    isRefetching,
+    isFetching,
     handleChange,
     handleSelectSemester,
     handleDiscard,
@@ -62,16 +62,17 @@ export function TeacherSlotPreferences(): React.JSX.Element {
         <div role="alert" className={styles.alert}>
           <span>{formatMessage('preferences.error')}</span>
           {hasLoadError && (
-            <Button type="button" disabled={isRefetching} onClick={handleRetry}>
+            <Button type="button" disabled={isFetching} onClick={handleRetry}>
               {formatMessage('common.error.retry')}
             </Button>
           )}
         </div>
       )}
 
-      {isEmptySemesters ? (
+      {isEmptySemesters && (
         <p className={styles.emptyState}>{formatMessage('preferences.emptySemesters')}</p>
-      ) : (
+      )}
+      {semesters.length > 0 && (
         <>
           <div className={styles.controls}>
             <label className={styles.semesterLabel} htmlFor={selectId}>
