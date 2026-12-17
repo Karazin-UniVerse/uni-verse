@@ -37,7 +37,7 @@ describe('timetable-write-lock', () => {
   });
 
   describe('runSerializableTransaction', () => {
-    it('runs callback in a serializable transaction without timeout when omitted', async () => {
+    it('runs callback in a serializable transaction with the lock-wait timeout', async () => {
       const mockTx = {} as Prisma.TransactionClient;
       const transaction = jest
         .fn()
@@ -56,22 +56,7 @@ describe('timetable-write-lock', () => {
       expect(result).toBe('ok');
       expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      });
-    });
-
-    it('passes timeout option when specified', async () => {
-      const transaction = jest.fn().mockResolvedValue(42);
-      const prisma = { $transaction: transaction } as unknown as PrismaService;
-
-      const result = await runSerializableTransaction(prisma, async () => 42, {
-        conflictMessage: 'Concurrent modification',
-        timeout: 15000,
-      });
-
-      expect(result).toBe(42);
-      expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        timeout: 15000,
+        timeout: 15_000,
       });
     });
 
