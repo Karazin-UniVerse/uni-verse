@@ -7,9 +7,15 @@ import {
   type RescheduleScope,
 } from '@core/constants/timetable';
 import type { ReschedulePreviewResponse } from '@core/types/timetable';
+import { useToday } from '@uni-hub/hooks/useToday';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { buildPairOptions } from '@uni-hub/utils/timetable';
-import { formatScheduleDate, formatScheduleTime, handleRadioGroupKeyDown } from './helpers';
+import { buildPairOptions, formatDateLabel } from '@uni-hub/utils/timetable';
+import {
+  formatKyivIsoDate,
+  formatScheduleDate,
+  formatScheduleTime,
+  handleRadioGroupKeyDown,
+} from './helpers';
 import dialog from '../timetable/dialog.module.scss';
 
 import type { RescheduleFormValues, ScheduleEvent } from './ScheduleView.types';
@@ -42,6 +48,7 @@ export const ScheduleRescheduleDialog: React.FC<ScheduleRescheduleDialogProps> =
   onSubmit,
   onClose,
 }) => {
+  const today = useToday();
   const { formatMessage } = useLanguage();
   const formId = useId();
   const pairOptions = buildPairOptions(formatMessage);
@@ -114,6 +121,7 @@ export const ScheduleRescheduleDialog: React.FC<ScheduleRescheduleDialogProps> =
                 id={`${formId}-date`}
                 type="date"
                 required
+                min={today ? formatKyivIsoDate(today) : undefined}
                 value={values.newDate}
                 disabled={isSaving}
                 onChange={(changeEvent) => onChange({ newDate: changeEvent.target.value })}
@@ -196,9 +204,9 @@ export const ScheduleRescheduleDialog: React.FC<ScheduleRescheduleDialogProps> =
                 {preview.changes.map((change) => (
                   <li key={change.eventId}>
                     {formatMessage('schedule.occurrenceChange', {
-                      oldDate: change.oldDate,
+                      oldDate: formatDateLabel(change.oldDate, locale),
                       oldPair: change.oldPair,
-                      newDate: change.newDate,
+                      newDate: formatDateLabel(change.newDate, locale),
                       newPair: change.newPair,
                     })}
                   </li>

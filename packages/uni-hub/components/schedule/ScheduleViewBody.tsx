@@ -41,6 +41,7 @@ export const ScheduleViewBody: React.FC<ScheduleViewBodyProps> = ({
   getTypeName,
   isTeacher,
   onEditMeetingUrl,
+  onReschedule,
 }) => {
   const { formatMessage } = useLanguage();
 
@@ -76,6 +77,7 @@ export const ScheduleViewBody: React.FC<ScheduleViewBodyProps> = ({
     getTypeName,
     isTeacher,
     onEditMeetingUrl,
+    onReschedule,
   };
 
   if (viewMode === 'month') {

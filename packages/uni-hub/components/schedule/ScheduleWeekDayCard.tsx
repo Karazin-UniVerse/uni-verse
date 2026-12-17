@@ -16,6 +16,7 @@ export const ScheduleWeekDayCard: React.FC<ScheduleWeekDayCardProps> = ({
   getTypeName,
   isTeacher,
   onEditMeetingUrl,
+  onReschedule,
 }) => {
   const { formatMessage } = useLanguage();
 
@@ -71,6 +72,18 @@ export const ScheduleWeekDayCard: React.FC<ScheduleWeekDayCardProps> = ({
                     aria-label={formatMessage('schedule.editMeetingUrlFor', { title: event.title })}
                   >
                     {formatMessage('schedule.editMeetingUrl')}
+                  </button>
+                )}
+                {onReschedule && event.teachingAssignmentId && (
+                  <button
+                    type="button"
+                    className={styles.rowAction}
+                    onClick={() => onReschedule(event)}
+                    aria-label={formatMessage('schedule.rescheduleEventFor', {
+                      title: event.title,
+                    })}
+                  >
+                    {formatMessage('schedule.rescheduleEvent')}
                   </button>
                 )}
               </li>

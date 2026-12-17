@@ -6,13 +6,14 @@ import {
   indexScheduleEvents,
   getMonthGridDays,
   getPairNumber,
+  getDaySummary,
   getEventPairs,
+  getPairSlotEvents,
   getWeekDays,
   groupDayEvents,
   formatKyivIsoDate,
   formatScheduleDate,
   formatScheduleTime,
-  getScheduleTypeLabelKey,
   generateICSContent,
   exportToICS,
 } from './helpers';
@@ -224,7 +225,7 @@ describe('schedule helpers', () => {
     });
   });
 
-  describe('getEventPairs, formatKyivIsoDate, and getScheduleTypeLabelKey', () => {
+  describe('getEventPairs, getPairSlotEvents, getDaySummary and formatKyivIsoDate', () => {
     it('returns all occupied pairs for multi-pair events', () => {
       const twoPairExam: ScheduleEvent = {
         id: 'exam-1',
@@ -245,10 +246,43 @@ describe('schedule helpers', () => {
       expect(formatKyivIsoDate(new Date('2027-01-03T22:30:00Z'))).toBe('2027-01-04');
     });
 
-    it('maps schedule event types including other to translation keys', () => {
-      expect(getScheduleTypeLabelKey('lecture')).toBe('timetable.typeLectureShort');
-      expect(getScheduleTypeLabelKey('exam')).toBe('schedule.typeExam');
-      expect(getScheduleTypeLabelKey('other')).toBe('schedule.typeOther');
+    const buildEvent = (id: string, startIso: string, pairSpan?: number): ScheduleEvent => ({
+      id,
+      title: id,
+      type: 'lecture',
+      start: new Date(startIso),
+      end: new Date(startIso),
+      location: '',
+      pairSpan,
+    });
+
+    it('splits a pair into starting and continuing events', () => {
+      const exam = buildEvent('exam', '2026-01-15T06:30:00Z', 2);
+      const second = buildEvent('second', '2026-01-15T08:10:00Z');
+
+      expect(getPairSlotEvents([exam, second], 1)).toEqual({ starting: [exam], continuing: [] });
+      expect(getPairSlotEvents([exam, second], 2)).toEqual({
+        starting: [second],
+        continuing: [exam],
+      });
+    });
+
+    it('summarizes a day by last pair, unique pairs and time range', () => {
+      const exam = buildEvent('exam', '2026-01-15T06:30:00Z', 2);
+      const overlap = buildEvent('overlap', '2026-01-15T08:10:00Z');
+
+      expect(getDaySummary([exam, overlap])).toEqual({
+        lastPair: 2,
+        occupiedPairs: 2,
+        earliestStart: exam.start,
+        latestEnd: overlap.end,
+      });
+      expect(getDaySummary([])).toEqual({
+        lastPair: 0,
+        occupiedPairs: 0,
+        earliestStart: null,
+        latestEnd: null,
+      });
     });
   });
 

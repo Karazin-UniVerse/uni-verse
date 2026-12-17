@@ -293,6 +293,7 @@ export const en = {
     'The link is personal, do not share it. The calendar updates automatically.',
   'schedule.eventSlot': '{date} · {start}–{end}',
   'schedule.reasonHint': 'The dean sees the reason when approving.',
+  'schedule.rescheduleEventFor': 'Reschedule class: {title}',
   'schedule.rescheduleEvent': 'Reschedule event',
   'schedule.newDate': 'New date',
   'schedule.rescheduleReason': 'Reason',

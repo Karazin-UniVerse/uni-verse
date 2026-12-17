@@ -3,7 +3,7 @@ import { PAIR_SCHEDULE } from '@core/constants/timetable';
 import { useToday } from '@uni-hub/hooks/useToday';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { PAIR_NUMBERS } from '@uni-hub/utils/timetable';
-import { formatScheduleDate, getEventPairs, getPairNumber, isSameDay } from './helpers';
+import { formatScheduleDate, getEventPairs, getPairSlotEvents, isSameDay } from './helpers';
 import { ScheduleEventCard } from './ScheduleEventCard';
 import styles from './ScheduleView.module.scss';
 
@@ -62,15 +62,8 @@ export const ScheduleWeekGrid: React.FC<ScheduleWeekGridProps> = ({
                 </span>
               </th>
               {days.map((day, index) => {
-                const dayEvents = eventsByDay[index];
-                const startingEvents = dayEvents.filter(
-                  (event) => getPairNumber(event.start) === pair,
-                );
-                const continuingEvents = dayEvents.filter((event) => {
-                  const occupiedPairs = getEventPairs(event);
-
-                  return occupiedPairs[0] < pair && occupiedPairs.includes(pair);
-                });
+                const { starting: startingEvents, continuing: continuingEvents } =
+                  getPairSlotEvents(eventsByDay[index], pair);
 
                 return (
                   <td

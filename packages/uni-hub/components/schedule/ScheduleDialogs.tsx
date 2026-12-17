@@ -3,7 +3,6 @@ import { ScheduleMeetingDialog } from './ScheduleMeetingDialog';
 import { ScheduleRescheduleDialog } from './ScheduleRescheduleDialog';
 import { ScheduleSubscribeDialog } from './ScheduleSubscribeDialog';
 
-import type { ScheduleEvent } from './ScheduleView.types';
 import type { UseEventRescheduleResult } from './useEventReschedule';
 import type { UseMeetingUrlEditorResult } from './useMeetingUrlEditor';
 import type { UseScheduleSubscriptionResult } from './useScheduleSubscription';
@@ -13,7 +12,6 @@ type ScheduleDialogsProps = {
   subscription: UseScheduleSubscriptionResult;
   meetingEditor: UseMeetingUrlEditorResult;
   reschedule: UseEventRescheduleResult;
-  onStartReschedule?: (event: ScheduleEvent) => void;
 };
 
 export const ScheduleDialogs: React.FC<ScheduleDialogsProps> = ({
@@ -21,7 +19,6 @@ export const ScheduleDialogs: React.FC<ScheduleDialogsProps> = ({
   subscription,
   meetingEditor,
   reschedule,
-  onStartReschedule,
 }) => (
   <>
     <ScheduleSubscribeDialog
@@ -33,7 +30,7 @@ export const ScheduleDialogs: React.FC<ScheduleDialogsProps> = ({
       isRotatingToken={subscription.isRotatingToken}
       error={subscription.error}
       onCopy={() => void subscription.copyFeedUrl()}
-      onRetry={subscription.retrySubscribe}
+      onRetry={subscription.openSubscribe}
       onRotate={subscription.rotateFeedUrl}
       onClose={subscription.closeSubscribe}
     />
@@ -46,7 +43,6 @@ export const ScheduleDialogs: React.FC<ScheduleDialogsProps> = ({
       onUrlChange={meetingEditor.setMeetingUrlInput}
       onSave={() => void meetingEditor.saveMeetingUrl()}
       onClose={meetingEditor.closeEditor}
-      onReschedule={onStartReschedule}
     />
     <ScheduleRescheduleDialog
       event={reschedule.reschedulingEvent}

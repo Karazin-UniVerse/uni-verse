@@ -1,11 +1,12 @@
 import type { RescheduleScope } from '@core/constants/timetable';
+import type { ScheduleEventType } from '@core/types';
 
 export interface ScheduleEvent {
   id: string;
   title: string;
   start: Date;
   end: Date;
-  type: 'lecture' | 'lab' | 'practice' | 'seminar' | 'exam' | 'other';
+  type: ScheduleEventType;
   location: string;
   meetingUrl?: string;
   teachingAssignmentId?: string;
@@ -24,9 +25,10 @@ export interface ScheduleToolbarProps {
 }
 
 export interface ScheduleEventActions {
-  getTypeName: (type: string) => string;
+  getTypeName: (type: ScheduleEventType) => string;
   isTeacher?: boolean;
   onEditMeetingUrl?: (event: ScheduleEvent) => void;
+  onReschedule?: (event: ScheduleEvent) => void;
 }
 
 export interface ScheduleDayViewProps extends ScheduleEventActions {
@@ -96,11 +98,6 @@ export interface ScheduleEventGroup {
   types: ScheduleEvent['type'][];
 }
 
-export interface ScheduleViewProps {
-  events?: ScheduleEvent[];
-  isTeacher?: boolean;
-}
-
 export interface ScheduleMonthViewProps extends ScheduleEventActions {
   selectedDate: Date;
   onSelectDate: (date: Date) => void;
@@ -118,7 +115,7 @@ export interface ScheduleMonthDayCellProps {
   inMonth: boolean;
   isToday: boolean;
   locale: string;
-  getTypeName: (type: string) => string;
+  getTypeName: (type: ScheduleEventType) => string;
   onSelect: () => void;
 }
 

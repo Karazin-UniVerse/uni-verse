@@ -10,7 +10,7 @@ import type { ScheduleEvent } from './ScheduleView.types';
 
 type UpdateMeetingUrlVariables = {
   assignmentId: string;
-  meetingUrl?: string;
+  meetingUrl: string | null;
 };
 
 export type UseMeetingUrlEditorResult = {
@@ -33,7 +33,7 @@ export function useMeetingUrlEditor(): UseMeetingUrlEditorResult {
   const [meetingUrlError, setMeetingUrlError] = useState<string | null>(null);
   const isSubmittingRef = useRef(false);
 
-  const updateUrlMutation = useMutation({
+  const { mutateAsync: updateMeetingUrl, isPending: isSavingUrl } = useMutation({
     mutationFn: ({ assignmentId, meetingUrl }: UpdateMeetingUrlVariables) =>
       timetableApi.updateMeetingUrl(assignmentId, meetingUrl),
     onSuccess: () => invalidateMySchedule(queryClient),
@@ -58,40 +58,34 @@ export function useMeetingUrlEditor(): UseMeetingUrlEditorResult {
     const trimmedUrl = meetingUrlInput.trim();
 
     if (trimmedUrl !== '' && !isSafeMeetingUrl(trimmedUrl)) {
-      const errorMsg = formatMessage('schedule.invalidMeetingUrl');
-
-      setMeetingUrlError(errorMsg);
-      toast.error(errorMsg);
+      setMeetingUrlError(formatMessage('schedule.invalidMeetingUrl'));
 
       return;
     }
 
     isSubmittingRef.current = true;
     setMeetingUrlError(null);
-    const nextUrl = trimmedUrl === '' ? undefined : trimmedUrl;
+    const nextUrl = trimmedUrl === '' ? null : trimmedUrl;
 
     try {
-      await updateUrlMutation.mutateAsync({
+      await updateMeetingUrl({
         assignmentId: editingEvent.teachingAssignmentId,
         meetingUrl: nextUrl,
       });
       toast.success(formatMessage('schedule.meetingUrlSaved'));
       setEditingEvent(null);
     } catch {
-      const errorMsg = formatMessage('schedule.updateMeetingUrlError');
-
-      setMeetingUrlError(errorMsg);
-      toast.error(errorMsg);
+      setMeetingUrlError(formatMessage('schedule.updateMeetingUrlError'));
     } finally {
       isSubmittingRef.current = false;
     }
-  }, [editingEvent, formatMessage, meetingUrlInput, toast, updateUrlMutation]);
+  }, [editingEvent, formatMessage, meetingUrlInput, toast, updateMeetingUrl]);
 
   return {
     editingEvent,
     meetingUrlInput,
     meetingUrlError,
-    isSavingUrl: updateUrlMutation.isPending,
+    isSavingUrl,
     setMeetingUrlInput,
     openEditor,
     closeEditor,

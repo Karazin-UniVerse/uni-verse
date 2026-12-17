@@ -8,8 +8,8 @@ import {
   addDays,
   formatScheduleDate,
   formatScheduleTime,
-  getEventPairs,
-  getPairNumber,
+  getDaySummary,
+  getPairSlotEvents,
 } from './helpers';
 import { ScheduleDotCalendar } from './ScheduleDotCalendar';
 import { ScheduleEventCard } from './ScheduleEventCard';
@@ -31,19 +31,14 @@ export const ScheduleDayView: React.FC<ScheduleDayViewProps> = ({
   const { formatMessage } = useLanguage();
   const today = useToday();
   const events = getEventsForDate(selectedDate);
-  const lastPair = Math.max(0, ...events.flatMap((event) => getEventPairs(event)));
+  const { lastPair, occupiedPairs, earliestStart, latestEnd } = getDaySummary(events);
   const pairs = PAIR_NUMBERS.filter((pair) => pair <= lastPair);
-  const summaryPairs = new Set(events.flatMap((event) => getEventPairs(event))).size;
-  const earliestStart =
-    events.length > 0 ? new Date(Math.min(...events.map((event) => event.start.getTime()))) : null;
-  const latestEnd =
-    events.length > 0 ? new Date(Math.max(...events.map((event) => event.end.getTime()))) : null;
 
   const summary = earliestStart && latestEnd && (
     <dl className={styles.daySummary}>
       <div>
         <dt>{formatMessage('schedule.summaryPairs')}</dt>
-        <dd>{summaryPairs}</dd>
+        <dd>{occupiedPairs}</dd>
       </div>
       <div>
         <dt>{formatMessage('schedule.summaryHours')}</dt>
@@ -58,12 +53,10 @@ export const ScheduleDayView: React.FC<ScheduleDayViewProps> = ({
     events.length > 0 ? (
       <ol className={styles.timeline}>
         {pairs.map((pair) => {
-          const pairEvents = events.filter((event) => getPairNumber(event.start) === pair);
-          const continuingEvents = events.filter((event) => {
-            const occupiedPairs = getEventPairs(event);
-
-            return occupiedPairs[0] < pair && occupiedPairs.includes(pair);
-          });
+          const { starting: pairEvents, continuing: continuingEvents } = getPairSlotEvents(
+            events,
+            pair,
+          );
           const isFreeSlot = pairEvents.length === 0 && continuingEvents.length === 0;
           const slotContent = isFreeSlot ? (
             <span className={styles.freeSlotLabel}>{formatMessage('schedule.freePair')}</span>
