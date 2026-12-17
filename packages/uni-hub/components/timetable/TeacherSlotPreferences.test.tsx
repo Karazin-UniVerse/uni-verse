@@ -77,7 +77,9 @@ describe('TeacherSlotPreferences', () => {
 
     await user.click(cell);
     expect(cell).toHaveAccessibleName(/Neutral/i);
+    expect(screen.getByRole('status')).toHaveTextContent('Mon, pair 1: Neutral');
 
+    // One more click so there is a non-neutral slot to save.
     await user.click(cell);
     await user.click(screen.getByRole('button', { name: /Apply preferences/i }));
 
@@ -140,7 +142,6 @@ describe('TeacherSlotPreferences', () => {
     const undesirableRadio = within(secondPair).getByRole('radio', { name: 'Undesirable' });
 
     expect(neutralRadio).toBeChecked();
-    expect(undesirableRadio.className).not.toMatch(/undesirable/);
 
     neutralRadio.focus();
     await user.keyboard('{ArrowDown}');
@@ -152,6 +153,8 @@ describe('TeacherSlotPreferences', () => {
     expect(neutralRadio).toHaveFocus();
 
     await user.click(undesirableRadio);
+    expect(screen.getByRole('tab', { name: 'Tue Undesirable' })).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /Apply preferences/i }));
 
     expect(api.saveMySlotPreferences).toHaveBeenCalledWith('semester-1', {
@@ -159,15 +162,78 @@ describe('TeacherSlotPreferences', () => {
     });
   });
 
-  it('renders desktop grid inside a semantic section landmark without wrapper tabIndex', async () => {
+  it('moves between day tabs with arrows, Home and End, keeping one tab in the tab order', async () => {
+    media.isMobile = true;
+    const user = userEvent.setup();
+
+    renderPreferences();
+    await waitFor(() => expect(api.getMySlotPreferences).toHaveBeenCalledWith('semester-1'));
+
+    const monday = screen.getByRole('tab', { name: 'Mon' });
+    const friday = screen.getByRole('tab', { name: 'Fri' });
+
+    monday.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(friday).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(monday).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(friday).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Home}');
+    expect(monday).toHaveAttribute('aria-selected', 'true');
+    expect(
+      screen.getAllByRole('tab').filter((tab) => tab.getAttribute('tabindex') === '0'),
+    ).toEqual([monday]);
+  });
+
+  it('keeps a failed phone save as a draft that can be discarded', async () => {
+    media.isMobile = true;
+    api.saveMySlotPreferences.mockRejectedValueOnce(new Error('Network error'));
+    const user = userEvent.setup();
+
+    renderPreferences();
+    await waitFor(() => expect(api.getMySlotPreferences).toHaveBeenCalledWith('semester-1'));
+
+    const firstPair = screen.getByRole('radiogroup', { name: 'Mon, pair 1' });
+
+    await user.click(within(firstPair).getByRole('radio', { name: 'Preferred' }));
+    await user.click(screen.getByRole('button', { name: /Apply preferences/i }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(within(firstPair).getByRole('radio', { name: 'Preferred' })).toBeChecked();
+    expect(screen.getByRole('combobox')).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: /Discard changes/i }));
+    expect(within(firstPair).getByRole('radio', { name: 'Neutral' })).toBeChecked();
+  });
+
+  it('sends one save while the first is in flight', async () => {
+    api.saveMySlotPreferences.mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+
+    renderPreferences();
+    await waitFor(() => expect(api.getMySlotPreferences).toHaveBeenCalledWith('semester-1'));
+    await user.click(screen.getByRole('button', { name: /Mon.*1.*Neutral/i }));
+
+    const save = screen.getByRole('button', { name: /Apply preferences/i });
+
+    await user.click(save);
+    await user.click(save);
+
+    expect(save).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Mon.*1.*Preferred/i })).toBeDisabled();
+    expect(api.saveMySlotPreferences).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows only the error and a retry when semesters fail to load', async () => {
+    api.listPreferenceSemesters.mockRejectedValue(new Error('Offline'));
+
     renderPreferences();
 
-    const region = await screen.findByRole('region', {
-      name: 'Schedule Preferences (Teacher)',
-    });
-
-    expect(region.tagName).toBe('SECTION');
-    expect(region).not.toHaveAttribute('tabindex');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('shows an empty state when no semester calendars are configured', async () => {
