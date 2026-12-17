@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useToast } from '@una';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import type { TranslationKey } from '@uni-hub/i18n/translations';
 import { timetableApi } from '@uni-hub/services/api.timetable';
+
+const COPIED_FEEDBACK_MS = 2000;
 
 export type UseScheduleSubscriptionResult = {
   isOpen: boolean;
@@ -13,7 +16,6 @@ export type UseScheduleSubscriptionResult = {
   isRotatingToken: boolean;
   error: string | null;
   openSubscribe: () => void;
-  retrySubscribe: () => void;
   rotateFeedUrl: () => void;
   copyFeedUrl: () => Promise<void>;
   closeSubscribe: () => void;
@@ -29,6 +31,7 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
   const [error, setError] = useState<string | null>(null);
   const activeRequestIdRef = useRef(0);
   const isOpenRef = useRef(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const {
     mutateAsync: createSubscriptionToken,
@@ -45,108 +48,105 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
     mutationFn: () => timetableApi.rotateSubscriptionToken(),
   });
 
+  const clearCopied = useCallback((): void => {
+    clearTimeout(copiedTimerRef.current);
+    setIsCopied(false);
+  }, []);
+
   useEffect(
     () => () => {
       activeRequestIdRef.current += 1;
       isOpenRef.current = false;
+      clearTimeout(copiedTimerRef.current);
     },
     [],
   );
 
-  const requestSubscriptionToken = useCallback(async (): Promise<void> => {
+  const failWith = useCallback(
+    (key: TranslationKey): void => {
+      const message = formatMessage(key);
+
+      setError(message);
+      toast.error(message);
+    },
+    [formatMessage, toast],
+  );
+
+  const startRequest = useCallback((): number => {
     const requestId = activeRequestIdRef.current + 1;
 
     activeRequestIdRef.current = requestId;
+    clearCopied();
+    setError(null);
+
+    return requestId;
+  }, [clearCopied]);
+
+  const isCurrent = useCallback(
+    (requestId: number): boolean => isOpenRef.current && activeRequestIdRef.current === requestId,
+    [],
+  );
+
+  const openSubscribe = useCallback((): void => {
+    const requestId = startRequest();
+
     isOpenRef.current = true;
     setIsOpen(true);
-    setIsCopied(false);
-    setError(null);
     setFeedUrl('');
     setHasExistingToken(false);
 
-    try {
-      const response = await createSubscriptionToken();
+    createSubscriptionToken()
+      .then((response) => {
+        if (!isCurrent(requestId)) {
+          return;
+        }
 
-      if (!isOpenRef.current || activeRequestIdRef.current !== requestId) {
-        return;
-      }
+        const token = response.data?.token;
 
-      if (response.data?.token) {
-        setFeedUrl(timetableApi.getIcsFeedUrl(response.data.token));
-        setHasExistingToken(false);
-      } else if (response.data?.token === null) {
-        setHasExistingToken(true);
-      } else {
-        const errorMsg = formatMessage('schedule.subscribeError');
-
-        setError(errorMsg);
-        toast.error(errorMsg);
-      }
-    } catch {
-      if (!isOpenRef.current || activeRequestIdRef.current !== requestId) {
-        return;
-      }
-
-      const errorMsg = formatMessage('schedule.subscribeError');
-
-      setError(errorMsg);
-      toast.error(errorMsg);
-    }
-  }, [createSubscriptionToken, formatMessage, toast]);
-
-  const requestRotateToken = useCallback(async (): Promise<void> => {
-    const requestId = activeRequestIdRef.current + 1;
-
-    activeRequestIdRef.current = requestId;
-    setIsCopied(false);
-    setError(null);
-
-    try {
-      const response = await rotateSubscriptionToken();
-
-      if (!isOpenRef.current || activeRequestIdRef.current !== requestId) {
-        return;
-      }
-
-      if (response.data?.token) {
-        setFeedUrl(timetableApi.getIcsFeedUrl(response.data.token));
-        setHasExistingToken(false);
-      } else {
-        const errorMsg = formatMessage('schedule.rotateFeedError');
-
-        setError(errorMsg);
-        toast.error(errorMsg);
-      }
-    } catch {
-      if (!isOpenRef.current || activeRequestIdRef.current !== requestId) {
-        return;
-      }
-
-      const errorMsg = formatMessage('schedule.rotateFeedError');
-
-      setError(errorMsg);
-      toast.error(errorMsg);
-    }
-  }, [formatMessage, rotateSubscriptionToken, toast]);
-
-  const openSubscribe = useCallback((): void => {
-    void requestSubscriptionToken();
-  }, [requestSubscriptionToken]);
-
-  const retrySubscribe = useCallback((): void => {
-    void requestSubscriptionToken();
-  }, [requestSubscriptionToken]);
+        if (token) {
+          setFeedUrl(timetableApi.getIcsFeedUrl(token));
+        } else if (token === null) {
+          setHasExistingToken(true);
+        } else {
+          failWith('schedule.subscribeError');
+        }
+      })
+      .catch(() => {
+        if (isCurrent(requestId)) {
+          failWith('schedule.subscribeError');
+        }
+      });
+  }, [createSubscriptionToken, failWith, isCurrent, startRequest]);
 
   const rotateFeedUrl = useCallback((): void => {
-    void requestRotateToken();
-  }, [requestRotateToken]);
+    const requestId = startRequest();
+
+    rotateSubscriptionToken()
+      .then((response) => {
+        if (!isCurrent(requestId)) {
+          return;
+        }
+
+        if (response.data?.token) {
+          setFeedUrl(timetableApi.getIcsFeedUrl(response.data.token));
+          setHasExistingToken(false);
+        } else {
+          failWith('schedule.rotateFeedError');
+        }
+      })
+      .catch(() => {
+        if (isCurrent(requestId)) {
+          failWith('schedule.rotateFeedError');
+        }
+      });
+  }, [failWith, isCurrent, rotateSubscriptionToken, startRequest]);
 
   const copyFeedUrl = useCallback(async (): Promise<void> => {
     if (!feedUrl) {
       return;
     }
 
-    if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+    if (!navigator.clipboard?.writeText) {
       toast.error(formatMessage('schedule.copyLinkError'));
 
       return;
@@ -154,7 +154,9 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
 
     try {
       await navigator.clipboard.writeText(feedUrl);
+      clearTimeout(copiedTimerRef.current);
       setIsCopied(true);
+      copiedTimerRef.current = setTimeout(() => setIsCopied(false), COPIED_FEEDBACK_MS);
     } catch {
       toast.error(formatMessage('schedule.copyLinkError'));
     }
@@ -167,10 +169,10 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
     setError(null);
     setFeedUrl('');
     setHasExistingToken(false);
-    setIsCopied(false);
+    clearCopied();
     resetTokenMutation();
     resetRotateMutation();
-  }, [resetRotateMutation, resetTokenMutation]);
+  }, [clearCopied, resetRotateMutation, resetTokenMutation]);
 
   return {
     isOpen,
@@ -181,7 +183,6 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
     isRotatingToken,
     error,
     openSubscribe,
-    retrySubscribe,
     rotateFeedUrl,
     copyFeedUrl,
     closeSubscribe,

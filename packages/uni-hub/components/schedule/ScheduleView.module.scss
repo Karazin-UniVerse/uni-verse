@@ -94,7 +94,7 @@
   --event-accent: var(--error-color);
 }
 
-.other {
+.consultation {
   --event-accent: var(--text-secondary);
 }
 
@@ -493,6 +493,7 @@
 
 .weekGrid {
   overflow: auto;
+  max-height: 75dvh;
   border: 1px solid var(--border-color);
   border-radius: var(--border-radius-medium);
 
@@ -504,6 +505,9 @@
   }
 
   thead th {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky-header);
     padding: var(--space-8);
     border-bottom: 1px solid var(--border-color);
     background-color: var(--bg-surface);
@@ -511,6 +515,8 @@
     text-align: center;
 
     &:first-child {
+      left: 0;
+      z-index: var(--z-sticky-corner);
       width: 96px;
     }
   }
@@ -565,6 +571,10 @@
 }
 
 .weekGrid .pairCell {
+  position: sticky;
+  left: 0;
+  z-index: var(--z-sticky-cell);
+  background: var(--bg-surface);
   display: table-cell;
   text-align: center;
   vertical-align: middle;
