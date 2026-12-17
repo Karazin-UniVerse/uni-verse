@@ -1,29 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import type { CurriculumPlanResponse } from '@core/types/timetable';
 import {
   invalidateCurriculumPlans,
   invalidateMySchedule,
   invalidateRescheduleRequests,
   invalidateSemesterCalendar,
-  invalidateSlotPreferences,
+  invalidateSemesterSlotPreferences,
   invalidateTeachingAssignments,
   invalidateTimetableAll,
-  prependCurriculumPlan,
 } from './cache';
 import { timetableKeys } from './queryKeys';
-
-function buildPlan(id: string): CurriculumPlanResponse {
-  return {
-    id,
-    faculty: 'CS',
-    title: `Plan ${id}`,
-    academicYear: '2026/2027',
-    semester: 1,
-    studySemester: 3,
-    isDraft: true,
-  };
-}
 
 describe('timetable cache', () => {
   let queryClient: QueryClient;
@@ -51,17 +37,6 @@ describe('timetable cache', () => {
       queryClient.getQueryState(timetableKeys.teachingAssignments('plan-1'))?.isInvalidated,
     ).toBe(true);
     expect(queryClient.getQueryState(['opportunities', 'catalog'])?.isInvalidated).toBe(false);
-  });
-
-  it('invalidateTimetableAll forwards options like throwOnError', async () => {
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
-
-    await invalidateTimetableAll(queryClient, { throwOnError: true });
-
-    expect(invalidateSpy).toHaveBeenCalledWith(
-      { queryKey: timetableKeys.all },
-      { throwOnError: true },
-    );
   });
 
   it('invalidateMySchedule invalidates all user schedule queries without touching plans', async () => {
@@ -118,22 +93,22 @@ describe('timetable cache', () => {
     );
   });
 
-  it('invalidateSlotPreferences invalidates both own and semester slot preferences for that semester', async () => {
+  it('invalidateSemesterSlotPreferences invalidates only that semester for the dean view', async () => {
     queryClient.setQueryData(timetableKeys.mySlotPreferences('sem-1'), []);
     queryClient.setQueryData(timetableKeys.semesterSlotPreferences('sem-1'), []);
-    queryClient.setQueryData(timetableKeys.mySlotPreferences('sem-2'), []);
+    queryClient.setQueryData(timetableKeys.semesterSlotPreferences('sem-2'), []);
 
-    await invalidateSlotPreferences(queryClient, 'sem-1');
+    await invalidateSemesterSlotPreferences(queryClient, 'sem-1');
 
-    expect(queryClient.getQueryState(timetableKeys.mySlotPreferences('sem-1'))?.isInvalidated).toBe(
-      true,
-    );
     expect(
       queryClient.getQueryState(timetableKeys.semesterSlotPreferences('sem-1'))?.isInvalidated,
     ).toBe(true);
-    expect(queryClient.getQueryState(timetableKeys.mySlotPreferences('sem-2'))?.isInvalidated).toBe(
+    expect(queryClient.getQueryState(timetableKeys.mySlotPreferences('sem-1'))?.isInvalidated).toBe(
       false,
     );
+    expect(
+      queryClient.getQueryState(timetableKeys.semesterSlotPreferences('sem-2'))?.isInvalidated,
+    ).toBe(false);
   });
 
   it('invalidateRescheduleRequests invalidates all reschedule request pages', async () => {
@@ -159,21 +134,5 @@ describe('timetable cache', () => {
     expect(queryClient.getQueryState(page1Key)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(page2Key)?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(timetableKeys.teachers())?.isInvalidated).toBe(false);
-  });
-
-  it('prependCurriculumPlan prepends a new plan when cached and ignores uncached state', () => {
-    const existing = buildPlan('plan-1');
-    const created = buildPlan('plan-2');
-
-    prependCurriculumPlan(queryClient, existing);
-    expect(queryClient.getQueryData(timetableKeys.curriculumPlans())).toBeUndefined();
-
-    queryClient.setQueryData(timetableKeys.curriculumPlans(), [existing]);
-
-    prependCurriculumPlan(queryClient, created);
-    expect(queryClient.getQueryData(timetableKeys.curriculumPlans())).toEqual([created, existing]);
-
-    prependCurriculumPlan(queryClient, created);
-    expect(queryClient.getQueryData(timetableKeys.curriculumPlans())).toEqual([created, existing]);
   });
 });

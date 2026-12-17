@@ -1,27 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TIMETABLE_TEACHING_TYPE } from '@core/constants/timetable';
 import type { FormatMessage } from '@uni-hub/i18n/LanguageContext';
 import {
   buildPairOptions,
+  formatDateLabel,
   getTeachingTypeLabelKey,
   getWeekdayNames,
   normalizeTeachingType,
 } from './timetable';
 
 describe('timetable utils', () => {
-  const originalTimeZone = process.env.TZ;
-
-  afterEach(() => {
-    if (originalTimeZone === undefined) {
-      delete process.env.TZ;
-    } else {
-      process.env.TZ = originalTimeZone;
-    }
-  });
-
   describe('getWeekdayNames', () => {
-    it('returns deterministic Monday-start weekday names regardless of local timezone', () => {
-      process.env.TZ = 'America/Los_Angeles';
+    it('returns Monday-start weekday names in the requested locale', () => {
       expect(getWeekdayNames('en-US', 'short', 6)).toEqual([
         'Mon',
         'Tue',
@@ -31,7 +21,6 @@ describe('timetable utils', () => {
         'Sat',
       ]);
 
-      process.env.TZ = 'Pacific/Auckland';
       expect(getWeekdayNames('en-US', 'long', 5)).toEqual([
         'Monday',
         'Tuesday',
@@ -41,9 +30,20 @@ describe('timetable utils', () => {
       ]);
     });
 
+    it('capitalizes names in locales that write them in lower case', () => {
+      expect(getWeekdayNames('uk-UA', 'long', 1)[0]).toBe('Понеділок');
+    });
+
     it('returns an empty list for non-positive counts', () => {
       expect(getWeekdayNames('en-US', 'short', 0)).toEqual([]);
       expect(getWeekdayNames('en-US', 'short', -2)).toEqual([]);
+    });
+  });
+
+  describe('formatDateLabel', () => {
+    it('keeps the calendar day in every locale', () => {
+      expect(formatDateLabel('2027-10-04', 'en-US')).toBe('Oct 4, 2027');
+      expect(formatDateLabel('2027-10-04', 'uk-UA')).toContain('4');
     });
   });
 

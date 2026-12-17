@@ -1,3 +1,5 @@
+import type { RescheduleRequestStatus } from '@core/constants/timetable';
+
 export const timetableKeys = {
   all: ['timetable'] as const,
   myEventsRoot: () => [...timetableKeys.all, 'myEvents'] as const,
@@ -19,7 +21,7 @@ export const timetableKeys = {
   rescheduleRequests: (params: {
     userId: string | null;
     isAdmin: boolean;
-    status: string;
+    status: RescheduleRequestStatus | null;
     page: number;
   }) => [...timetableKeys.rescheduleRequestsRoot(), params] as const,
 } as const;

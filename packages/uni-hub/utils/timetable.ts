@@ -53,13 +53,25 @@ export function getWeekdayNames(
 
   const formatter = new Intl.DateTimeFormat(localeTag, { weekday: format, timeZone: 'UTC' });
 
-  return Array.from({ length: count }, (_, index) =>
-    formatter.format(
+  return Array.from({ length: count }, (_, index) => {
+    const name = formatter.format(
       new Date(
         Date.UTC(REFERENCE_MONDAY_YEAR, REFERENCE_MONDAY_MONTH_INDEX, REFERENCE_MONDAY_DAY + index),
       ),
-    ),
-  );
+    );
+
+    return name.charAt(0).toUpperCase() + name.slice(1);
+  });
+}
+
+/** Formats a `YYYY-MM-DD` calendar date for display without shifting it by the local time zone. */
+export function formatDateLabel(isoDate: string, localeTag: string): string {
+  return new Intl.DateTimeFormat(localeTag, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${isoDate}T00:00:00Z`));
 }
 
 /** Builds select options for pairs 1..7 with localized bell-schedule ranges. */
@@ -78,6 +90,11 @@ export function buildPairOptions(
       }),
     };
   });
+}
+
+/** Whether a raw backend/UI teaching type string maps to a known teaching type. */
+export function isKnownTeachingType(rawType: string): boolean {
+  return Object.hasOwn(RAW_TEACHING_TYPE_MAP, rawType.trim().toUpperCase());
 }
 
 /** Normalizes raw backend/UI teaching type strings into canonical `TimetableTeachingType` values. */
