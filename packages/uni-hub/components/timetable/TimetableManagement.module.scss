@@ -121,10 +121,15 @@
   padding: 0;
   border: 0;
   border-radius: var(--border-radius-medium);
-  -webkit-overflow-scrolling: touch;
 }
 
 $workload-column-widths: 14%, 16%, 13%, 9%, 22%, 10%, 10%, 6%;
+
+// The group header row sticks right under the column header, so both use one height.
+$workload-head-height: var(--space-48);
+
+// Wide enough for a candidate's penalty tags without wrapping.
+$candidate-column-width: 280px;
 
 .tableInner {
   min-width: 1040px;
@@ -132,7 +137,7 @@ $workload-column-widths: 14%, 16%, 13%, 9%, 22%, 10%, 10%, 6%;
 
 /* Sticky layers need an opaque base: --bg-hover is translucent in some themes */
 .tableHead,
-.groupHeaderRow th {
+.groupHeaderRow td {
   background-color: var(--bg-surface);
   background-image: linear-gradient(var(--bg-hover), var(--bg-hover));
 }
@@ -147,9 +152,9 @@ $workload-column-widths: 14%, 16%, 13%, 9%, 22%, 10%, 10%, 6%;
   min-width: 0;
 }
 
-.groupHeaderRow th {
+.groupHeaderRow td {
   position: sticky;
-  top: var(--space-48);
+  top: $workload-head-height;
   z-index: var(--z-sticky-cell);
   padding: var(--space-8) var(--space-12);
   border-bottom: 1px solid var(--border-color);
@@ -172,7 +177,7 @@ $workload-column-widths: 14%, 16%, 13%, 9%, 22%, 10%, 10%, 6%;
   }
 
   thead th {
-    height: var(--space-48);
+    height: $workload-head-height;
     box-sizing: border-box;
     padding: 0 var(--space-12);
     border-bottom: 1px solid var(--border-color);
@@ -272,12 +277,18 @@ $workload-column-widths: 14%, 16%, 13%, 9%, 22%, 10%, 10%, 6%;
       border-radius: 0;
       background: transparent;
 
-      th {
+      td {
         position: sticky;
         top: 0;
         display: block;
         width: 100%;
         box-sizing: border-box;
+        padding: var(--space-8) var(--space-12);
+        border-bottom: 1px solid var(--border-color);
+
+        &::before {
+          content: none;
+        }
       }
     }
 
@@ -406,7 +417,7 @@ $workload-column-widths: 14%, 16%, 13%, 9%, 22%, 10%, 10%, 6%;
 
 .draftBody {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: $candidate-column-width minmax(0, 1fr);
   gap: var(--space-16);
   align-items: start;
 
@@ -434,7 +445,6 @@ $workload-column-widths: 14%, 16%, 13%, 9%, 22%, 10%, 10%, 6%;
   border: 2px solid var(--border-color);
   border-radius: var(--border-radius-medium);
   background: var(--bg-surface);
-  cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
@@ -463,6 +473,7 @@ $workload-column-widths: 14%, 16%, 13%, 9%, 22%, 10%, 10%, 6%;
 }
 
 .selectedCandidate {
+  border-width: 3px;
   border-color: var(--accent-primary);
   background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
 }
@@ -483,6 +494,14 @@ $workload-column-widths: 14%, 16%, 13%, 9%, 22%, 10%, 10%, 6%;
   justify-content: space-between;
   align-items: center;
   font-weight: var(--font-weight-bold);
+  cursor: pointer;
+
+  // The label covers the whole card, so a click anywhere selects the variant.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
 }
 
 .penaltyDetails {

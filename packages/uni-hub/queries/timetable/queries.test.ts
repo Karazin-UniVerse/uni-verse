@@ -243,6 +243,6 @@ describe('timetable queries', () => {
 
     expect(options.enabled).toBe(true);
     await expect(queryClient.fetchQuery(options)).resolves.toEqual(emptyPage);
-    expect(listRequests).toHaveBeenCalledWith({ page: 2, pageSize: 20, status: 'PENDING' }, false);
+    expect(listRequests).toHaveBeenCalledWith({ page: 2, pageSize: 20, status: 'PENDING' });
   });
 });

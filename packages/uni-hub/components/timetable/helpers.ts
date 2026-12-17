@@ -1,9 +1,8 @@
+import type { KeyboardEvent } from 'react';
 import { DAYS_PER_WEEK, ISO_DATE_LENGTH, MS_PER_DAY } from '@core/constants/date';
 import {
   ADJUST_SLOT_ERROR,
-  FIRST_PAIR,
   GENERATE_TIMETABLE_ERROR,
-  LAST_PAIR,
   SLOT_PREFERENCE,
   TIMETABLE_TEACHING_TYPE,
   TIMETABLE_WEEK_PARITY,
@@ -13,13 +12,11 @@ import {
   type TimetableWeekParity,
 } from '@core/constants/timetable';
 import type { AcademicGroupResponse } from '@core/types/academic-groups';
-import type {
-  ScheduledEvent,
-  SlotPreferenceItem,
-  TeacherSlotPreference,
-} from '@core/types/timetable';
+import type { ScheduledEvent, TeacherSlotPreference } from '@core/types/timetable';
 import {
   formatIsoDate,
+  getEventSpan,
+  isPairNumber,
   moveWithinTeachingWeek,
   parseIsoDate,
 } from '@core/utils/timetable/calendar';
@@ -31,7 +28,6 @@ import {
   PAIR_NUMBERS,
 } from '@uni-hub/utils/timetable';
 import type { PreferenceIndex, PreviewEvent, TeachingTypeKey } from './SchedulePreview.types';
-import type { SlotPreferenceUpdate } from './TeacherSlotPreferences.types';
 
 export const PREVIEW_DAYS = [
   TIMETABLE_WEEKDAY.MONDAY,
@@ -56,31 +52,18 @@ const TEACHING_TYPE_KEY_MAP: Readonly<Record<TimetableTeachingType, TeachingType
   [TIMETABLE_TEACHING_TYPE.PRACTICAL]: 'practice',
   [TIMETABLE_TEACHING_TYPE.LABORATORY]: 'lab',
   [TIMETABLE_TEACHING_TYPE.SEMINAR]: 'seminar',
+  // The preview has four colour tones; an exam is a whole-stream sitting, so it takes the lecture tone.
   [TIMETABLE_TEACHING_TYPE.EXAM]: 'lecture',
 };
 
 const isPreviewWeekday = (day: number): boolean =>
   day >= TIMETABLE_WEEKDAY.MONDAY && day <= TIMETABLE_WEEKDAY.SATURDAY;
 
-export const getEventWeekday = (event: PreviewEvent): number | null => {
-  if (typeof event.weekday === 'number' && isPreviewWeekday(event.weekday)) {
-    return event.weekday;
-  }
+export const getEventWeekday = (event: ScheduledEvent): number | null => {
+  const dateMs = parseIsoDate(event.date.slice(0, ISO_DATE_LENGTH));
+  const day = dateMs === null ? Number.NaN : new Date(dateMs).getUTCDay();
 
-  if (typeof event.dayOfWeek === 'number' && isPreviewWeekday(event.dayOfWeek)) {
-    return event.dayOfWeek;
-  }
-
-  if (event.date) {
-    const dateMs = parseIsoDate(event.date.slice(0, ISO_DATE_LENGTH));
-    const day = dateMs === null ? Number.NaN : new Date(dateMs).getUTCDay();
-
-    if (isPreviewWeekday(day)) {
-      return day;
-    }
-  }
-
-  return null;
+  return isPreviewWeekday(day) ? day : null;
 };
 
 const getEventDedupeKey = (event: PreviewEvent): string => {
@@ -88,7 +71,7 @@ const getEventDedupeKey = (event: PreviewEvent): string => {
     return event.teachingAssignmentId;
   }
 
-  const groupPart = (event.groupCodes ?? event.groupIds ?? []).join(',');
+  const groupPart = event.groupIds.join(',');
 
   return `${event.disciplineTitle}|${event.teachingType}|${event.teacherId}|${groupPart}|${event.subgroupId ?? ''}|${event.streamId ?? ''}`;
 };
@@ -130,6 +113,7 @@ export const buildPreviewSlots = (events: PreviewEvent[]): Map<string, PreviewEv
   const hasRegularEvents = events.some((event) => !event.isMakeupSaturday);
 
   for (const event of events) {
+    // The preview is one typical week; makeup Saturdays repeat weekday classes, so they only show when nothing else is scheduled.
     if (hasRegularEvents && event.isMakeupSaturday) {
       continue;
     }
@@ -140,13 +124,12 @@ export const buildPreviewSlots = (events: PreviewEvent[]): Map<string, PreviewEv
       continue;
     }
 
-    const span = Math.max(1, event.pairSpan ?? 1);
     const dedupeKey = getEventDedupeKey(event);
 
-    for (let offset = 0; offset < span; offset += 1) {
+    for (let offset = 0; offset < getEventSpan(event); offset += 1) {
       const pair = event.pair + offset;
 
-      if (pair < FIRST_PAIR || pair > LAST_PAIR) {
+      if (!isPairNumber(pair)) {
         continue;
       }
 
@@ -163,26 +146,15 @@ export const buildPreviewSlots = (events: PreviewEvent[]): Map<string, PreviewEv
   return slots;
 };
 
+/** Counts classes, not pairs: a two-pair class is one class. */
 export const countDayEvents = (slots: Map<string, PreviewEvent[]>, weekday: number): number =>
-  PAIR_NUMBERS.reduce((total, pair) => total + (slots.get(`${weekday}-${pair}`)?.length ?? 0), 0);
+  new Set(PAIR_NUMBERS.flatMap((pair) => slots.get(`${weekday}-${pair}`) ?? [])).size;
 
 export const getTeachingTypeKey = (type: string): TeachingTypeKey =>
   TEACHING_TYPE_KEY_MAP[normalizeTeachingType(type)];
 
 export const getTeachingTypeLabel = (type: string, formatMessage: FormatMessage): string =>
   formatMessage(getTeachingTypeLabelKey(normalizeTeachingType(type), 'short'));
-
-const resolveRawGroupIds = (event: PreviewEvent): string[] => {
-  if (event.groupCodes?.length) {
-    return event.groupCodes;
-  }
-
-  if (event.groupCode) {
-    return [event.groupCode];
-  }
-
-  return event.groupIds ?? [];
-};
 
 const resolveSubgroupName = (
   rawSubgroup: string,
@@ -216,7 +188,7 @@ export const getTargetBadges = (
     );
   }
 
-  const rawGroups = resolveRawGroupIds(event);
+  const rawGroups = event.groupIds;
 
   if (rawGroups.length > 0) {
     const resolvedGroups = rawGroups.map((groupId) => {
@@ -262,45 +234,24 @@ export const getSlotPreference = (
   slotKey: string,
 ): SlotPreference | undefined => (teacherId ? index.get(teacherId)?.get(slotKey) : undefined);
 
-/** Neutral, then preferred, then undesirable, then neutral again. */
-export const getNextSlotPreference = (current?: SlotPreference): SlotPreference | undefined => {
-  if (current === undefined) {
-    return SLOT_PREFERENCE.PREFERRED;
-  }
-
-  return current === SLOT_PREFERENCE.PREFERRED ? SLOT_PREFERENCE.UNDESIRABLE : undefined;
+type PreviewEventFlagsParams = {
+  event: PreviewEvent;
+  slotKey: string;
+  preferences: PreferenceIndex;
+  highlightTeacherId?: string;
 };
 
-/** Replaces one slot's preference; no preference means neutral and removes the slot. */
-export const setSlotPreference = ({
-  slots,
-  weekday,
-  pair,
-  preference,
-}: SlotPreferenceUpdate): SlotPreferenceItem[] => {
-  const remaining = slots.filter((slot) => slot.weekday !== weekday || slot.pair !== pair);
-
-  return preference ? [...remaining, { weekday, pair, preference }] : remaining;
-};
-
-export const findSlotPreference = (
-  slots: SlotPreferenceItem[],
-  weekday: number,
-  pair: number,
-): SlotPreference | undefined =>
-  slots.find((slot) => slot.weekday === weekday && slot.pair === pair)?.preference;
-
-export const getPreferenceStateKey = (
-  preference?: SlotPreference,
-): 'preferences.preferred' | 'preferences.undesirable' | 'preferences.neutral' => {
-  if (preference === SLOT_PREFERENCE.PREFERRED) {
-    return 'preferences.preferred';
-  }
-
-  return preference === SLOT_PREFERENCE.UNDESIRABLE
-    ? 'preferences.undesirable'
-    : 'preferences.neutral';
-};
+/** Dims other teachers' classes and marks classes in a slot their teacher marked undesirable. */
+export const getPreviewEventFlags = ({
+  event,
+  slotKey,
+  preferences,
+  highlightTeacherId,
+}: PreviewEventFlagsParams): { isDimmed: boolean; isUndesirable: boolean } => ({
+  isDimmed: Boolean(highlightTeacherId) && event.teacherId !== highlightTeacherId,
+  isUndesirable:
+    getSlotPreference(preferences, event.teacherId, slotKey) === SLOT_PREFERENCE.UNDESIRABLE,
+});
 
 export function getSourceWeekParity(
   sourceDate: string,
@@ -430,4 +381,43 @@ export function getRovingTargetIndex(
   };
 
   return targetIndexByKey[key] ?? null;
+}
+
+const ROVING_CONTAINER_BY_ROLE: Readonly<Record<string, string>> = {
+  tab: 'tablist',
+  radio: 'radiogroup',
+};
+
+// Radio groups also follow the vertical arrows; tabs here are horizontal only.
+const RADIO_DIRECTION_KEYS: Readonly<Record<string, string>> = {
+  ArrowDown: 'ArrowRight',
+  ArrowUp: 'ArrowLeft',
+};
+
+type RovingKeyDownParams = {
+  event: KeyboardEvent<HTMLElement>;
+  currentIndex: number;
+  count: number;
+  onMove: (targetIndex: number) => void;
+};
+
+/** Arrow, Home and End keys move the selection and focus inside a tablist or radiogroup. */
+export function handleRovingKeyDown({
+  event,
+  currentIndex,
+  count,
+  onMove,
+}: RovingKeyDownParams): void {
+  const role = event.currentTarget.getAttribute('role') ?? '';
+  const key = role === 'radio' ? (RADIO_DIRECTION_KEYS[event.key] ?? event.key) : event.key;
+  const targetIndex = getRovingTargetIndex(key, currentIndex, count);
+  const container = event.currentTarget.closest(`[role="${ROVING_CONTAINER_BY_ROLE[role]}"]`);
+
+  if (targetIndex === null || !container) {
+    return;
+  }
+
+  event.preventDefault();
+  onMove(targetIndex);
+  container.querySelectorAll<HTMLElement>(`[role="${role}"]`)[targetIndex]?.focus();
 }

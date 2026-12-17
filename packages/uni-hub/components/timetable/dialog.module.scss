@@ -15,7 +15,7 @@
   gap: var(--space-4);
   padding: var(--space-12) var(--space-16);
   border: 1px solid var(--border-color);
-  border-left: var(--space-4) solid var(--accent-primary);
+  border-left: 4px solid var(--accent-primary);
   border-radius: var(--border-radius-medium);
   background: color-mix(in srgb, var(--accent-primary) 5%, var(--bg-surface));
   overflow-wrap: anywhere;
@@ -132,6 +132,7 @@
 
   &:disabled {
     cursor: not-allowed;
+    opacity: 0.5;
   }
 }
 
@@ -155,13 +156,5 @@
 
   @include narrower-than('sm') {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.spacer {
-  flex: 1;
-
-  @include narrower-than('md') {
-    display: none;
   }
 }
