@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 
 import { withTheme, withLanguage } from '@uni-hub/utils/test-utils';
 import { ThemeSwitcher } from './ThemeSwitcher';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const renderWithProviders = (ui: React.ReactElement) => {
   return render(withTheme(withLanguage(ui)));
@@ -12,8 +13,8 @@ const renderWithProviders = (ui: React.ReactElement) => {
 
 describe('ThemeSwitcher component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-theme', 'light');
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.THEME, 'light');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     document.documentElement.removeAttribute('data-theme');
     document.documentElement.dataset.colorScheme = 'light';
   });
@@ -54,7 +55,7 @@ describe('ThemeSwitcher component', () => {
 
     expect(darkOption).toHaveAttribute('aria-pressed', 'true');
     expect(lightOption).toHaveAttribute('aria-pressed', 'false');
-    expect(localStorage.getItem('universe-theme')).toBe('dark');
+    expect(localStorage.getItem(STORAGE_KEYS.THEME)).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
@@ -127,7 +128,7 @@ describe('ThemeSwitcher component', () => {
     expect(updatedTrigger).toHaveAttribute('title', 'Темна');
     expect(updatedTrigger).toHaveTextContent('Темна');
     expect(screen.queryByRole('button', { name: 'Cyberpunk' })).not.toBeInTheDocument();
-    expect(localStorage.getItem('universe-theme')).toBe('dark');
+    expect(localStorage.getItem(STORAGE_KEYS.THEME)).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
   });
 
@@ -143,7 +144,7 @@ describe('ThemeSwitcher component', () => {
 
     expect(updatedTrigger).toBeInTheDocument();
     expect(updatedTrigger).toHaveAttribute('title', 'Crimson Sky');
-    expect(localStorage.getItem('universe-theme')).toBe('crimsonSky');
+    expect(localStorage.getItem(STORAGE_KEYS.THEME)).toBe('crimsonSky');
     expect(document.documentElement.dataset.theme).toBe('crimsonSky');
     expect(document.documentElement.dataset.colorScheme).toBe('light');
   });
@@ -160,7 +161,7 @@ describe('ThemeSwitcher component', () => {
 
     expect(updatedTrigger).toBeInTheDocument();
     expect(updatedTrigger).toHaveAttribute('title', 'Notion Dark');
-    expect(localStorage.getItem('universe-theme')).toBe('notionDark');
+    expect(localStorage.getItem(STORAGE_KEYS.THEME)).toBe('notionDark');
     expect(document.documentElement.dataset.theme).toBe('notionDark');
     expect(document.documentElement.dataset.colorScheme).toBe('dark');
   });

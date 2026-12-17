@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import type { Assignment } from '@core/types/moodle';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { ContextualGreeting } from './ContextualGreeting';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 function createAssignment(overrides: Partial<Assignment> = {}): Assignment {
   const defaultAssignment: Assignment = {
@@ -79,7 +80,7 @@ describe('ContextualGreeting component', () => {
 
     it('should render greeting in English when language is set to English', () => {
       vi.setSystemTime(new Date(2026, 9, 16, 9, 0, 0));
-      window.localStorage.setItem('universe-lang', 'en');
+      window.localStorage.setItem(STORAGE_KEYS.LANG, 'en');
 
       render(withLanguage(<ContextualGreeting assignments={[]} />));
 
@@ -139,7 +140,7 @@ describe('ContextualGreeting component', () => {
 
     it('should render no deadlines message in English when English locale is active', () => {
       vi.setSystemTime(new Date(2026, 9, 16, 12, 0, 0));
-      window.localStorage.setItem('universe-lang', 'en');
+      window.localStorage.setItem(STORAGE_KEYS.LANG, 'en');
 
       render(withLanguage(<ContextualGreeting assignments={[]} />));
 
@@ -286,11 +287,13 @@ describe('ContextualGreeting component', () => {
       const fixedDate = new Date(2026, 9, 16, 10, 0, 0);
 
       vi.setSystemTime(fixedDate);
-      window.localStorage.setItem('universe-lang', 'en');
+      window.localStorage.setItem(STORAGE_KEYS.LANG, 'en');
 
       const nowSec = Math.floor(fixedDate.getTime() / 1000);
 
-      render(withLanguage(<ContextualGreeting
+      render(
+        withLanguage(
+          <ContextualGreeting
             assignments={[
               createAssignment({
                 id: 1,
@@ -298,7 +301,9 @@ describe('ContextualGreeting component', () => {
                 duedate: nowSec + 3600 * 3,
               }),
             ]}
-          />));
+          />,
+        ),
+      );
 
       expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Good morning, student');
       expect(screen.getByText(/«Physics Homework».*3/)).toBeInTheDocument();

@@ -8,14 +8,15 @@ import { useMoodleStore } from '@uni-hub/store/useMoodleStore';
 import { fallbackStudentProfile } from '@uni-hub/utils/test-fixtures';
 import { createAppProvidersWrapper, setTestFeatureFlags } from '@uni-hub/utils/test-utils';
 import { useDashboardData } from './useDashboardData';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('useDashboardData profile refresh', () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
-    localStorage.setItem('isLoggedIn', 'true');
+    localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, 'true');
     localStorage.setItem(
-      'sessionUser',
+      STORAGE_KEYS.SESSION_USER,
       JSON.stringify({
         id: 'user-1',
         email: 'student@karazin.ua',
@@ -24,7 +25,7 @@ describe('useDashboardData profile refresh', () => {
         isLinked: true,
       }),
     );
-    localStorage.setItem('authProvider', 'credentials');
+    localStorage.setItem(STORAGE_KEYS.AUTH_PROVIDER, 'credentials');
     useMoodleStore.getState().setLinked(true);
     setTestFeatureFlags({ isMoodleIntegrationEnabled: true });
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });

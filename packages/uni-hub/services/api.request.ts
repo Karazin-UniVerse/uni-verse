@@ -1,7 +1,9 @@
 import { RESPONSE_CODES } from '@core/constants/response-codes';
 import { AUTH_ROUTES } from '@core/constants/routes';
 import type { AuthResponse } from '@core/types/auth';
-import { safeStorage, API_BASE_URL } from './api.storage';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
+import { API_BASE_URL } from './api.storage';
 import {
   assertSessionBoundary,
   assertSessionGeneration,
@@ -14,7 +16,6 @@ import {
 } from './api.session';
 
 const AUTH_COOKIE_LOCK_NAME = 'universe:auth-cookie';
-const AUTH_COOKIE_LOCK_STORAGE_KEY = 'universe:auth-cookie-lock';
 const AUTH_COOKIE_LOCK_TTL_MS = 15000;
 const AUTH_COOKIE_LOCK_POLL_MS = 25;
 const TAB_COOKIE_LOCK_OWNER_PREFIX = `${crypto.getRandomValues(new Uint32Array(2)).join('-')}:`;
@@ -170,28 +171,20 @@ type StoredCookieLease = {
 };
 
 function readCookieLease(): StoredCookieLease | null {
-  const raw = safeStorage.getItem(AUTH_COOKIE_LOCK_STORAGE_KEY);
+  const parsed = safeLocalStorage.getJson(
+    STORAGE_KEYS.AUTH_COOKIE_LOCK,
+  ) as Partial<StoredCookieLease> | null;
 
-  if (!raw) {
+  if (
+    !parsed ||
+    typeof parsed !== 'object' ||
+    typeof parsed.owner !== 'string' ||
+    typeof parsed.expiresAt !== 'number'
+  ) {
     return null;
   }
 
-  try {
-    const parsed = JSON.parse(raw) as Partial<StoredCookieLease> | null;
-
-    if (
-      !parsed ||
-      typeof parsed !== 'object' ||
-      typeof parsed.owner !== 'string' ||
-      typeof parsed.expiresAt !== 'number'
-    ) {
-      return null;
-    }
-
-    return { owner: parsed.owner, expiresAt: parsed.expiresAt };
-  } catch {
-    return null;
-  }
+  return { owner: parsed.owner, expiresAt: parsed.expiresAt };
 }
 
 async function withInTabCookieQueue<T>(run: () => Promise<T>): Promise<T> {
@@ -220,10 +213,10 @@ function tryAcquireStorageLease(owner: string): StorageLeaseStatus {
     return 'busy';
   }
 
-  const wrote = safeStorage.setItem(
-    AUTH_COOKIE_LOCK_STORAGE_KEY,
-    JSON.stringify({ owner, expiresAt: Date.now() + AUTH_COOKIE_LOCK_TTL_MS }),
-  );
+  const wrote = safeLocalStorage.setJson(STORAGE_KEYS.AUTH_COOKIE_LOCK, {
+    owner,
+    expiresAt: Date.now() + AUTH_COOKIE_LOCK_TTL_MS,
+  });
 
   if (!wrote) {
     return 'unsupported';
@@ -287,7 +280,7 @@ async function withStorageLeaseLock<T>(run: () => Promise<T>): Promise<T> {
     return await run();
   } finally {
     if (readCookieLease()?.owner === owner) {
-      safeStorage.removeItem(AUTH_COOKIE_LOCK_STORAGE_KEY);
+      safeLocalStorage.removeItem(STORAGE_KEYS.AUTH_COOKIE_LOCK);
     }
   }
 }
@@ -416,7 +409,9 @@ function isRefreshCandidate(endpoint: string, options: RequestOptions): boolean 
     return false;
   }
 
-  return safeStorage.getItem('isLoggedIn') === 'true' || Boolean(readSessionUser());
+  return (
+    safeLocalStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN) === 'true' || Boolean(readSessionUser())
+  );
 }
 
 export type RequestOptions = RequestInit & {

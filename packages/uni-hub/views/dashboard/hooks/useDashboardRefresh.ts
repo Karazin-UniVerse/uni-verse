@@ -2,6 +2,8 @@
 
 import { useCallback, useState } from 'react';
 import { useToast } from '@una';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 
 export interface UseDashboardRefreshParams {
@@ -40,11 +42,7 @@ export function useDashboardRefresh({
 
           setManualSyncTime(nowTimestamp);
 
-          try {
-            localStorage.setItem('universe_last_sync_time', String(nowTimestamp));
-          } catch {
-            // ignore storage failure in private mode
-          }
+          safeLocalStorage.setItem(STORAGE_KEYS.LAST_SYNC_TIME, String(nowTimestamp));
 
           toast.success(formatMessage('dashboard.syncSuccess'));
         } else {

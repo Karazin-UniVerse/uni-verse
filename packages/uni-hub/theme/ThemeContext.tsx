@@ -7,9 +7,9 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { APP_THEMES, THEME_COLOR_SCHEME, type AppTheme } from '@core/constants/themes';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import { isBrowser } from '@uni-hub/utils/browser';
-
-const STORAGE_KEY = 'universe-theme';
 
 /** Media query used to detect the OS colour-scheme preference. */
 const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)';
@@ -93,7 +93,7 @@ const subscribeToTheme = (callback: () => void) => {
  * The OS fallback is only used when the user has never explicitly chosen a theme.
  */
 const getThemeSnapshot = (): AppTheme => {
-  const stored = localStorage.getItem(STORAGE_KEY);
+  const stored = safeLocalStorage.getItem(STORAGE_KEYS.THEME);
 
   const storedTheme = APP_THEMES.find((appTheme: AppTheme) => appTheme === stored);
 
@@ -124,7 +124,7 @@ export const ThemeProvider: React.FC<Readonly<{ children: React.ReactNode }>> = 
   }, [theme]);
 
   const setTheme = useCallback((next: AppTheme) => {
-    localStorage.setItem(STORAGE_KEY, next);
+    safeLocalStorage.setItem(STORAGE_KEYS.THEME, next);
     applyTheme(next);
     window.dispatchEvent(new Event('theme-change'));
   }, []);

@@ -1,6 +1,7 @@
 import type { AuthResponse, GoogleAuthResponse } from '@core/types/auth';
 import { AUTH_ROUTES } from '@core/constants/routes';
-import { safeStorage } from './api.storage';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import { ApiClient } from './api.request';
 import {
   assertSessionBoundary,
@@ -21,9 +22,12 @@ export class AuthApi extends ApiClient {
 
       if (response.data?.user) {
         startSession(response.data.user);
-        safeStorage.setItem('isLoggedIn', 'true');
-        safeStorage.setItem('isMoodleLinked', String(response.data.user.isLinked));
-        safeStorage.setItem('userEmail', response.data.user.email || email);
+        safeLocalStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, 'true');
+        safeLocalStorage.setItem(
+          STORAGE_KEYS.IS_MOODLE_LINKED,
+          String(response.data.user.isLinked),
+        );
+        safeLocalStorage.setItem(STORAGE_KEYS.USER_EMAIL, response.data.user.email || email);
       }
 
       return response;
@@ -42,10 +46,10 @@ export class AuthApi extends ApiClient {
         startSession(response.data.user);
 
         if (response.data.isLinked) {
-          safeStorage.setItem('isLoggedIn', 'true');
-          safeStorage.setItem('isMoodleLinked', 'true');
+          safeLocalStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, 'true');
+          safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'true');
         } else {
-          safeStorage.setItem('isMoodleLinked', 'false');
+          safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
         }
       }
 
@@ -72,10 +76,10 @@ export class AuthApi extends ApiClient {
         saveSessionUser(data.user);
 
         if (data.isLinked) {
-          safeStorage.setItem('isLoggedIn', 'true');
-          safeStorage.setItem('isMoodleLinked', 'true');
-          safeStorage.removeItem('universe_dashboard_data');
-          safeStorage.removeItem('universe_last_sync_time');
+          safeLocalStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, 'true');
+          safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'true');
+          safeLocalStorage.removeItem(STORAGE_KEYS.DASHBOARD_DATA);
+          safeLocalStorage.removeItem(STORAGE_KEYS.LAST_SYNC_TIME);
         }
       },
     );
@@ -94,10 +98,10 @@ export class AuthApi extends ApiClient {
         }
 
         saveSessionUser(data.user);
-        safeStorage.setItem('isMoodleLinked', 'false');
-        safeStorage.removeItem('moodleToken');
-        safeStorage.removeItem('universe_dashboard_data');
-        safeStorage.removeItem('universe_last_sync_time');
+        safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
+        safeLocalStorage.removeItem(STORAGE_KEYS.MOODLE_TOKEN);
+        safeLocalStorage.removeItem(STORAGE_KEYS.DASHBOARD_DATA);
+        safeLocalStorage.removeItem(STORAGE_KEYS.LAST_SYNC_TIME);
       },
     );
   }
