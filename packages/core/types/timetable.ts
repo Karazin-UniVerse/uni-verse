@@ -370,7 +370,7 @@ export type GenerateTimetableRequest = GenerateTimetableOptions & {
 };
 
 export type UpdateMeetingUrlRequest = {
-  meetingUrl?: string | null;
+  meetingUrl: string | null;
 };
 
 export type AdjustDraftSlotRequest = {

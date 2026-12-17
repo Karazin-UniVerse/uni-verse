@@ -339,20 +339,18 @@ describe('Timetable DTOs', () => {
   });
 
   describe('UpdateMeetingUrlDto', () => {
-    it('should allow empty string, null, or undefined to clear meetingUrl', () => {
-      expect(
-        validateSync(plainToInstance(UpdateMeetingUrlDto, { meetingUrl: '' })),
-      ).toEqual([]);
+    it('clears meetingUrl only with an explicit null', () => {
       expect(
         validateSync(
           plainToInstance(UpdateMeetingUrlDto, { meetingUrl: null }),
         ),
       ).toEqual([]);
-      expect(
-        validateSync(
-          plainToInstance(UpdateMeetingUrlDto, { meetingUrl: undefined }),
-        ),
-      ).toEqual([]);
+
+      for (const body of [{}, { meetingUrl: '' }]) {
+        expect(
+          validateSync(plainToInstance(UpdateMeetingUrlDto, body)),
+        ).toEqual([expect.objectContaining({ property: 'meetingUrl' })]);
+      }
     });
 
     it('should reject http:// and meetingUrl exceeding 2048 characters', () => {
