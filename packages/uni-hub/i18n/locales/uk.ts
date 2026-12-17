@@ -59,6 +59,19 @@ export const uk = {
   'theme.karazinGold': 'Karazin Gold',
   'theme.crimsonSky': 'Crimson Sky',
   'theme.notionDark': 'Notion Dark',
+
+  'theme.jinx': 'Jinx',
+  'theme.jinxTooltip': 'Натхненно League of Legends',
+  'theme.jinxQuoteRulesLine1': 'ПРАВИЛА СТВОРЕНІ,',
+  'theme.jinxQuoteRulesLine2': 'ЩОБ ЇХ ПОРУШУВАТИ...',
+  'theme.jinxQuoteJinxLine1': 'ДЖИНКС?',
+  'theme.jinxQuoteJinxLine2': 'ОЗНАЧАЄ ДЖИНКС!',
+  'theme.jinxQuoteCrazyLine1': 'Я БОЖЕВІЛЬНА!',
+  'theme.jinxQuoteCrazyLine2': 'ОСЬ І ДОВІДКА Є.',
+  'theme.jinxQuoteStandStillLine1': 'СТІЙ НА МІСЦІ!',
+  'theme.jinxQuoteStandStillLine2': 'Я Ж У ТЕБЕ ЦІЛЮСЯ!',
+  'theme.jinxQuoteSayHelloLine1': 'ПЕРЕДАВАЙ ПРИВІТ',
+  'theme.jinxQuoteSayHelloLine2': 'МОЇМ ДРУЗЯМ!',
   'theme.select': 'Вибір теми',
 
   // Navigation
