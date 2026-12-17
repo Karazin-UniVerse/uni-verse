@@ -88,6 +88,9 @@ $space-64: 64px;
   --z-modal: 1200;
   --z-toast: 1300;
 
+  /* Overlays */
+  --modal-backdrop: rgb(0 0 0 / 45%);
+
   /* Transitions */
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --transition-fast: 150ms var(--ease-standard);

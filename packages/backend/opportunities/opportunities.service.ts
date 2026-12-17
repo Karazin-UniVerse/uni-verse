@@ -159,11 +159,7 @@ export class OpportunitiesService {
   /** Lists saved opportunities, with last-published summaries for unavailable entries. */
   async getFavorites(
     userId: string,
-    userRoles: string[] = [],
   ): Promise<(OpportunityWithOwner | UnavailableOpportunity)[]> {
-    const isModerator =
-      userRoles.includes(Role.OPPORTUNITIES_MODERATOR) &&
-      (await this.hasCurrentModeratorRole(userId));
     const favorites = await this.prisma.opportunityFavorite.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
@@ -175,7 +171,7 @@ export class OpportunitiesService {
     });
 
     return favorites.map(({ opportunity }) =>
-      opportunity.status === OpportunityStatus.PUBLISHED || isModerator
+      opportunity.status === OpportunityStatus.PUBLISHED
         ? opportunity
         : unavailableOpportunity(opportunity),
     );
@@ -332,12 +328,33 @@ export class OpportunitiesService {
 
     if (paymentType) where.paymentType = paymentType;
 
-    if (ownerId) where.ownerId = ownerId;
+    if (status === OpportunityStatus.READY_FOR_REVIEW) {
+      if (ownerId === userId) {
+        return [];
+      }
 
-    if (search) {
+      where.ownerId = ownerId || { not: userId };
+    } else if (ownerId) {
+      where.ownerId = ownerId;
+    }
+
+    const trimmedSearch = search?.trim();
+
+    if (trimmedSearch) {
       where.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
+        { title: { contains: trimmedSearch, mode: 'insensitive' } },
+        { description: { contains: trimmedSearch, mode: 'insensitive' } },
+        { ownerContactInfo: { contains: trimmedSearch, mode: 'insensitive' } },
+        {
+          owner: {
+            is: {
+              OR: [
+                { name: { contains: trimmedSearch, mode: 'insensitive' } },
+                { email: { contains: trimmedSearch, mode: 'insensitive' } },
+              ],
+            },
+          },
+        },
       ];
     }
 
@@ -921,7 +938,7 @@ export class OpportunitiesService {
     return this.prisma.opportunity.findMany({
       where: { ownerId: userId },
       include: OPPORTUNITY_INCLUDE,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { updatedAt: 'desc' },
     });
   }
 

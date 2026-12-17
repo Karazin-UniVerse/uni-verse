@@ -28,14 +28,29 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  courses                 Course[]                 @relation("CourseInstructors")
-  enrollments             Enrollment[]
-  ownedOpportunities      Opportunity[]            @relation("OpportunityOwner")
-  opportunityApplications OpportunityApplication[] @relation("Applicant")
-  notifications           Notification[]           @relation("UserNotifications")
-  comments                Comment[]
-  phone                   UserPhone?
-  favoriteOpportunities   OpportunityFavorite[]
+  courses                    Course[]                     @relation("CourseInstructors")
+  enrollments                Enrollment[]
+  ownedOpportunities         Opportunity[]                @relation("OpportunityOwner")
+  opportunityApplications    OpportunityApplication[]     @relation("Applicant")
+  notifications              Notification[]               @relation("UserNotifications")
+  comments                   Comment[]
+  phone                      UserPhone?
+  favoriteOpportunities      OpportunityFavorite[]
+  teachingAssignments        TeachingAssignment[]
+  createdTimetableVersions   TimetableVersion[]           @relation("TimetableVersionCreator")
+  teacherUnavailabilities    TeacherUnavailability[]
+  slotPreferences            TeacherSlotPreference[]
+  calendarSubscriptionTokens CalendarSubscriptionToken[]
+  academicGroupId            String?
+  academicGroup              AcademicGroup?               @relation(fields: [academicGroupId], references: [id], onDelete: SetNull)
+  academicSubgroupId         String?
+  academicSubgroup           AcademicSubgroup?            @relation(fields: [academicSubgroupId], references: [id], onDelete: SetNull)
+  rescheduleRequests         TimetableRescheduleRequest[] @relation("RescheduleRequester")
+  reviewedRescheduleRequests TimetableRescheduleRequest[] @relation("RescheduleReviewer")
+  rescheduleAudits           TimetableRescheduleAudit[]
+
+  @@index([academicGroupId])
+  @@index([academicSubgroupId])
 }
 
 model UserPhone {
@@ -248,4 +263,304 @@ model GripLease {
   createdAt DateTime @default(now())
 
   @@index([expiresAt])
+}
+
+enum TeachingType {
+  LECTURE
+  PRACTICAL
+  SEMINAR
+  LABORATORY
+}
+
+enum TimetableStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model AcademicGroup {
+  id           String   @id @default(uuid())
+  code         String   @unique
+  degreeLevel  String
+  studyForm    String
+  entryYear    Int
+  academicYear String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  subgroups           AcademicSubgroup[]
+  streams             AcademicStream[]
+  teachingAssignments TeachingAssignment[]
+  users               User[]
+
+  @@index([academicYear])
+}
+
+model AcademicSubgroup {
+  id              String   @id @default(uuid())
+  name            String
+  academicGroupId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  academicGroup       AcademicGroup        @relation(fields: [academicGroupId], references: [id], onDelete: Cascade)
+  teachingAssignments TeachingAssignment[]
+  users               User[]
+
+  @@unique([academicGroupId, name])
+}
+
+model AcademicStream {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  groups              AcademicGroup[]
+  teachingAssignments TeachingAssignment[]
+}
+
+model CurriculumPlan {
+  id            String   @id @default(uuid())
+  faculty       String
+  title         String
+  academicYear  String
+  semester      Int
+  studySemester Int?
+  isDraft       Boolean  @default(true)
+  isArchived    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  teachingAssignments TeachingAssignment[]
+
+  @@index([academicYear, semester])
+}
+
+model TeachingAssignment {
+  id                       String       @id @default(uuid())
+  curriculumPlanId         String
+  disciplineTitle          String
+  teachingType             TeachingType
+  academicHours            Int
+  teacherId                String?
+  groupId                  String?
+  subgroupId               String?
+  streamId                 String?
+  isSaturdayOnly           Boolean      @default(false)
+  hasLateSlotAuthorization Boolean      @default(false)
+  meetingUrl               String?
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
+  deletedAt                DateTime?
+
+  curriculumPlan CurriculumPlan    @relation(fields: [curriculumPlanId], references: [id], onDelete: Restrict)
+  teacher        User?             @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  group          AcademicGroup?    @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  subgroup       AcademicSubgroup? @relation(fields: [subgroupId], references: [id], onDelete: Restrict)
+  stream         AcademicStream?   @relation(fields: [streamId], references: [id], onDelete: Restrict)
+  events         TimetableEvent[]
+
+  @@index([curriculumPlanId, deletedAt])
+  @@index([teacherId, deletedAt])
+  @@index([groupId])
+  @@index([subgroupId])
+  @@index([streamId])
+}
+
+model SemesterCalendar {
+  id              String   @id @default(uuid())
+  academicYear    String
+  semester        Int
+  startDate       DateTime @db.Date
+  teachingWeeks   Int
+  excludedDates   String[] @default([])
+  makeupSaturdays Json     @default("[]")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  timetableVersions TimetableVersion[]
+  slotPreferences   TeacherSlotPreference[]
+
+  @@unique([academicYear, semester])
+}
+
+enum SlotPreference {
+  PREFERRED
+  UNDESIRABLE
+}
+
+model TeacherSlotPreference {
+  id                 String           @id @default(uuid())
+  teacherId          String
+  semesterCalendarId String
+  weekday            Int
+  pair               Int
+  preference         SlotPreference
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  teacher          User             @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  semesterCalendar SemesterCalendar @relation(fields: [semesterCalendarId], references: [id], onDelete: Restrict)
+
+  @@unique([teacherId, semesterCalendarId, weekday, pair])
+  @@index([semesterCalendarId])
+}
+
+model TimetableVersion {
+  id                   String          @id @default(uuid())
+  semesterCalendarId   String
+  status               TimetableStatus @default(DRAFT)
+  candidateIndex       Int?
+  generationId         String?
+  automaticMakeupDays  Json            @default("[]")
+  automaticMakeupDates String[]        @default([])
+  createdById          String
+  publishedAt          DateTime?
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  semesterCalendar SemesterCalendar @relation(fields: [semesterCalendarId], references: [id], onDelete: Restrict)
+  createdBy        User             @relation("TimetableVersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  events           TimetableEvent[]
+
+  @@index([semesterCalendarId])
+  @@index([createdById])
+  @@index([status])
+  @@index([generationId])
+}
+
+model TimetableEvent {
+  id                      String        @id @default(uuid())
+  timetableVersionId      String
+  teachingAssignmentId    String
+  stableKey               String
+  date                    DateTime      @db.Date
+  pair                    Int
+  pairSpan                Int           @default(1)
+  meetingUrlOverride      String?
+  disciplineTitleSnapshot String?
+  teachingTypeSnapshot    TeachingType?
+  teacherIdSnapshot       String?
+  isCancelled             Boolean       @default(false)
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  timetableVersion      TimetableVersion                @relation(fields: [timetableVersionId], references: [id], onDelete: Cascade)
+  teachingAssignment    TeachingAssignment              @relation(fields: [teachingAssignmentId], references: [id], onDelete: Restrict)
+  rescheduleRequests    TimetableRescheduleRequest[]
+  rescheduleOccurrences TimetableRescheduleOccurrence[]
+  rescheduleAudits      TimetableRescheduleAudit[]
+
+  @@unique([timetableVersionId, stableKey])
+  @@index([teachingAssignmentId])
+  @@index([date, pair])
+  @@index([teacherIdSnapshot])
+}
+
+enum RescheduleScope {
+  ONCE
+  SERIES
+}
+
+enum RescheduleRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model TimetableRescheduleRequest {
+  id                  String                  @id @default(uuid())
+  requesterId         String
+  eventId             String
+  newDate             DateTime                @db.Date
+  newPair             Int
+  scope               RescheduleScope
+  reason              String                  @db.VarChar(1000)
+  status              RescheduleRequestStatus @default(PENDING)
+  reviewerId          String?
+  decisionExplanation String?                 @db.VarChar(1000)
+  decidedAt           DateTime?
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+
+  requester   User                            @relation("RescheduleRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  reviewer    User?                           @relation("RescheduleReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  event       TimetableEvent                  @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  occurrences TimetableRescheduleOccurrence[]
+  audits      TimetableRescheduleAudit[]
+
+  @@index([requesterId, createdAt, id])
+  @@index([status, createdAt, id])
+  @@index([reviewerId])
+  @@index([eventId])
+}
+
+model TimetableRescheduleOccurrence {
+  id            String   @id @default(uuid())
+  requestId     String
+  eventId       String
+  oldDate       DateTime @db.Date
+  oldPair       Int
+  newDate       DateTime @db.Date
+  newPair       Int
+  sourceContext Json
+  createdAt     DateTime @default(now())
+
+  request TimetableRescheduleRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  event   TimetableEvent             @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@unique([requestId, eventId])
+  @@index([eventId])
+}
+
+model TimetableRescheduleAudit {
+  id        String   @id @default(uuid())
+  actorId   String
+  requestId String?
+  eventId   String
+  reason    String   @db.VarChar(1000)
+  oldDate   DateTime @db.Date
+  oldPair   Int
+  newDate   DateTime @db.Date
+  newPair   Int
+  createdAt DateTime @default(now())
+
+  actor   User                        @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  request TimetableRescheduleRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  event   TimetableEvent              @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@unique([requestId, eventId])
+  @@index([actorId])
+  @@index([eventId, createdAt])
+}
+
+model TeacherUnavailability {
+  id          String   @id @default(uuid())
+  teacherId   String
+  date        DateTime @db.Date
+  pair        Int
+  isConfirmed Boolean  @default(false)
+  reason      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  teacher User @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  @@unique([teacherId, date, pair])
+  @@index([date, pair])
+}
+
+model CalendarSubscriptionToken {
+  id             String    @id @default(uuid())
+  userId         String
+  tokenHash      String    @unique
+  isActive       Boolean   @default(true)
+  lastAccessedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

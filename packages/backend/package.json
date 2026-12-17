@@ -24,9 +24,9 @@
     "start:prod": "node dist/main",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
-    "test": "pnpm db:generate && node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "test": "pnpm --filter @universe/core build && pnpm db:generate && node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
-    "test:cov": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
+    "test:cov": "pnpm --filter @universe/core build && node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage",
     "test:debug": "node --inspect-brk --experimental-vm-modules -r tsconfig-paths/register -r ts-node/register node_modules/jest/bin/jest.js --runInBand",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
     "test:grip:postgres": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config ./test/jest-grip-postgres.json --runInBand"
@@ -76,12 +76,12 @@
     "@types/pg": "^8.11.11",
     "@types/proxy-addr": "^2.0.3",
     "@types/supertest": "^7.0.0",
-    "eslint": "^10.15.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "jest": "^30.5.2",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "prisma": "^7.10.1",
     "source-map-support": "^0.5.21",
     "supertest": "^7.3.2",
@@ -90,7 +90,7 @@
     "ts-node": "^10.9.2",
     "tsconfig-paths": "^4.2.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.73.0"
+    "typescript-eslint": "^8.75.0"
   },
   "jest": {
     "moduleFileExtensions": [
