@@ -1,16 +1,13 @@
 import { useQuery, type QueryObserverResult } from '@tanstack/react-query';
 import { ISO_DATE_LENGTH } from '@core/constants/date';
 import { TIMETABLE_TEACHING_TYPE, type TimetableTeachingType } from '@core/constants/timetable';
+import type { ScheduleEventType } from '@core/types';
 import type { IcsCalendarEvent } from '@core/types/timetable';
 import { getPairInstants } from '@core/utils/timetable/calendar';
 import type { ScheduleEvent } from '@uni-hub/components/schedule/ScheduleView.types';
 import { useCurrentUser } from '@uni-hub/hooks/useCurrentUser';
 import { myScheduleEventsQueryOptions } from '@uni-hub/queries/timetable/queries';
-import { normalizeTeachingType } from '@uni-hub/utils/timetable';
-
-export interface UseMyScheduleOptions {
-  enabled?: boolean;
-}
+import { isKnownTeachingType, normalizeTeachingType } from '@uni-hub/utils/timetable';
 
 export interface UseMyScheduleResult {
   events: ScheduleEvent[];
@@ -20,7 +17,7 @@ export interface UseMyScheduleResult {
 }
 
 const SCHEDULE_EVENT_TYPE_BY_NORMALIZED: Readonly<
-  Record<TimetableTeachingType, ScheduleEvent['type']>
+  Record<TimetableTeachingType, ScheduleEventType>
 > = {
   [TIMETABLE_TEACHING_TYPE.LECTURE]: 'lecture',
   [TIMETABLE_TEACHING_TYPE.LABORATORY]: 'lab',
@@ -29,34 +26,17 @@ const SCHEDULE_EVENT_TYPE_BY_NORMALIZED: Readonly<
   [TIMETABLE_TEACHING_TYPE.EXAM]: 'exam',
 };
 
-const KNOWN_RAW_TEACHING_TYPES = new Set([
-  'LECTURE',
-  'PRACTICAL',
-  'PRACTICE',
-  'LABORATORY',
-  'LAB',
-  'SEMINAR',
-  'EXAM',
-]);
-
-function toScheduleEventType(rawType?: string): ScheduleEvent['type'] {
-  if (!rawType) {
-    return 'other';
-  }
-
-  const normalizedKey = rawType.trim().toUpperCase();
-
-  if (!KNOWN_RAW_TEACHING_TYPES.has(normalizedKey)) {
-    return 'other';
-  }
-
-  return SCHEDULE_EVENT_TYPE_BY_NORMALIZED[normalizeTeachingType(rawType)];
+function toScheduleEventType(rawType?: string): ScheduleEventType {
+  return rawType && isKnownTeachingType(rawType)
+    ? SCHEDULE_EVENT_TYPE_BY_NORMALIZED[normalizeTeachingType(rawType)]
+    : 'consultation';
 }
 
 function mapScheduleEvents(rawEvents: IcsCalendarEvent[]): ScheduleEvent[] {
   const mapped: ScheduleEvent[] = [];
 
   for (const event of rawEvents) {
+    // Cancelled classes stay in the feed for calendar apps, but the schedule page hides them.
     if (event.isCancelled || typeof event.date !== 'string' || typeof event.pair !== 'number') {
       continue;
     }
@@ -93,14 +73,9 @@ function mapScheduleEvents(rawEvents: IcsCalendarEvent[]): ScheduleEvent[] {
   return mapped;
 }
 
-export function useMySchedule({ enabled = true }: UseMyScheduleOptions = {}): UseMyScheduleResult {
+export function useMySchedule(): UseMyScheduleResult {
   const { userId } = useCurrentUser();
-  const baseQuery = myScheduleEventsQueryOptions(userId);
-  const query = useQuery({
-    ...baseQuery,
-    enabled: Boolean(userId) && enabled,
-    select: mapScheduleEvents,
-  });
+  const query = useQuery({ ...myScheduleEventsQueryOptions(userId), select: mapScheduleEvents });
 
   return {
     events: query.data ?? [],

@@ -16,10 +16,9 @@ type ScheduleMeetingDialogProps = {
   onUrlChange: (url: string) => void;
   onSave: () => void;
   onClose: () => void;
-  onReschedule?: (event: ScheduleEvent) => void;
 };
 
-/** Edits a class's online link; staff can also start rescheduling the class from here. */
+/** Edits a class's online link. */
 export const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({
   event,
   url,
@@ -29,7 +28,6 @@ export const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({
   onUrlChange,
   onSave,
   onClose,
-  onReschedule,
 }) => {
   const { formatMessage } = useLanguage();
   const formId = useId();
@@ -45,17 +43,6 @@ export const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({
       width={560}
       footer={
         <>
-          {onReschedule && event && (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={isSaving}
-              onClick={() => onReschedule(event)}
-            >
-              {formatMessage('schedule.rescheduleEvent')}
-            </Button>
-          )}
-          <span className={dialog.spacer} />
           <Button type="button" variant="secondary" onClick={onClose} disabled={isSaving}>
             {formatMessage('schedule.cancel')}
           </Button>

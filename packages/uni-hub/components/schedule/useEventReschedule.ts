@@ -53,7 +53,6 @@ const DEFAULT_FORM_VALUES: RescheduleFormValues = {
 
 type UseEventRescheduleOptions = {
   isAdmin: boolean;
-  canReschedule: boolean;
   onNavigateDate: (date: Date) => void;
 };
 
@@ -72,7 +71,6 @@ export type UseEventRescheduleResult = {
 
 export function useEventReschedule({
   isAdmin,
-  canReschedule,
   onNavigateDate,
 }: UseEventRescheduleOptions): UseEventRescheduleResult {
   const { formatMessage } = useLanguage();
@@ -85,11 +83,11 @@ export function useEventReschedule({
   const [error, setError] = useState<string | null>(null);
   const isSubmittingRef = useRef(false);
 
-  const previewMutation = useMutation({
+  const { mutateAsync: requestPreview, isPending: isPreviewPending } = useMutation({
     mutationFn: (proposal: RescheduleProposalInput) => timetableApi.previewReschedule(proposal),
   });
 
-  const confirmMutation = useMutation({
+  const { mutateAsync: confirmReschedule, isPending: isConfirmPending } = useMutation({
     mutationFn: async (proposal: RescheduleProposalInput): Promise<ReschedulePreviewResponse> => {
       if (isAdmin) {
         const response = await timetableApi.rescheduleEvent(proposal.eventId, {
@@ -146,13 +144,7 @@ export function useEventReschedule({
   }, []);
 
   const submitReschedule = useCallback(async (): Promise<void> => {
-    if (
-      isSubmittingRef.current ||
-      !reschedulingEvent ||
-      !canReschedule ||
-      !values.newDate ||
-      !values.reason.trim()
-    ) {
+    if (isSubmittingRef.current || !reschedulingEvent || !values.newDate || !values.reason.trim()) {
       return;
     }
 
@@ -170,7 +162,7 @@ export function useEventReschedule({
 
     try {
       if (previewSignature !== signature) {
-        const response = await previewMutation.mutateAsync(proposal);
+        const response = await requestPreview(proposal);
 
         setPreview(response.data);
         setPreviewSignature(signature);
@@ -179,14 +171,14 @@ export function useEventReschedule({
       }
 
       if (!isAdmin) {
-        await confirmMutation.mutateAsync(proposal);
+        await confirmReschedule(proposal);
         toast.success(formatMessage('schedule.requestSubmitted'));
         setReschedulingEvent(null);
 
         return;
       }
 
-      const data = await confirmMutation.mutateAsync(proposal);
+      const data = await confirmReschedule(proposal);
       const moved = data.changes.find((change) => change.eventId === reschedulingEvent.id);
 
       if (moved) {
@@ -197,19 +189,18 @@ export function useEventReschedule({
 
       toast.success(formatMessage('schedule.rescheduleSuccess'));
       setReschedulingEvent(null);
-    } catch (error_) {
-      setError(formatMessage(getRescheduleErrorKey(error_)));
+    } catch (failure) {
+      setError(formatMessage(getRescheduleErrorKey(failure)));
     } finally {
       isSubmittingRef.current = false;
     }
   }, [
-    canReschedule,
-    confirmMutation,
+    confirmReschedule,
     formatMessage,
     isAdmin,
     onNavigateDate,
-    previewMutation,
     previewSignature,
+    requestPreview,
     reschedulingEvent,
     toast,
     values,
@@ -220,7 +211,7 @@ export function useEventReschedule({
     values,
     preview,
     isPreviewCurrent,
-    isSaving: previewMutation.isPending || confirmMutation.isPending,
+    isSaving: isPreviewPending || isConfirmPending,
     error,
     startReschedule,
     updateFields,

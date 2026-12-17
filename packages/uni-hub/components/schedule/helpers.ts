@@ -7,26 +7,15 @@ import {
   TIMETABLE_TIME_ZONE,
   type PairNumber,
 } from '@core/constants/timetable';
-import type { ScheduleEventType } from '@core/types';
 import type { IcsCalendarEvent } from '@core/types/timetable';
 import { generateIcsCalendar } from '@core/utils/timetable/ics';
-import type { TranslationKey } from '@uni-hub/i18n/translations';
-import { getTeachingTypeLabelKey, getWeekdayNames, PAIR_NUMBERS } from '@uni-hub/utils/timetable';
+import { getWeekdayNames, PAIR_NUMBERS } from '@uni-hub/utils/timetable';
 
 import type { ScheduleEvent, ScheduleEventGroup } from './ScheduleView.types';
 
 const TEACHING_DAYS_PER_WEEK = 6;
 const MONTH_GRID_WEEKS = 6;
 const MINUTES_PER_HOUR = 60;
-
-const SCHEDULE_EVENT_TYPE_SET: ReadonlySet<string> = new Set<ScheduleEventType>([
-  'lecture',
-  'lab',
-  'practice',
-  'seminar',
-  'consultation',
-  'exam',
-]);
 
 export const addDays = (date: Date, days: number): Date => {
   const dateCopy = new Date(date);
@@ -47,7 +36,7 @@ export const startOfWeek = (date: Date): Date => {
   return dateCopy;
 };
 
-/** Monday to Saturday of the week that contains the date. */
+/** Monday to Saturday of the week that contains the date; Sunday classes are forbidden (SUNDAY_CLASS_FORBIDDEN). */
 export const getWeekDays = (date: Date): Date[] => {
   const monday = startOfWeek(date);
 
@@ -98,32 +87,30 @@ export const getPairNumber = (date: Date): PairNumber => {
 /** Returns all bell-schedule pairs occupied by an event, accounting for multi-pair spans. */
 export function getEventPairs(event: ScheduleEvent): PairNumber[] {
   const startPair = getPairNumber(event.start);
-  const explicitSpan =
-    event.pairSpan !== undefined && Number.isInteger(event.pairSpan) && event.pairSpan >= 1
-      ? event.pairSpan
-      : 1;
-  const endMinutes = toMinutes(kyivClockFormatter.format(event.end));
-  const sameKyivDay = kyivDateFormatter.format(event.start) === kyivDateFormatter.format(event.end);
+  const lastPair = startPair + (event.pairSpan ?? 1) - 1;
 
-  let lastSpannedPair = startPair;
+  return PAIR_NUMBERS.filter((pair) => pair >= startPair && pair <= lastPair);
+}
 
-  for (const pair of PAIR_NUMBERS) {
-    if (pair < startPair) {
-      continue;
-    }
+/** Splits a pair's events into those starting in it and those continuing from an earlier pair. */
+export function getPairSlotEvents(
+  events: ScheduleEvent[],
+  pair: PairNumber,
+): { starting: ScheduleEvent[]; continuing: ScheduleEvent[] } {
+  const starting: ScheduleEvent[] = [];
+  const continuing: ScheduleEvent[] = [];
 
-    const pairOffset = pair - startPair + 1;
-    const withinExplicitSpan = pairOffset <= explicitSpan;
-    const withinTimeSpan =
-      event.end > event.start &&
-      (!sameKyivDay || toMinutes(PAIR_SCHEDULE[pair].start) < endMinutes);
+  for (const event of events) {
+    const occupiedPairs = getEventPairs(event);
 
-    if (withinExplicitSpan || withinTimeSpan) {
-      lastSpannedPair = pair;
+    if (occupiedPairs[0] === pair) {
+      starting.push(event);
+    } else if (occupiedPairs.includes(pair)) {
+      continuing.push(event);
     }
   }
 
-  return PAIR_NUMBERS.filter((pair) => pair >= startPair && pair <= lastSpannedPair);
+  return { starting, continuing };
 }
 
 /** Collapses classes of one discipline on a day into one entry, keeping the earliest start. */
@@ -186,7 +173,7 @@ export const generateICSContent = (
   const icsEvents: IcsCalendarEvent[] = events.map((event) => ({
     id: event.id,
     disciplineTitle: event.title,
-    teachingType: event.type === 'other' ? 'consultation' : event.type,
+    teachingType: event.type,
     start: event.start,
     end: event.end,
     location: event.location,
@@ -220,31 +207,57 @@ export const exportToICS = (events: ScheduleEvent[]): void => {
   URL.revokeObjectURL(url);
 };
 
+const scheduleFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getScheduleFormatter(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let formatter = scheduleFormatters.get(key);
+
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    scheduleFormatters.set(key, formatter);
+  }
+
+  return formatter;
+}
+
 export const formatScheduleDate = (
   date: Date,
   options: Intl.DateTimeFormatOptions,
   locale: string,
-): string => new Intl.DateTimeFormat(locale, options).format(date);
+): string => getScheduleFormatter(locale, options).format(date);
 
 export const formatScheduleTime = (date: Date, locale: string): string =>
-  new Intl.DateTimeFormat(locale, {
+  getScheduleFormatter(locale, {
     timeZone: TIMETABLE_TIME_ZONE,
     hour: '2-digit',
     minute: '2-digit',
   }).format(date);
 
-export function getScheduleTypeLabelKey(type: string): TranslationKey {
-  const normalized: ScheduleEventType = SCHEDULE_EVENT_TYPE_SET.has(type)
-    ? (type as ScheduleEventType)
-    : 'consultation';
+/** Daily summary: last occupied pair, number of occupied pairs, and the day's time range. */
+export function getDaySummary(events: ScheduleEvent[]): {
+  lastPair: number;
+  occupiedPairs: number;
+  earliestStart: Date | null;
+  latestEnd: Date | null;
+} {
+  const pairs = events.flatMap((event) => getEventPairs(event));
+  const starts = events.map((event) => event.start.getTime());
+  const ends = events.map((event) => event.end.getTime());
 
-  return getTeachingTypeLabelKey(normalized, 'short');
+  return {
+    lastPair: Math.max(0, ...pairs),
+    occupiedPairs: new Set(pairs).size,
+    earliestStart: events.length > 0 ? new Date(Math.min(...starts)) : null,
+    latestEnd: events.length > 0 ? new Date(Math.max(...ends)) : null,
+  };
 }
 
 export function getScheduleWeekdays(locale: string): string[] {
-  return getWeekdayNames(locale, 'short', TEACHING_DAYS_PER_WEEK).map(
-    (name) => name.charAt(0).toUpperCase() + name.slice(1),
-  );
+  return getWeekdayNames(locale, 'short', TEACHING_DAYS_PER_WEEK);
 }
 
 type RadioGroupKeyDownParams<T extends string> = {

@@ -3,6 +3,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { BREAKPOINTS } from '@core/constants/breakpoints';
 import { ROLE } from '@core/constants/roles';
+import type { ScheduleEventType } from '@core/types';
 import { Button } from '@una';
 import { useCurrentUser } from '@uni-hub/hooks/useCurrentUser';
 import { useMediaQuery } from '@uni-hub/hooks/useMediaQuery';
@@ -10,15 +11,10 @@ import { useMySchedule } from '@uni-hub/hooks/useMySchedule';
 import { useToday } from '@uni-hub/hooks/useToday';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { toLocalDateKey } from '@uni-hub/utils/gamification';
+import { getTeachingTypeLabelKey } from '@uni-hub/utils/timetable';
 import { RescheduleRequests } from '../timetable/RescheduleRequests';
 import { TeacherSlotPreferences } from '../timetable/TeacherSlotPreferences';
-import {
-  exportToICS,
-  getMonthGridDays,
-  getScheduleTypeLabelKey,
-  getScheduleWeekdays,
-  indexScheduleEvents,
-} from './helpers';
+import { exportToICS, getMonthGridDays, getScheduleWeekdays, indexScheduleEvents } from './helpers';
 import { ScheduleDialogs } from './ScheduleDialogs';
 import { ScheduleLegend } from './ScheduleLegend';
 import { ScheduleToolbar } from './ScheduleToolbar';
@@ -28,26 +24,17 @@ import { useMeetingUrlEditor } from './useMeetingUrlEditor';
 import { useScheduleSubscription } from './useScheduleSubscription';
 import styles from './ScheduleView.module.scss';
 
-import type { ScheduleEvent, ScheduleViewMode, ScheduleViewProps } from './ScheduleView.types';
+import type { ScheduleEvent, ScheduleViewMode } from './ScheduleView.types';
 
-export const ScheduleView: React.FC<ScheduleViewProps> = ({
-  events: propEvents,
-  isTeacher: propIsTeacher,
-}) => {
+export const ScheduleView: React.FC = () => {
   const isMobile = useMediaQuery('less', BREAKPOINTS.md);
   const { localeTag, formatMessage } = useLanguage();
   const { roles } = useCurrentUser();
   const today = useToday();
   const isAdmin = roles.includes(ROLE.ADMIN);
   const isInstructor = roles.includes(ROLE.INSTRUCTOR);
-  const isTeacher = propIsTeacher ?? (isInstructor || isAdmin);
-  const {
-    events: fetchedEvents,
-    isError: scheduleFailed,
-    isLoading: scheduleLoading,
-    refetch,
-  } = useMySchedule({ enabled: !propEvents });
-  const events = propEvents ?? fetchedEvents;
+  const canManageSchedule = isInstructor || isAdmin;
+  const { events, isError: hasLoadError, isLoading, refetch } = useMySchedule();
   const [selectedViewMode, setSelectedViewMode] = useState<ScheduleViewMode | null>(null);
   const viewMode = selectedViewMode ?? (isMobile ? 'day' : 'month');
   const [chosenDate, setChosenDate] = useState<Date | null>(null);
@@ -55,16 +42,10 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
 
   const subscription = useScheduleSubscription();
   const meetingEditor = useMeetingUrlEditor();
-  const { closeEditor, openEditor } = meetingEditor;
-  const reschedule = useEventReschedule({
-    isAdmin,
-    canReschedule: isAdmin || isInstructor,
-    onNavigateDate: setChosenDate,
-  });
-  const { startReschedule } = reschedule;
+  const reschedule = useEventReschedule({ isAdmin, onNavigateDate: setChosenDate });
 
   const getTypeName = useCallback(
-    (type: string): string => formatMessage(getScheduleTypeLabelKey(type)),
+    (type: ScheduleEventType): string => formatMessage(getTeachingTypeLabelKey(type, 'short')),
     [formatMessage],
   );
   const weekdays = useMemo(() => getScheduleWeekdays(localeTag), [localeTag]);
@@ -79,14 +60,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   );
   const handleSelectDayMode = useCallback((): void => setSelectedViewMode('day'), []);
   const handleExportICS = useCallback((): void => exportToICS(events), [events]);
-  const handleStartReschedule = useCallback(
-    (event: ScheduleEvent): void => {
-      closeEditor();
-      startReschedule(event);
-    },
-    [closeEditor, startReschedule],
-  );
-  const hasLoadError = !propEvents && scheduleFailed;
 
   return (
     <div className={styles.root}>
@@ -98,7 +71,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           </Button>
         </div>
       )}
-      {(isAdmin || isInstructor) && <RescheduleRequests isAdmin={isAdmin} />}
+      {canManageSchedule && <RescheduleRequests isAdmin={isAdmin} />}
       {isInstructor && <TeacherSlotPreferences />}
 
       <ScheduleToolbar
@@ -114,7 +87,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           viewMode={viewMode}
           selectedDate={selectedDate}
           hasLoadError={hasLoadError}
-          isLoading={!propEvents && scheduleLoading}
+          isLoading={isLoading}
           hasEvents={events.length > 0}
           isCompact={isMobile}
           locale={localeTag}
@@ -125,8 +98,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           onSelectDayMode={handleSelectDayMode}
           getEventsForDate={getEventsForDate}
           getTypeName={getTypeName}
-          isTeacher={isTeacher}
-          onEditMeetingUrl={isTeacher ? openEditor : undefined}
+          isTeacher={canManageSchedule}
+          onEditMeetingUrl={canManageSchedule ? meetingEditor.openEditor : undefined}
+          onReschedule={canManageSchedule ? reschedule.startReschedule : undefined}
         />
       </div>
 
@@ -135,7 +109,6 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
         subscription={subscription}
         meetingEditor={meetingEditor}
         reschedule={reschedule}
-        onStartReschedule={isAdmin || isInstructor ? handleStartReschedule : undefined}
       />
     </div>
   );

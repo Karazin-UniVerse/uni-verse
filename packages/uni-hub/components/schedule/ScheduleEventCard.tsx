@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileEdit, Video } from 'lucide-react';
+import { CalendarClock, FileEdit, Video } from 'lucide-react';
 import { isSafeMeetingUrl } from '@core/utils/timetable/ics';
 import { Button } from '@una';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
@@ -13,11 +13,13 @@ export const ScheduleEventCard: React.FC<ScheduleEventCardProps> = ({
   getTypeName,
   isTeacher,
   onEditMeetingUrl,
+  onReschedule,
   isDense = false,
 }) => {
   const { formatMessage } = useLanguage();
   const hasSafeMeetingUrl = isSafeMeetingUrl(event.meetingUrl);
   const canEditMeetingUrl = Boolean(isTeacher && onEditMeetingUrl && event.teachingAssignmentId);
+  const canReschedule = Boolean(onReschedule && event.teachingAssignmentId);
   const place = event.location || (hasSafeMeetingUrl ? formatMessage('schedule.online') : '');
   const meta = (
     isDense ? [place] : [event.teacherName, event.groupCodes?.join(', '), place]
@@ -31,7 +33,7 @@ export const ScheduleEventCard: React.FC<ScheduleEventCardProps> = ({
       </div>
       <strong className={styles.eventTitle}>{event.title}</strong>
       {meta.length > 0 && <span className={styles.eventMeta}>{meta.join(' · ')}</span>}
-      {(hasSafeMeetingUrl || canEditMeetingUrl) && (
+      {(hasSafeMeetingUrl || canEditMeetingUrl || canReschedule) && (
         <div className={styles.meetingRow}>
           {hasSafeMeetingUrl && (
             <a
@@ -57,6 +59,17 @@ export const ScheduleEventCard: React.FC<ScheduleEventCardProps> = ({
               aria-label={formatMessage('schedule.editMeetingUrlFor', { title: event.title })}
             >
               <FileEdit size={12} aria-hidden="true" />
+            </Button>
+          )}
+          {canReschedule && onReschedule && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="small"
+              onClick={() => onReschedule(event)}
+              aria-label={formatMessage('schedule.rescheduleEventFor', { title: event.title })}
+            >
+              <CalendarClock size={12} aria-hidden="true" />
             </Button>
           )}
         </div>

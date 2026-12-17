@@ -1,13 +1,12 @@
 import React from 'react';
+import type { ScheduleEventType } from '@core/types';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import styles from './ScheduleView.module.scss';
 
-import type { ScheduleEvent } from './ScheduleView.types';
-
-const LEGEND_TYPES: ScheduleEvent['type'][] = ['lecture', 'practice', 'lab', 'seminar', 'exam'];
+const LEGEND_TYPES: ScheduleEventType[] = ['lecture', 'practice', 'lab', 'seminar', 'exam'];
 
 type ScheduleLegendProps = {
-  getTypeName: (type: string) => string;
+  getTypeName: (type: ScheduleEventType) => string;
 };
 
 export const ScheduleLegend: React.FC<ScheduleLegendProps> = ({ getTypeName }) => {

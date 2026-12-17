@@ -60,7 +60,7 @@ describe('useMySchedule', () => {
 
     await waitFor(() => expect(userA.result.current.events).toHaveLength(1));
     expect(userA.result.current.events[0].title).toBe('Course A');
-    expect(userA.result.current.events[0].type).toBe('other');
+    expect(userA.result.current.events[0].type).toBe('consultation');
 
     signIn('teacher-b');
     getEventsSpy.mockRejectedValueOnce(new Error('Network error'));
@@ -77,8 +77,7 @@ describe('useMySchedule', () => {
 
     signIn('teacher-a');
 
-    const getEventsSpy = vi
-      .spyOn(timetableApi, 'getMyScheduleEvents')
+    vi.spyOn(timetableApi, 'getMyScheduleEvents')
       .mockResolvedValueOnce({
         data: [
           {
@@ -101,11 +100,6 @@ describe('useMySchedule', () => {
           },
         ],
       });
-
-    const disabledHook = renderHook(() => useMySchedule({ enabled: false }), { wrapper });
-
-    expect(getEventsSpy).not.toHaveBeenCalled();
-    expect(disabledHook.result.current.events).toEqual([]);
 
     const activeHook = renderHook(() => useMySchedule(), { wrapper });
 

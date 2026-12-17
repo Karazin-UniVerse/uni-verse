@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, screen, within, waitFor } from '@testing-library/react';
 import { useCurrentUser } from '@uni-hub/hooks/useCurrentUser';
 import { useMediaQuery } from '@uni-hub/hooks/useMediaQuery';
+import { useMySchedule } from '@uni-hub/hooks/useMySchedule';
 import userEvent from '@testing-library/user-event';
 import { BREAKPOINTS } from '@core/constants/breakpoints';
 import { ROLE } from '@core/constants/roles';
@@ -18,7 +19,7 @@ import { ScheduleRescheduleDialog } from './ScheduleRescheduleDialog';
 import { ScheduleView } from './ScheduleView';
 import { useEventReschedule } from './useEventReschedule';
 import { useMeetingUrlEditor } from './useMeetingUrlEditor';
-import type { ScheduleEvent, ScheduleViewProps } from './ScheduleView.types';
+import type { ScheduleEvent } from './ScheduleView.types';
 
 vi.mock('@uni-hub/hooks/useMediaQuery', () => ({
   useMediaQuery: vi.fn(),
@@ -27,6 +28,12 @@ vi.mock('@uni-hub/hooks/useMediaQuery', () => ({
 vi.mock('@uni-hub/hooks/useCurrentUser', () => ({
   useCurrentUser: vi.fn(() => ({ userId: null, roles: [] })),
 }));
+
+vi.mock('@uni-hub/hooks/useMySchedule', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@uni-hub/hooks/useMySchedule')>();
+
+  return { useMySchedule: vi.fn(actual.useMySchedule) };
+});
 
 vi.mock('./helpers', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./helpers')>();
@@ -44,12 +51,20 @@ const toLocalIsoDate = (date: Date): string =>
 describe('ScheduleView component', () => {
   const originalTimeZone = process.env.TZ;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    const actualSchedule = await vi.importActual<typeof import('@uni-hub/hooks/useMySchedule')>(
+      '@uni-hub/hooks/useMySchedule',
+    );
+
+    vi.mocked(useMySchedule).mockImplementation(actualSchedule.useMySchedule);
     vi.mocked(useMediaQuery).mockReturnValue(false);
     vi.mocked(useCurrentUser).mockReturnValue({ userId: null, roles: [] });
     vi.spyOn(timetableApi, 'getMyScheduleEvents').mockResolvedValue({ data: [] });
     vi.spyOn(timetableApi, 'listRescheduleRequests').mockResolvedValue({
+      data: { items: [], total: 0, page: 1, pageSize: 20 },
+    });
+    vi.spyOn(timetableApi, 'listMyRescheduleRequests').mockResolvedValue({
       data: { items: [], total: 0, page: 1, pageSize: 20 },
     });
     vi.spyOn(timetableApi, 'listPreferenceSemesters').mockResolvedValue({ data: [] });
@@ -67,8 +82,22 @@ describe('ScheduleView component', () => {
     }
   });
 
-  const renderScheduleView = (props?: Partial<ScheduleViewProps>) =>
-    render(withQueryClient(withToast(withLanguage(<ScheduleView {...props} />))));
+  const renderScheduleView = (events?: ScheduleEvent[]) => {
+    if (events) {
+      vi.mocked(useMySchedule).mockReturnValue({
+        events,
+        isError: false,
+        isLoading: false,
+        refetch: vi.fn(),
+      });
+    }
+
+    return render(withQueryClient(withToast(withLanguage(<ScheduleView />))));
+  };
+
+  const signInAsInstructor = (): void => {
+    vi.mocked(useCurrentUser).mockReturnValue({ userId: 'instructor', roles: [ROLE.INSTRUCTOR] });
+  };
 
   it('should refresh every occurrence after changing the assignment meeting link', async () => {
     vi.mocked(useCurrentUser).mockReturnValue({ userId: 'instructor', roles: ['INSTRUCTOR'] });
@@ -153,6 +182,9 @@ describe('ScheduleView component', () => {
     vi.spyOn(timetableApi, 'listRescheduleRequests').mockResolvedValue({
       data: { items: [], total: 0, page: 1, pageSize: 20 },
     });
+    vi.spyOn(timetableApi, 'listMyRescheduleRequests').mockResolvedValue({
+      data: { items: [], total: 0, page: 1, pageSize: 20 },
+    });
     const getMyEvents = vi
       .spyOn(timetableApi, 'getMyScheduleEvents')
       .mockResolvedValueOnce({ data: [initialEvent] })
@@ -201,8 +233,7 @@ describe('ScheduleView component', () => {
       await user.click(screen.getByRole('radio', { name: 'Тиждень' }));
     }
 
-    await user.click(await screen.findByRole('button', { name: /Редагувати посилання на пару/i }));
-    await user.click(screen.getByRole('button', { name: 'Перенести заняття' }));
+    await user.click(await screen.findByRole('button', { name: /^Перенести заняття:/ }));
 
     const dialog = screen.getByRole('dialog');
 
@@ -242,6 +273,9 @@ describe('ScheduleView component', () => {
 
     vi.spyOn(timetableApi, 'listPreferenceSemesters').mockResolvedValue({ data: [] });
     vi.spyOn(timetableApi, 'listRescheduleRequests').mockResolvedValue({
+      data: { items: [], total: 0, page: 1, pageSize: 20 },
+    });
+    vi.spyOn(timetableApi, 'listMyRescheduleRequests').mockResolvedValue({
       data: { items: [], total: 0, page: 1, pageSize: 20 },
     });
     vi.spyOn(timetableApi, 'getMyScheduleEvents').mockResolvedValue({
@@ -303,8 +337,7 @@ describe('ScheduleView component', () => {
 
     renderScheduleView();
 
-    await user.click(await screen.findByRole('button', { name: /Редагувати посилання на пару/i }));
-    await user.click(screen.getByRole('button', { name: 'Перенести заняття' }));
+    await user.click(await screen.findByRole('button', { name: /^Перенести заняття:/ }));
 
     const dialog = screen.getByRole('dialog');
 
@@ -316,7 +349,7 @@ describe('ScheduleView component', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Переглянути зміни' }));
 
     expect(preview).toHaveBeenCalledTimes(1);
-    expect(await within(dialog).findByText(/2026-11-20, пара 3/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/20 лист\. 2026 р\., пара 3/)).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: 'Підтвердити перенесення' }));
     const alert = await within(dialog).findByRole('alert');
@@ -362,8 +395,7 @@ describe('ScheduleView component', () => {
 
     renderScheduleView();
 
-    await user.click(await screen.findByRole('button', { name: /Редагувати посилання на пару/i }));
-    await user.click(screen.getByRole('button', { name: 'Перенести заняття' }));
+    await user.click(await screen.findByRole('button', { name: /^Перенести заняття:/ }));
 
     const dialog = screen.getByRole('dialog');
 
@@ -377,58 +409,58 @@ describe('ScheduleView component', () => {
     expect(within(dialog).getByLabelText('Причина')).toHaveValue('Makeup');
   });
 
-  it('places the reschedule button in the modal actions, not between label and input', async () => {
-    vi.mocked(useCurrentUser).mockReturnValue({ userId: 'admin', roles: ['ADMIN'] });
+  it('offers rescheduling on the event card, not inside the meeting link dialog', async () => {
+    signInAsInstructor();
     vi.mocked(useMediaQuery).mockReturnValue(true);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 10, 11, 12));
     const start = new Date();
     const user = userEvent.setup();
 
-    renderScheduleView({
-      events: [
-        {
-          id: 'event-1',
-          teachingAssignmentId: 'assignment-1',
-          title: 'Algorithms',
-          start,
-          end: start,
-          type: 'lecture',
-          location: 'Online',
-        },
-      ],
-    });
+    renderScheduleView([
+      {
+        id: 'event-1',
+        teachingAssignmentId: 'assignment-1',
+        title: 'Algorithms',
+        start,
+        end: start,
+        type: 'lecture',
+        location: 'Online',
+      },
+    ]);
+
+    expect(
+      screen.getByRole('button', { name: 'Перенести заняття: Algorithms' }),
+    ).toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /Редагувати посилання на пару/i }));
 
-    const input = screen.getByPlaceholderText(/https:\/\/meet\.google\.com/i);
-    const button = screen.getByRole('button', { name: 'Перенести заняття' });
-
-    expect(input.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      within(screen.getByRole('dialog')).queryByRole('button', { name: /Перенести/ }),
+    ).not.toBeInTheDocument();
   });
 
-  it('does not offer rescheduling to teachers without admin role', async () => {
+  it('does not offer rescheduling or link editing to students', () => {
+    vi.mocked(useCurrentUser).mockReturnValue({ userId: 'student', roles: [ROLE.MOODLE_STUDENT] });
     vi.mocked(useMediaQuery).mockReturnValue(true);
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 10, 11, 12));
     const start = new Date();
-    const user = userEvent.setup();
 
-    renderScheduleView({
-      isTeacher: true,
-      events: [
-        {
-          id: 'event-1',
-          teachingAssignmentId: 'assignment-1',
-          title: 'Algorithms',
-          start,
-          end: start,
-          type: 'lecture',
-          location: 'Online',
-        },
-      ],
-    });
-    await user.click(screen.getByRole('button', { name: /Редагувати посилання на пару/i }));
-    expect(screen.queryByRole('button', { name: 'Перенести заняття' })).not.toBeInTheDocument();
+    renderScheduleView([
+      {
+        id: 'event-1',
+        teachingAssignmentId: 'assignment-1',
+        title: 'Algorithms',
+        start,
+        end: start,
+        type: 'lecture',
+        location: 'Online',
+      },
+    ]);
+
+    expect(screen.queryByRole('button', { name: /^Перенести заняття/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Редагувати посилання на пару/i }),
+    ).not.toBeInTheDocument();
   });
 
   it('should render schedule view in default month mode on desktop', () => {
@@ -618,7 +650,7 @@ describe('ScheduleView component', () => {
     ];
     const user = userEvent.setup();
 
-    renderScheduleView({ events: customEvents, isTeacher: false });
+    renderScheduleView(customEvents);
 
     const dayRadio = screen.getByRole('radio', { name: /^(день|day)$/i });
 
@@ -658,7 +690,8 @@ describe('ScheduleView component', () => {
     ];
     const user = userEvent.setup();
 
-    renderScheduleView({ events: customEvents, isTeacher: true });
+    signInAsInstructor();
+    renderScheduleView(customEvents);
 
     const dayRadio = screen.getByRole('radio', { name: /^(день|day)$/i });
 
@@ -680,7 +713,7 @@ describe('ScheduleView component', () => {
     expect(updateSpy).toHaveBeenCalledWith('assign-1', 'https://zoom.us/j/999999');
   });
 
-  it('should pass undefined to updateMeetingUrl when clearing meeting URL', async () => {
+  it('should pass null to updateMeetingUrl when clearing meeting URL', async () => {
     const updateSpy = vi.spyOn(timetableApi, 'updateMeetingUrl').mockResolvedValue({
       data: {
         id: 'assign-1',
@@ -710,7 +743,8 @@ describe('ScheduleView component', () => {
     ];
     const user = userEvent.setup();
 
-    renderScheduleView({ events: customEvents, isTeacher: true });
+    signInAsInstructor();
+    renderScheduleView(customEvents);
 
     const dayRadio = screen.getByRole('radio', { name: /^(день|day)$/i });
 
@@ -728,7 +762,7 @@ describe('ScheduleView component', () => {
 
     await user.click(saveBtn);
 
-    expect(updateSpy).toHaveBeenCalledWith('assign-1', undefined);
+    expect(updateSpy).toHaveBeenCalledWith('assign-1', null);
   });
 
   it('should validate meeting URL on client side and prevent API call for invalid URL', async () => {
@@ -748,7 +782,8 @@ describe('ScheduleView component', () => {
     ];
     const user = userEvent.setup();
 
-    renderScheduleView({ events: customEvents, isTeacher: true });
+    signInAsInstructor();
+    renderScheduleView(customEvents);
 
     const dayRadio = screen.getByRole('radio', { name: /^(день|day)$/i });
 
@@ -817,7 +852,8 @@ describe('ScheduleView component', () => {
     ];
     const user = userEvent.setup();
 
-    renderScheduleView({ events: customEvents, isTeacher: true });
+    signInAsInstructor();
+    renderScheduleView(customEvents);
 
     const dayRadio = screen.getByRole('radio', { name: /^(день|day)$/i });
 
@@ -883,36 +919,22 @@ describe('ScheduleView component', () => {
     expect(await screen.findByRole('button', { name: /попередній місяць/i })).toBeInTheDocument();
   });
 
-  it('disables background schedule fetching when propEvents are provided', () => {
-    vi.mocked(useCurrentUser).mockReturnValue({
-      userId: 'student-1',
-      roles: [ROLE.MOODLE_STUDENT],
-    });
-    const getEvents = vi.spyOn(timetableApi, 'getMyScheduleEvents');
-
-    renderScheduleView({ events: [] });
-
-    expect(getEvents).not.toHaveBeenCalled();
-  });
-
   it('guards meeting URL editing and save when teachingAssignmentId is missing', async () => {
     vi.mocked(useMediaQuery).mockReturnValue(true);
     const updateSpy = vi.spyOn(timetableApi, 'updateMeetingUrl');
     const start = new Date();
 
-    renderScheduleView({
-      isTeacher: true,
-      events: [
-        {
-          id: 'evt-no-assignment',
-          title: 'Consultation',
-          start,
-          end: start,
-          type: 'other',
-          location: 'Online',
-        },
-      ],
-    });
+    signInAsInstructor();
+    renderScheduleView([
+      {
+        id: 'evt-no-assignment',
+        title: 'Consultation',
+        start,
+        end: start,
+        type: 'consultation',
+        location: 'Online',
+      },
+    ]);
 
     expect(
       screen.queryByRole('button', { name: /Редагувати посилання на пару/i }),
@@ -931,7 +953,7 @@ describe('ScheduleView component', () => {
         title: 'Consultation',
         start,
         end: start,
-        type: 'other',
+        type: 'consultation',
         location: 'Online',
       });
       result.current.setMeetingUrlInput('https://meet.google.com/valid');
@@ -982,22 +1004,21 @@ describe('ScheduleView component', () => {
 
     renderScheduleView();
 
-    await user.click(await screen.findByRole('button', { name: /Редагувати посилання на пару/i }));
-    await user.click(screen.getByRole('button', { name: 'Перенести заняття' }));
+    await user.click(await screen.findByRole('button', { name: /^Перенести заняття:/ }));
 
     const dialog = screen.getByRole('dialog');
 
     await user.type(within(dialog).getByLabelText('Причина'), 'Makeup');
     await user.click(within(dialog).getByRole('button', { name: 'Переглянути зміни' }));
 
-    expect(await within(dialog).findByText(/2026-11-13, пара 3/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/13 лист\. 2026 р\., пара 3/)).toBeInTheDocument();
     expect(
       within(dialog).getByRole('button', { name: 'Підтвердити перенесення' }),
     ).toBeInTheDocument();
 
     await user.selectOptions(within(dialog).getByLabelText('Пара'), '4');
 
-    expect(within(dialog).queryByText(/2026-11-13, пара 3/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/13 лист\. 2026 р\., пара 3/)).not.toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Переглянути зміни' })).toBeInTheDocument();
   });
 
@@ -1023,7 +1044,7 @@ describe('ScheduleView component', () => {
   it('supports keyboard arrow navigation in ScheduleToolbar inside ScheduleView', async () => {
     const user = userEvent.setup();
 
-    renderScheduleView({ events: [] });
+    renderScheduleView([]);
 
     const monthRadio = screen.getByRole('radio', { name: 'Місяць' });
     const weekRadio = screen.getByRole('radio', { name: 'Тиждень' });
@@ -1135,7 +1156,6 @@ describe('ScheduleView component', () => {
       () =>
         useEventReschedule({
           isAdmin: false,
-          canReschedule: true,
           onNavigateDate: vi.fn(),
         }),
       { wrapper: sharedWrapper },

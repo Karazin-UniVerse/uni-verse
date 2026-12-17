@@ -21,6 +21,7 @@ export const ScheduleMonthView: React.FC<ScheduleMonthViewProps> = ({
   getTypeName,
   isTeacher,
   onEditMeetingUrl,
+  onReschedule,
   isCompact = false,
 }) => {
   const { formatMessage } = useLanguage();
@@ -57,6 +58,7 @@ export const ScheduleMonthView: React.FC<ScheduleMonthViewProps> = ({
             getTypeName={getTypeName}
             isTeacher={isTeacher}
             onEditMeetingUrl={onEditMeetingUrl}
+            onReschedule={onReschedule}
           />
         </>
       ) : (

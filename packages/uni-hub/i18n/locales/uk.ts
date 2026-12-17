@@ -292,6 +292,7 @@ export const uk = {
     'Посилання особисте: не діліться ним. Календар оновлюється автоматично.',
   'schedule.eventSlot': '{date} · {start}–{end}',
   'schedule.reasonHint': 'Причину побачить деканат під час погодження.',
+  'schedule.rescheduleEventFor': 'Перенести заняття: {title}',
   'schedule.rescheduleEvent': 'Перенести заняття',
   'schedule.newDate': 'Нова дата',
   'schedule.rescheduleReason': 'Причина',
