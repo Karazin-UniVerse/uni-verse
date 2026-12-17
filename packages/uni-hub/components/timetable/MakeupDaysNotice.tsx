@@ -4,6 +4,7 @@ import { TIMETABLE_WEEK_PARITY } from '@core/constants/timetable';
 import type { AutomaticMakeupDay } from '@core/types/timetable';
 import { parseIsoDate } from '@core/utils/timetable/calendar';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { formatDateLabel } from '@uni-hub/utils/timetable';
 import { DAY_LABEL_KEYS, getSourceWeekParity } from './helpers';
 import styles from './TimetableManagement.module.scss';
 
@@ -28,7 +29,7 @@ export const MakeupDaysNotice: React.FC<MakeupDaysNoticeProps> = ({
   compactSaturdayDates,
   semesterStartDate,
 }) => {
-  const { formatMessage } = useLanguage();
+  const { formatMessage, localeTag } = useLanguage();
 
   if (automaticMakeupDays.length > 0) {
     return (
@@ -45,8 +46,8 @@ export const MakeupDaysNotice: React.FC<MakeupDaysNoticeProps> = ({
             return (
               <li key={date}>
                 {formatMessage('timetable.makeupDayItem', {
-                  date,
-                  sourceDate,
+                  date: formatDateLabel(date, localeTag),
+                  sourceDate: formatDateLabel(sourceDate, localeTag),
                   weekday: weekdayKey ? formatMessage(weekdayKey) : sourceDate,
                   parity: formatMessage(parityKey),
                 })}
@@ -65,7 +66,7 @@ export const MakeupDaysNotice: React.FC<MakeupDaysNoticeProps> = ({
         <p className={styles.summaryHint}>{formatMessage('timetable.compactSaturdaysNote')}</p>
         <ul>
           {compactSaturdayDates.map((date) => (
-            <li key={date}>{date}</li>
+            <li key={date}>{formatDateLabel(date, localeTag)}</li>
           ))}
         </ul>
       </section>

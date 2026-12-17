@@ -1,13 +1,9 @@
 import React from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { DEFAULT_NOMINAL_WEEKS, ELECTIVE_RESERVED_SLOT } from '@core/constants/timetable';
 import { isReservedSlot } from '@core/utils/timetable/study-semester';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import {
-  semesterCalendarQueryOptions,
-  semesterSlotPreferencesQueryOptions,
-} from '@uni-hub/queries/timetable/queries';
 import { SemesterSettings } from './SemesterSettings';
+import { useSemesterCalendar } from './useSemesterCalendar';
 import { summarizeWorkload, type WorkloadRow } from './workload';
 import styles from './TimetableManagement.module.scss';
 
@@ -28,11 +24,7 @@ export const WorkloadSummary: React.FC<WorkloadSummaryProps> = ({
   onCalendarReadyChange,
 }) => {
   const { formatMessage } = useLanguage();
-  const calendar = useQuery({
-    ...semesterCalendarQueryOptions(academicYear, semester),
-    retry: false,
-  });
-  const preferences = useQuery(semesterSlotPreferencesQueryOptions(calendar.data?.id ?? ''));
+  const { calendar, preferences } = useSemesterCalendar(academicYear, semester);
   const teachingWeeks = calendar.data?.teachingWeeks ?? DEFAULT_NOMINAL_WEEKS;
   const stats = summarizeWorkload({
     workload,

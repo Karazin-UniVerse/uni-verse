@@ -359,6 +359,8 @@ export const uk = {
   'timetable.lateSlotAuth': 'Пізні пари',
   'timetable.actions': 'Дії',
   'timetable.deleteRow': 'Видалити: {discipline}',
+  'timetable.rowField': '{field}: {discipline}',
+  'timetable.disciplineTitleFor': 'Назва дисципліни: {discipline}',
   'timetable.saturdayOnlyRow': 'Лише субота: {discipline}',
   'timetable.lateSlotAuthRow': 'Пізні пари: {discipline}',
   'timetable.generateDraft': 'Згенерувати розклад',

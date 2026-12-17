@@ -145,6 +145,52 @@ describe('useWorkloadEditor', () => {
     expect(result.current.hasUnsavedChanges).toBe(false);
   });
 
+  it('shows the loaded rows again after clear() on switching A -> B -> A', async () => {
+    vi.spyOn(timetableApi, 'listTeachingAssignments').mockImplementation(async (planId) => ({
+      data: [{ ...savedAssignment, id: `assignment-${planId}`, curriculumPlanId: planId }],
+    }));
+
+    const { result, rerender } = renderHook(
+      ({ planId }) => useWorkloadEditor({ planId, streams: [], onError: vi.fn() }),
+      { initialProps: { planId: 'plan-1' }, wrapper: createAppProvidersWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.workload).toHaveLength(1));
+
+    act(() => result.current.clear());
+    rerender({ planId: 'plan-2' });
+    await waitFor(() => expect(result.current.workload[0]?.id).toBe('assignment-plan-2'));
+
+    rerender({ planId: 'plan-1' });
+
+    expect(result.current.workload).toEqual([expect.objectContaining({ id: 'assignment-plan-1' })]);
+  });
+
+  it('does not allow adding rows until the assignments have loaded', async () => {
+    vi.spyOn(timetableApi, 'listAcademicGroups').mockResolvedValue({
+      data: [{ id: 'group-1', code: 'КС11' }],
+    });
+    let resolveAssignments: (value: { data: TeachingAssignmentResponse[] }) => void = () => {};
+
+    vi.spyOn(timetableApi, 'listTeachingAssignments').mockReturnValue(
+      new Promise((resolve) => {
+        resolveAssignments = resolve;
+      }),
+    );
+
+    const { result } = renderHook(
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.academicGroups).toHaveLength(1));
+    expect(result.current.canAddRow).toBe(false);
+
+    resolveAssignments({ data: [savedAssignment] });
+
+    await waitFor(() => expect(result.current.canAddRow).toBe(true));
+  });
+
   it('should retry only the failed update after an earlier row was saved successfully', async () => {
     const updateAssignment = vi
       .spyOn(timetableApi, 'updateTeachingAssignment')
