@@ -1,9 +1,9 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import { SegmentedControl, type SegmentedControlItem } from '@ui';
 import { BREAKPOINTS } from '@core/constants/breakpoints';
 import { useMediaQuery } from '@uni-hub/hooks/useMediaQuery';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { buildPreferenceIndex, buildPreviewSlots, getRovingTargetIndex } from './helpers';
+import { buildPreferenceIndex, buildPreviewSlots, handleRovingKeyDown } from './helpers';
 import { ScheduleDayAgenda } from './ScheduleDayAgenda';
 import type { SchedulePreviewProps, ScheduleViewMode } from './SchedulePreview.types';
 import { ScheduleWeekGrid } from './ScheduleWeekGrid';
@@ -34,7 +34,6 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
   const [highlightTeacherId, setHighlightTeacherId] = useState('');
   const [chosenMode, setChosenMode] = useState<ScheduleViewMode | null>(null);
   const panelIdPrefix = useId();
-  const teacherChipsRef = useRef<HTMLDivElement>(null);
   const isMobile = useMediaQuery('less', BREAKPOINTS.md);
 
   const preferences = useMemo(() => buildPreferenceIndex(slotPreferences), [slotPreferences]);
@@ -60,24 +59,6 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
   ];
   const viewProps = { academicGroups, preferences, onAdjust, highlightTeacherId: activeTeacherId };
 
-  const handleChipKeyDown = (
-    event: React.KeyboardEvent<HTMLButtonElement>,
-    currentIndex: number,
-  ): void => {
-    const targetIndex = getRovingTargetIndex(event.key, currentIndex, teacherChips.length);
-    const targetChip = targetIndex === null ? undefined : teacherChips[targetIndex];
-
-    if (targetIndex === null || targetChip === undefined) {
-      return;
-    }
-
-    event.preventDefault();
-    setHighlightTeacherId(targetChip.id);
-    teacherChipsRef.current
-      ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
-      [targetIndex]?.focus();
-  };
-
   return (
     <div className={styles.root}>
       <SegmentedControl
@@ -92,7 +73,6 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
       {teacherIds.length > 0 && (
         <div className={styles.teacherFilter}>
           <div
-            ref={teacherChipsRef}
             className={styles.teacherChips}
             role="radiogroup"
             aria-label={formatMessage('timetable.showTeacherSlots')}
@@ -109,7 +89,14 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
                   tabIndex={isChecked ? 0 : -1}
                   className={styles.teacherChip}
                   onClick={() => setHighlightTeacherId(chip.id)}
-                  onKeyDown={(event) => handleChipKeyDown(event, index)}
+                  onKeyDown={(event) =>
+                    handleRovingKeyDown({
+                      event,
+                      currentIndex: index,
+                      count: teacherChips.length,
+                      onMove: (targetIndex) => setHighlightTeacherId(teacherChips[targetIndex].id),
+                    })
+                  }
                 >
                   {chip.name}
                 </button>

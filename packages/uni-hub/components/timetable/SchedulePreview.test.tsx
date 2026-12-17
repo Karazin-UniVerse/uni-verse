@@ -53,12 +53,12 @@ describe('SchedulePreview', () => {
     expect(screen.getByText('Алгоритми')).toBeInTheDocument();
     expect(screen.queryByText('Бази даних')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /вівторок, занять: 1/i }));
+    await user.click(screen.getByRole('tab', { name: /^Вт \(вівторок\), занять: 1$/i }));
 
     expect(screen.getByText('Бази даних')).toBeInTheDocument();
     expect(screen.queryByText('Алгоритми')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /середа, занять: 0/i }));
+    await user.click(screen.getByRole('tab', { name: /^Ср \(середа\), занять: 0$/i }));
 
     expect(screen.getByText('На цей день занять немає')).toBeInTheDocument();
   });

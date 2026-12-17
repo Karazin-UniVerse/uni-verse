@@ -17,8 +17,12 @@ export type CurriculumPlanDialogProps = {
 
 export type CurriculumPlanDialogContentProps = Omit<CurriculumPlanDialogProps, 'open'>;
 
+export type RequiredPlanField = 'title' | 'faculty' | 'academicYear';
+
 export type CurriculumPlanFieldsProps = {
   values: CurriculumPlanFieldValues;
   disabled: boolean;
+  invalidFields: RequiredPlanField[];
+  errorId: string;
   onChange: (patch: Partial<CurriculumPlanFieldValues>) => void;
 };

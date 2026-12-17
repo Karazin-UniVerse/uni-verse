@@ -12,6 +12,8 @@ type TimetableStatusBannersProps = {
   onRetryWorkload: () => void;
 };
 
+type StatusBanner = { key: string; message: string; onRetry?: () => void };
+
 /** Error and retry banners for references, workload loading and draft actions. */
 export const TimetableStatusBanners: React.FC<TimetableStatusBannersProps> = ({
   isReferencesError,
@@ -21,32 +23,32 @@ export const TimetableStatusBanners: React.FC<TimetableStatusBannersProps> = ({
   onRetryWorkload,
 }) => {
   const { formatMessage } = useLanguage();
+  const banners: StatusBanner[] = [
+    isReferencesError && {
+      key: 'references',
+      message: formatMessage('timetable.referencesLoadError'),
+      onRetry: onRetryReferences,
+    },
+    isWorkloadLoadError && {
+      key: 'workload',
+      message: formatMessage('timetable.workloadLoadError'),
+      onRetry: onRetryWorkload,
+    },
+    error !== null && { key: 'action', message: error },
+  ].filter((banner): banner is StatusBanner => Boolean(banner));
 
   return (
     <>
-      {isReferencesError && (
-        <div className={styles.errorBanner} role="alert">
-          <AlertCircle size={18} aria-hidden="true" />{' '}
-          {formatMessage('timetable.referencesLoadError')}
-          <Button type="button" size="small" onClick={onRetryReferences}>
-            {formatMessage('timetable.retryLoad')}
-          </Button>
+      {banners.map(({ key, message, onRetry }) => (
+        <div key={key} className={styles.errorBanner} role="alert">
+          <AlertCircle size={18} aria-hidden="true" /> {message}
+          {onRetry && (
+            <Button type="button" size="small" onClick={onRetry}>
+              {formatMessage('timetable.retryLoad')}
+            </Button>
+          )}
         </div>
-      )}
-      {isWorkloadLoadError && (
-        <div className={styles.errorBanner} role="alert">
-          <AlertCircle size={18} aria-hidden="true" />{' '}
-          {formatMessage('timetable.workloadLoadError')}
-          <Button type="button" size="small" onClick={onRetryWorkload}>
-            {formatMessage('timetable.retryLoad')}
-          </Button>
-        </div>
-      )}
-      {error && (
-        <div className={styles.errorBanner} role="alert">
-          <AlertCircle size={18} aria-hidden="true" /> {error}
-        </div>
-      )}
+      ))}
     </>
   );
 };

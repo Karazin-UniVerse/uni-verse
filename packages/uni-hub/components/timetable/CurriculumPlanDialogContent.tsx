@@ -10,8 +10,19 @@ import { CurriculumPlanFields } from './CurriculumPlanFields';
 import type {
   CurriculumPlanDialogContentProps,
   CurriculumPlanFieldValues,
+  RequiredPlanField,
 } from './CurriculumPlanDialog.types';
 import dialog from './dialog.module.scss';
+
+function getInvalidFields(payload: CreateCurriculumPlanRequest): RequiredPlanField[] {
+  const checks: [RequiredPlanField, boolean][] = [
+    ['title', Boolean(payload.title)],
+    ['faculty', Boolean(payload.faculty)],
+    ['academicYear', isValidAcademicYear(payload.academicYear)],
+  ];
+
+  return checks.filter(([, isValid]) => !isValid).map(([field]) => field);
+}
 
 export const CurriculumPlanDialogContent: React.FC<CurriculumPlanDialogContentProps> = ({
   plans,
@@ -22,6 +33,7 @@ export const CurriculumPlanDialogContent: React.FC<CurriculumPlanDialogContentPr
   const queryClient = useQueryClient();
   const baseId = useId();
   const formId = `${baseId}-form`;
+  const errorId = `${baseId}-error`;
   const [fields, setFields] = useState<CurriculumPlanFieldValues>(() => ({
     title: '',
     faculty: plans[0]?.faculty ?? '',
@@ -29,7 +41,7 @@ export const CurriculumPlanDialogContent: React.FC<CurriculumPlanDialogContentPr
     semester: '1',
     studySemester: '',
   }));
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [invalidFields, setInvalidFields] = useState<RequiredPlanField[]>([]);
 
   const createMutation = useMutation({
     mutationFn: async (payload: CreateCurriculumPlanRequest) =>
@@ -43,12 +55,8 @@ export const CurriculumPlanDialogContent: React.FC<CurriculumPlanDialogContentPr
   const isSaving = createMutation.isPending;
   const studySemester = fields.studySemester ? Number(fields.studySemester) : undefined;
 
-  const handleSubmit = async (event: React.SubmitEvent<HTMLFormElement>): Promise<void> => {
+  const handleSubmit = (event: React.SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
-
-    if (createMutation.isPending) {
-      return;
-    }
 
     const payload: CreateCurriculumPlanRequest = {
       title: fields.title.trim(),
@@ -58,23 +66,27 @@ export const CurriculumPlanDialogContent: React.FC<CurriculumPlanDialogContentPr
       studySemester,
     };
 
-    if (!payload.title || !payload.faculty || !isValidAcademicYear(payload.academicYear)) {
-      setValidationError(formatMessage('timetable.planRequiredFields'));
+    const invalid = getInvalidFields(payload);
+
+    setInvalidFields(invalid);
+
+    if (invalid.length > 0) {
+      const firstInvalid = event.currentTarget.elements.namedItem(invalid[0]);
+
+      if (firstInvalid instanceof HTMLElement) {
+        firstInvalid.focus();
+      }
 
       return;
     }
 
-    setValidationError(null);
-
-    try {
-      await createMutation.mutateAsync(payload);
-    } catch {
-      // Handled by createMutation.isError
-    }
+    createMutation.mutate(payload);
   };
 
   const errorMessage =
-    validationError ?? (createMutation.isError ? formatMessage('timetable.planCreateError') : null);
+    invalidFields.length > 0
+      ? formatMessage('timetable.planRequiredFields')
+      : createMutation.isError && formatMessage('timetable.planCreateError');
 
   return (
     <Modal
@@ -96,19 +108,21 @@ export const CurriculumPlanDialogContent: React.FC<CurriculumPlanDialogContentPr
         </>
       }
     >
-      <form id={formId} className={dialog.form} onSubmit={(event) => void handleSubmit(event)}>
+      <form id={formId} className={dialog.form} onSubmit={handleSubmit}>
         <CurriculumPlanFields
           values={fields}
           disabled={isSaving}
+          invalidFields={invalidFields}
+          errorId={errorId}
           onChange={(patch) => {
-            setValidationError(null);
+            setInvalidFields([]);
             createMutation.reset();
             setFields((previous) => ({ ...previous, ...patch }));
           }}
         />
 
         {errorMessage && (
-          <p className={dialog.alert} role="alert">
+          <p id={errorId} className={dialog.alert} role="alert">
             {errorMessage}
           </p>
         )}

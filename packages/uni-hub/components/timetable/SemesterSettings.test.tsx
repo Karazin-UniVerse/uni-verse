@@ -173,6 +173,22 @@ it('counts the last class day from a midweek start', async () => {
   expect(await screen.findByText(/December 21/)).toBeInTheDocument();
 });
 
+it('reports not ready once it unmounts so the parent does not keep a stale ready flag', async () => {
+  const onReadyChange = vi.fn();
+  const view = render(
+    withQueryClient(
+      withLanguage(
+        <SemesterSettings academicYear="2026/2027" semester={1} onReadyChange={onReadyChange} />,
+      ),
+    ),
+  );
+
+  await waitFor(() => expect(onReadyChange).toHaveBeenLastCalledWith(true));
+  view.unmount();
+
+  expect(onReadyChange).toHaveBeenLastCalledWith(false);
+});
+
 it('blocks the form and offers a retry when the calendar fails to load for a reason other than 404', async () => {
   const user = userEvent.setup();
 

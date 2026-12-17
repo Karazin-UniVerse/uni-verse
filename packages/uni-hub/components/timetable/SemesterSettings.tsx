@@ -21,16 +21,14 @@ type SemesterDraft = { key: string; startDate?: string; weeks?: string };
 type SemesterStatusParams = {
   ready: boolean;
   isMissing: boolean;
-  isLoading: boolean;
-  startDate: string;
+  startMs: number | null;
   weekCount: number;
   localeTag: string;
   formatMessage: FormatMessage;
 };
 
 /** The last class day: teaching weeks run seven days from the start, and Sunday has no classes. */
-const getLastTeachingDay = (startDate: string, weeks: number): Date => {
-  const startMs = parseIsoDate(startDate) ?? Date.parse(`${startDate}T00:00:00Z`);
+const getLastTeachingDay = (startMs: number, weeks: number): Date => {
   const lastDayMs = getSemesterEndMs(startMs, weeks) - MS_PER_DAY;
 
   return new Date(new Date(lastDayMs).getUTCDay() === SUNDAY ? lastDayMs - MS_PER_DAY : lastDayMs);
@@ -39,23 +37,22 @@ const getLastTeachingDay = (startDate: string, weeks: number): Date => {
 const getSemesterStatusMessage = ({
   ready,
   isMissing,
-  isLoading,
-  startDate,
+  startMs,
   weekCount,
   localeTag,
   formatMessage,
 }: SemesterStatusParams): string => {
-  if (ready) {
+  if (ready && startMs !== null) {
     return formatMessage('timetable.semesterSavedUntil', {
       end: new Intl.DateTimeFormat(localeTag, {
         day: 'numeric',
         month: 'long',
         timeZone: 'UTC',
-      }).format(getLastTeachingDay(startDate, weekCount)),
+      }).format(getLastTeachingDay(startMs, weekCount)),
     });
   }
 
-  if (isMissing && !isLoading) {
+  if (isMissing) {
     return formatMessage('timetable.semesterMissing');
   }
 
@@ -74,7 +71,7 @@ export function SemesterSettings({
   onReadyChange,
 }: Readonly<SemesterSettingsProps>): React.JSX.Element {
   const { formatMessage, localeTag } = useLanguage();
-  const id = useId();
+  const baseId = useId();
   const queryClient = useQueryClient();
   const semesterKey = `${academicYear}-${semester}`;
   const [draft, setDraft] = useState<SemesterDraft>({ key: semesterKey });
@@ -89,8 +86,9 @@ export function SemesterSettings({
   const startDate = activeDraft.startDate ?? savedStart;
   const weeks = activeDraft.weeks ?? String(calendar.data?.teachingWeeks ?? DEFAULT_NOMINAL_WEEKS);
   const weekCount = Number(weeks);
+  const startMs = parseIsoDate(startDate);
   const valid =
-    parseIsoDate(startDate) !== null &&
+    startMs !== null &&
     Number.isSafeInteger(weekCount) &&
     weekCount > 0 &&
     weekCount <= MAX_TEACHING_WEEKS;
@@ -120,13 +118,14 @@ export function SemesterSettings({
 
   useEffect(() => {
     onReadyChange(ready);
+
+    return () => onReadyChange(false);
   }, [onReadyChange, ready]);
 
   const status = getSemesterStatusMessage({
     ready,
-    isMissing: !calendar.data && (isMissing || !calendar.isError),
-    isLoading: calendar.isLoading,
-    startDate,
+    isMissing,
+    startMs,
     weekCount,
     localeTag,
     formatMessage,
@@ -135,10 +134,10 @@ export function SemesterSettings({
   return (
     <section className={styles.root} aria-label={formatMessage('timetable.semesterSettings')}>
       <div className={styles.fields}>
-        <label htmlFor={`${id}-start`}>
+        <label htmlFor={`${baseId}-start`}>
           {formatMessage('timetable.semesterStart')}
           <TextInput
-            id={`${id}-start`}
+            id={`${baseId}-start`}
             type="date"
             size="small"
             value={startDate}
@@ -152,10 +151,10 @@ export function SemesterSettings({
             }}
           />
         </label>
-        <label htmlFor={`${id}-weeks`}>
+        <label htmlFor={`${baseId}-weeks`}>
           {formatMessage('timetable.teachingWeeks')}
           <TextInput
-            id={`${id}-weeks`}
+            id={`${baseId}-weeks`}
             type="number"
             size="small"
             min={1}
@@ -163,7 +162,7 @@ export function SemesterSettings({
             step={1}
             value={weeks}
             aria-describedby={
-              valid && weekCount < DEFAULT_NOMINAL_WEEKS ? `${id}-saturdays` : undefined
+              valid && weekCount < DEFAULT_NOMINAL_WEEKS ? `${baseId}-saturdays` : undefined
             }
             disabled={isBusy}
             onChange={(event) => {
@@ -192,7 +191,7 @@ export function SemesterSettings({
       ) : (
         <>
           {valid && weekCount < DEFAULT_NOMINAL_WEEKS && (
-            <output id={`${id}-saturdays`} className={styles.status}>
+            <output id={`${baseId}-saturdays`} className={styles.status}>
               {formatMessage('timetable.shortSemesterSaturdays')}
             </output>
           )}
@@ -204,24 +203,22 @@ export function SemesterSettings({
           type="button"
           size="small"
           disabled={!valid || isBusy}
-          onClick={() => {
-            if (!save.isPending && valid && !isLoadError) {
-              save.mutate({
-                academicYear,
-                semester,
-                startDate,
-                teachingWeeks: weekCount,
-                excludedDates: calendar.data?.excludedDates ?? [],
-                makeupSaturdays: calendar.data?.makeupSaturdays ?? [],
-              });
-            }
-          }}
+          onClick={() =>
+            save.mutate({
+              academicYear,
+              semester,
+              startDate,
+              teachingWeeks: weekCount,
+              excludedDates: calendar.data?.excludedDates ?? [],
+              makeupSaturdays: calendar.data?.makeupSaturdays ?? [],
+            })
+          }
         >
           {formatMessage('timetable.saveSemesterSettings')}
         </Button>
       )}
       {isSaveErrorForSemester && (
-        <p role="alert">
+        <p className={styles.loadError} role="alert">
           {formatMessage(
             hasHttpStatus(save.error, RESPONSE_CODES.CONFLICT)
               ? 'timetable.calendarPublishedConflict'

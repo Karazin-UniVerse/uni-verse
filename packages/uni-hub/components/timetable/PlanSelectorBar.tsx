@@ -40,7 +40,7 @@ export const PlanSelectorBar: React.FC<PlanSelectorBarProps> = ({
   }, [formatMessage, plans]);
 
   return (
-    <section className={styles.planRow}>
+    <div className={styles.planRow}>
       <label htmlFor={`${baseId}-planId`}>{formatMessage('timetable.planId')}</label>
       <Select
         id={`${baseId}-planId`}
@@ -48,11 +48,10 @@ export const PlanSelectorBar: React.FC<PlanSelectorBarProps> = ({
         options={planOptions}
         onChange={onSelectPlan}
         disabled={disabled}
-        aria-label={formatMessage('timetable.planId')}
       />
       <Button type="button" variant="secondary" onClick={onOpenCreatePlan} disabled={disabled}>
         <Plus size={16} aria-hidden="true" /> {formatMessage('timetable.addPlan')}
       </Button>
-    </section>
+    </div>
   );
 };
