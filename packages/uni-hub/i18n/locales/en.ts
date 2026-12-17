@@ -359,6 +359,7 @@ export const en = {
   'timetable.teacher': 'Teacher',
   'timetable.selectTeacher': 'Unassigned',
   'timetable.planOption': '{title} ({academicYear}, semester {semester})',
+  'timetable.noAccess': 'Only administrators can manage the timetable.',
   'timetable.noPlans': 'No curriculum plans found',
   'timetable.plansLoading': 'Loading curriculum plans…',
   'timetable.plansLoadError': 'Failed to load curriculum plans',

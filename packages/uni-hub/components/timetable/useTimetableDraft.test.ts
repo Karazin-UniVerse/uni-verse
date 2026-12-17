@@ -4,6 +4,7 @@ import type {
   AdjustDraftSlotResponse,
   GenerateTimetableDraftResult,
   ScheduledEvent,
+  TeacherSlotPreference,
   TimetableVersionResponse,
 } from '@core/types/timetable';
 import { createAppProvidersWrapper } from '@uni-hub/utils/test-utils';
@@ -18,6 +19,8 @@ const { adjustDraftSlot, generateTimetableDraft, publishTimetableVersion } = vi.
 vi.mock('@uni-hub/services/api.timetable', () => ({
   timetableApi: { adjustDraftSlot, generateTimetableDraft, publishTimetableVersion },
 }));
+
+const NO_PREFERENCES: TeacherSlotPreference[] = [];
 
 const draft: GenerateTimetableDraftResult = {
   generationId: 'generation-1',
@@ -275,9 +278,63 @@ describe('useTimetableDraft adjustment context', () => {
           compactSaturdays: false,
           saveWorkload: async (): Promise<void> => {},
           onError: vi.fn(),
+          slotPreferences: NO_PREFERENCES,
         }),
       { wrapper: createAppProvidersWrapper() },
     );
+
+  it('keeps the current draft when regenerating fails', async () => {
+    const { result } = renderDraft();
+
+    await act(async () => {
+      await result.current.generate();
+    });
+    generateTimetableDraft.mockRejectedValueOnce(new Error('Solver timeout'));
+    await act(async () => {
+      await result.current.generate();
+    });
+
+    expect(result.current.draftResult?.versionId).toBe(originalDraft.versionId);
+  });
+
+  it('clears the previous adjustment error when the target changes', async () => {
+    adjustDraftSlot.mockRejectedValueOnce(new Error('Slot taken'));
+    const { result } = renderDraft();
+
+    await act(async () => {
+      await result.current.generate();
+    });
+    act(() => {
+      result.current.startAdjust(originalEvent, 1);
+      result.current.changeTargetPair('2');
+    });
+    await act(async () => {
+      await result.current.adjustSlot();
+    });
+
+    expect(result.current.adjustmentError).not.toBeNull();
+
+    act(() => result.current.changeTargetWeekday('2'));
+
+    expect(result.current.adjustmentError).toBeNull();
+  });
+
+  it('does not allow moving a class until the slot preferences have loaded', async () => {
+    const { result } = renderHook(
+      () =>
+        useTimetableDraft({
+          planId: 'plan-1',
+          canGenerate: true,
+          semesterStartDate: '2026-09-07',
+          compactSaturdays: false,
+          saveWorkload: async (): Promise<void> => {},
+          onError: vi.fn(),
+        }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    expect(result.current.canAdjust).toBe(false);
+  });
 
   it('should close the adjustment dialog when resetting the draft', async () => {
     const { result } = renderDraft();

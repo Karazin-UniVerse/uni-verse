@@ -358,6 +358,7 @@ export const uk = {
   'timetable.teacher': 'Викладач',
   'timetable.selectTeacher': 'Не призначено',
   'timetable.planOption': '{title} ({academicYear}, семестр {semester})',
+  'timetable.noAccess': 'Керувати розкладом можуть лише адміністратори.',
   'timetable.noPlans': 'Навчальних планів не знайдено',
   'timetable.plansLoading': 'Завантаження навчальних планів…',
   'timetable.plansLoadError': 'Не вдалося завантажити навчальні плани',

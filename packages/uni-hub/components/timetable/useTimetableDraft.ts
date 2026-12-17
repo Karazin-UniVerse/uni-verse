@@ -60,6 +60,7 @@ export type TimetableDraftController = {
   targetPair: string;
   adjustmentError: string | null;
   isAdjusting: boolean;
+  canAdjust: boolean;
   adjustmentConflict: boolean;
   weekdayOptions: Array<{ value: string; label: string }>;
   executionTimeMs: number;
@@ -136,8 +137,12 @@ export function useTimetableDraft({
       (await timetableApi.adjustDraftSlot(versionId, payload)).data,
   });
 
+  const { mutateAsync: runGenerate, isPending: isGenerating } = generateMutation;
+  const { mutateAsync: runPublish, isPending: isPublishing } = publishMutation;
+  const { mutateAsync: runAdjust } = adjustMutation;
+
   const generate = useCallback(async (): Promise<void> => {
-    if (generateMutation.isPending) {
+    if (isGenerating) {
       return;
     }
 
@@ -150,7 +155,7 @@ export function useTimetableDraft({
     onError(null);
 
     try {
-      const result = await generateMutation.mutateAsync();
+      const result = await runGenerate();
 
       if (!result) {
         return;
@@ -160,14 +165,12 @@ export function useTimetableDraft({
       setDraftResult(result);
       setSelectedCandidateIndex(0);
     } catch (error) {
-      setPublishedVersionIds([]);
-      setDraftResult(null);
       onError(describeGenerationError(error, formatMessage));
     }
-  }, [canGenerate, formatMessage, generateMutation, onError]);
+  }, [canGenerate, formatMessage, onError, runGenerate, isGenerating]);
 
   const publish = useCallback(async (): Promise<void> => {
-    if (!draftResult || publishMutation.isPending) {
+    if (!draftResult || isPublishing) {
       return;
     }
 
@@ -181,11 +184,11 @@ export function useTimetableDraft({
     onError(null);
 
     try {
-      await publishMutation.mutateAsync(targetVersionId);
+      await runPublish(targetVersionId);
     } catch {
       onError(formatMessage('timetable.publishError'));
     }
-  }, [draftResult, formatMessage, onError, publishMutation, selectedCandidateIndex]);
+  }, [draftResult, formatMessage, isPublishing, onError, runPublish, selectedCandidateIndex]);
 
   const weekdayOptions = useMemo(() => {
     const names = getWeekdayNames(localeTag, 'long', PREVIEW_DAYS.length);
@@ -235,7 +238,7 @@ export function useTimetableDraft({
   const isAdjusting = activeAdjustToken !== null;
 
   const adjustSlot = useCallback(async (): Promise<void> => {
-    if (isAdjusting || !draftResult || !adjustingState || adjustmentConflict) {
+    if (isAdjusting || !draftResult || !adjustingState || adjustmentConflict || !slotPreferences) {
       return;
     }
 
@@ -255,7 +258,7 @@ export function useTimetableDraft({
     setAdjustmentError(null);
 
     try {
-      const response = await adjustMutation.mutateAsync({
+      const response = await runAdjust({
         versionId,
         candidateIndex,
         requestToken,
@@ -305,12 +308,12 @@ export function useTimetableDraft({
       }
     }
   }, [
-    adjustMutation,
     adjustingState,
     adjustmentConflict,
     draftResult,
     formatMessage,
     isAdjusting,
+    runAdjust,
     selectedCandidate?.versionId,
     selectedCandidateIndex,
     slotPreferences,
@@ -340,8 +343,10 @@ export function useTimetableDraft({
   return {
     draftResult,
     selectedCandidateIndex,
-    isGenerating: generateMutation.isPending,
-    isPublishing: publishMutation.isPending,
+    isGenerating,
+    isPublishing,
+    // Preference violations are recomputed after a move, so moves wait for the preferences.
+    canAdjust: slotPreferences !== undefined,
     isPublished:
       selectedVersionId !== undefined && publishedVersionIds.at(-1) === selectedVersionId,
     isArchived:
@@ -365,8 +370,14 @@ export function useTimetableDraft({
     adjustSlot,
     closeAdjust,
     selectCandidate: setSelectedCandidateIndex,
-    changeTargetWeekday: setTargetWeekday,
-    changeTargetPair: setTargetPair,
+    changeTargetWeekday: (weekday) => {
+      setAdjustmentError(null);
+      setTargetWeekday(weekday);
+    },
+    changeTargetPair: (pair) => {
+      setAdjustmentError(null);
+      setTargetPair(pair);
+    },
     reset,
   };
 }

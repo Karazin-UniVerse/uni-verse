@@ -47,11 +47,11 @@ describe('draft compensation days', () => {
     const items = within(region).getAllByRole('listitem');
 
     expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent('2026-09-12');
+    expect(items[0]).toHaveTextContent('12 вер. 2026 р.');
     expect(items[0]).toHaveTextContent('чисельник');
-    expect(items[0]).toHaveTextContent('2026-12-14');
+    expect(items[0]).toHaveTextContent('14 груд. 2026 р.');
     expect(items[1]).toHaveTextContent('знаменник');
-    expect(items[1]).toHaveTextContent('2026-12-21');
+    expect(items[1]).toHaveTextContent('21 груд. 2026 р.');
   });
 
   it('disables Regenerate and Publish while adjusting and disables Publish when candidates are empty', () => {

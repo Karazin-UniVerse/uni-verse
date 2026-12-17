@@ -38,7 +38,7 @@ export const TimetableDraftSection: React.FC<TimetableDraftSectionProps> = ({
         onSelect={draft.selectCandidate}
         onRegenerate={() => void draft.generate()}
         onPublish={() => void draft.publish()}
-        onAdjust={draft.startAdjust}
+        onAdjust={draft.canAdjust ? draft.startAdjust : undefined}
         isAdjusting={draft.isAdjusting}
         slotPreferences={slotPreferences}
       />

@@ -1,19 +1,15 @@
 'use client';
 
 import React, { useCallback, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { DEFAULT_NOMINAL_WEEKS } from '@core/constants/timetable';
 import type { CurriculumPlanResponse } from '@core/types/timetable';
 import { useTimetableReferences } from '@uni-hub/hooks/useTimetableReferences';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import {
-  semesterCalendarQueryOptions,
-  semesterSlotPreferencesQueryOptions,
-} from '@uni-hub/queries/timetable/queries';
 import { CurriculumPlanDialog } from './CurriculumPlanDialog';
 import { PlanSelectorBar } from './PlanSelectorBar';
 import { TimetableDraftSection } from './TimetableDraftSection';
 import { TimetableStatusBanners } from './TimetableStatusBanners';
+import { useSemesterCalendar } from './useSemesterCalendar';
 import { useTimetableDraft } from './useTimetableDraft';
 import { useWorkloadEditor } from './useWorkloadEditor';
 import { WorkloadSection } from './WorkloadSection';
@@ -37,15 +33,12 @@ export const TimetableManagement: React.FC<TimetableManagementProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [isPlanDialogOpen, setIsPlanDialogOpen] = useState(false);
   const references = useTimetableReferences();
-  const { plans, teachers, streams, addPlan } = references;
+  const { plans, teachers, streams } = references;
   const planId = chosenPlanId || plans[0]?.id || '';
   const selectedPlan = plans.find((plan) => plan.id === planId);
-  const calendarQuery = useQuery({
-    ...semesterCalendarQueryOptions(selectedPlan?.academicYear ?? '', selectedPlan?.semester ?? 1),
-    retry: false,
-  });
-  const slotPreferencesQuery = useQuery(
-    semesterSlotPreferencesQueryOptions(calendarQuery.data?.id ?? ''),
+  const { calendar: calendarQuery, preferences: slotPreferencesQuery } = useSemesterCalendar(
+    selectedPlan?.academicYear ?? '',
+    selectedPlan?.semester ?? 1,
   );
   const isShortSemester =
     calendarQuery.data !== undefined && calendarQuery.data.teachingWeeks < DEFAULT_NOMINAL_WEEKS;
@@ -73,6 +66,7 @@ export const TimetableManagement: React.FC<TimetableManagementProps> = ({
 
       setError(null);
       setCalendarReady(false);
+      setCompactSaturdays(false);
       clearWorkload();
       resetDraft();
       setChosenPlanId(id);
@@ -81,7 +75,6 @@ export const TimetableManagement: React.FC<TimetableManagementProps> = ({
   );
 
   const handlePlanCreated = (plan: CurriculumPlanResponse): void => {
-    addPlan(plan);
     setIsPlanDialogOpen(false);
     handleSelectPlan(plan.id);
   };

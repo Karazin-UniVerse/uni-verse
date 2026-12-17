@@ -29,7 +29,7 @@ type DraftResultsProps = {
   onSelect: (index: number) => void;
   onRegenerate: () => void;
   onPublish: () => void;
-  onAdjust: (event: PreviewEvent, weekday: number) => void;
+  onAdjust?: (event: PreviewEvent, weekday: number) => void;
   slotPreferences?: TeacherSlotPreference[];
   isAdjusting?: boolean;
 };
