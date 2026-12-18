@@ -24,6 +24,7 @@ import { checkTimetableConflicts, getPrecedenceConflicts } from '@core/utils/tim
 import type { FormatMessage } from '@uni-hub/i18n/LanguageContext';
 import {
   getTeachingTypeLabelKey,
+  isKnownTeachingType,
   normalizeTeachingType,
   PAIR_NUMBERS,
 } from '@uni-hub/utils/timetable';
@@ -153,8 +154,14 @@ export const countDayEvents = (slots: Map<string, PreviewEvent[]>, weekday: numb
 export const getTeachingTypeKey = (type: string): TeachingTypeKey =>
   TEACHING_TYPE_KEY_MAP[normalizeTeachingType(type)];
 
+// An unknown backend type reads as "Other", never as a lecture.
 export const getTeachingTypeLabel = (type: string, formatMessage: FormatMessage): string =>
-  formatMessage(getTeachingTypeLabelKey(normalizeTeachingType(type), 'short'));
+  formatMessage(
+    getTeachingTypeLabelKey(
+      isKnownTeachingType(type) ? normalizeTeachingType(type) : 'consultation',
+      'short',
+    ),
+  );
 
 const resolveSubgroupName = (
   rawSubgroup: string,

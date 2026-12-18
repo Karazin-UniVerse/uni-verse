@@ -65,15 +65,14 @@ export function RescheduleRequests({
       }
     },
   });
-  const { mutate: decide, reset: resetDecision, isPending: isDecisionPending } = decision;
 
   const handleExplanationChange = (id: string, value: string): void => {
-    resetDecision();
+    decision.reset();
     setExplanations((previous) => ({ ...previous, [id]: value }));
   };
 
   const changePage = (nextPage: number): void => {
-    resetDecision();
+    decision.reset();
     setPage(nextPage);
   };
 
@@ -113,10 +112,10 @@ export function RescheduleRequests({
           request={request}
           isAdmin={isAdmin}
           explanation={explanations[request.id] ?? ''}
-          isDecisionPending={isDecisionPending}
+          isDecisionPending={decision.isPending}
           onExplanationChange={handleExplanationChange}
-          onApprove={(id) => decide({ id, approve: true })}
-          onReject={(id, explanation) => decide({ id, approve: false, explanation })}
+          onApprove={(id) => decision.mutate({ id, approve: true })}
+          onReject={(id, explanation) => decision.mutate({ id, approve: false, explanation })}
         />
       ))}
       {showPagination && (
@@ -126,7 +125,7 @@ export function RescheduleRequests({
         >
           <Button
             type="button"
-            disabled={page <= 1 || requests.isFetching || isDecisionPending}
+            disabled={page <= 1 || requests.isFetching || decision.isPending}
             onClick={() => changePage(Math.min(page - 1, totalPages))}
           >
             {formatMessage('schedule.previousRequests')}
@@ -134,7 +133,7 @@ export function RescheduleRequests({
           <span>{formatMessage('schedule.requestsPage', { page, totalPages })}</span>
           <Button
             type="button"
-            disabled={page >= totalPages || requests.isFetching || isDecisionPending}
+            disabled={page >= totalPages || requests.isFetching || decision.isPending}
             onClick={() => changePage(page + 1)}
           >
             {formatMessage('schedule.nextRequests')}

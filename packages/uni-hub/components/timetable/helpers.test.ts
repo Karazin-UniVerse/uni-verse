@@ -12,6 +12,7 @@ import {
   getSourceWeekParity,
   getTargetBadges,
   getTeachingTypeKey,
+  getTeachingTypeLabel,
   hasAdjustmentConflict,
 } from './helpers';
 import type { PreviewEvent } from './SchedulePreview.types';
@@ -28,6 +29,13 @@ const createEvent = (overrides: Partial<PreviewEvent>): PreviewEvent => ({
 });
 
 describe('timetable preview helpers', () => {
+  it('labels known teaching types and shows an unknown one as other', () => {
+    const formatMessage: FormatMessage = (key) => key;
+
+    expect(getTeachingTypeLabel('practical', formatMessage)).toBe('timetable.typePracticalShort');
+    expect(getTeachingTypeLabel('consultation', formatMessage)).toBe('schedule.typeOther');
+  });
+
   it('derives the weekday from the event date', () => {
     expect(getEventWeekday(createEvent({ date: '2026-11-09' }))).toBe(1);
     expect(getEventWeekday(createEvent({ date: '2026-11-14' }))).toBe(6);
