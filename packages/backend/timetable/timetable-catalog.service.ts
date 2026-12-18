@@ -23,6 +23,7 @@ import type {
 } from '@universe/core/types/timetable';
 import {
   getSemesterEndMs,
+  isValidAcademicYear,
   isValidSemesterCalendar,
 } from '@universe/core/utils/timetable/calendar';
 import { getSemesterOfYear } from '@universe/core/utils/timetable/study-semester';
@@ -75,6 +76,14 @@ function toSemesterCalendarResponse(
   };
 }
 
+function assertValidAcademicYear(academicYear: string): void {
+  if (!isValidAcademicYear(academicYear)) {
+    throw new BadRequestException(
+      'Academic year must be consecutive years formatted as YYYY/YYYY',
+    );
+  }
+}
+
 function toCurriculumPlanData(dto: CreateCurriculumPlanDto): {
   faculty: string;
   title: string;
@@ -83,6 +92,8 @@ function toCurriculumPlanData(dto: CreateCurriculumPlanDto): {
   studySemester: number | null;
   isDraft: boolean;
 } {
+  assertValidAcademicYear(dto.academicYear);
+
   if (
     dto.studySemester !== undefined &&
     getSemesterOfYear(dto.studySemester) !== dto.semester
@@ -167,6 +178,8 @@ export class TimetableCatalogService {
   async createAcademicGroup(
     dto: CreateAcademicGroupDto,
   ): Promise<AcademicGroupResponse> {
+    assertValidAcademicYear(dto.academicYear);
+
     try {
       const created = await this.prisma.academicGroup.create({
         data: {
@@ -270,6 +283,8 @@ export class TimetableCatalogService {
   async configureSemesterCalendar(
     dto: CreateSemesterCalendarDto,
   ): Promise<SemesterCalendarResponse> {
+    assertValidAcademicYear(dto.academicYear);
+
     return runSerializableTransaction(
       this.prisma,
       async (tx) => {
