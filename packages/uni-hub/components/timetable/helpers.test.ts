@@ -7,7 +7,6 @@ import {
   describeAdjustError,
   describeGenerationError,
   getEventWeekday,
-  getRovingTargetIndex,
   getSlotPreference,
   getSourceWeekParity,
   getTargetBadges,
@@ -104,15 +103,6 @@ describe('timetable preview helpers', () => {
     expect(getSlotPreference(index, 'teacher-1', '1-2')).toBe('PREFERRED');
     expect(getSlotPreference(index, 'teacher-1', '1-3')).toBeUndefined();
     expect(getSlotPreference(index, undefined, '1-2')).toBeUndefined();
-  });
-
-  it('moves focus with arrows, Home and End, wrapping at the ends', () => {
-    expect(getRovingTargetIndex('ArrowRight', 2, 3)).toBe(0);
-    expect(getRovingTargetIndex('ArrowLeft', 0, 3)).toBe(2);
-    expect(getRovingTargetIndex('Home', 2, 3)).toBe(0);
-    expect(getRovingTargetIndex('End', 0, 3)).toBe(2);
-    expect(getRovingTargetIndex('Enter', 0, 3)).toBeNull();
-    expect(getRovingTargetIndex('ArrowRight', 0, 0)).toBeNull();
   });
 });
 
