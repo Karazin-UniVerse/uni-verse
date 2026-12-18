@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
+import { Role } from '@universe/database';
 import { PrismaService } from '../prisma/prisma.service';
 import { TimetableReschedulingService } from './timetable-rescheduling.service';
 
@@ -65,6 +66,8 @@ describe('TimetableReschedulingService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    // The fixtures sit in October 2027; a fixed clock keeps them in the future.
+    jest.useFakeTimers({ now: new Date('2026-12-01T00:00:00.000Z') });
     prisma.user.findUnique.mockResolvedValue({
       id: 'teacher-1',
       roles: ['INSTRUCTOR'],
@@ -78,9 +81,13 @@ describe('TimetableReschedulingService', () => {
     );
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('previews an instructor-owned occurrence without changing published events', async () => {
     await expect(
-      service.preview(input, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(input, 'teacher-1', Role.INSTRUCTOR),
     ).resolves.toEqual({
       changes: [
         {
@@ -140,7 +147,7 @@ describe('TimetableReschedulingService', () => {
     const target = { ...input, newDate: '2027-10-09' };
 
     await expect(
-      service.preview(target, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(target, 'teacher-1', Role.INSTRUCTOR),
     ).rejects.toThrow(BadRequestException);
     prisma.timetableEvent.findUnique.mockResolvedValue({
       ...event,
@@ -151,7 +158,7 @@ describe('TimetableReschedulingService', () => {
     });
 
     await expect(
-      service.preview(target, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(target, 'teacher-1', Role.INSTRUCTOR),
     ).resolves.toMatchObject({
       changes: [{ newDate: target.newDate }],
     });
@@ -159,7 +166,7 @@ describe('TimetableReschedulingService', () => {
 
   it('rejects another instructor before revealing a proposal', async () => {
     await expect(
-      service.preview(input, 'teacher-2', 'INSTRUCTOR'),
+      service.preview(input, 'teacher-2', Role.INSTRUCTOR),
     ).rejects.toThrow(ForbiddenException);
   });
 
@@ -170,7 +177,7 @@ describe('TimetableReschedulingService', () => {
     });
 
     await expect(
-      service.preview(input, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(input, 'teacher-1', Role.INSTRUCTOR),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -189,7 +196,7 @@ describe('TimetableReschedulingService', () => {
       ]);
 
     await expect(
-      service.preview(input, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(input, 'teacher-1', Role.INSTRUCTOR),
     ).rejects.toThrow(ConflictException);
   });
 
@@ -210,7 +217,7 @@ describe('TimetableReschedulingService', () => {
       .preview(
         { ...input, newDate: '2027-10-06', newPair: 3 },
         'teacher-1',
-        'INSTRUCTOR',
+        Role.INSTRUCTOR,
       )
       .catch((error: unknown) => error);
 
@@ -220,8 +227,8 @@ describe('TimetableReschedulingService', () => {
     });
   });
 
-  it('bounds the occupancy query to affected dates, their exam-spacing days and the same semester', async () => {
-    await service.preview(input, 'teacher-1', 'INSTRUCTOR');
+  it('bounds the occupancy query to affected dates, their exam-spacing days and the same discipline in the semester', async () => {
+    await service.preview(input, 'teacher-1', Role.INSTRUCTOR);
 
     const occupancyQuery = prisma.timetableEvent.findMany.mock.calls[1][0];
 
@@ -238,7 +245,16 @@ describe('TimetableReschedulingService', () => {
             ],
           },
         },
-        { timetableVersion: { semesterCalendarId: 'semester-1' } },
+        {
+          timetableVersion: { semesterCalendarId: 'semester-1' },
+          OR: [
+            { disciplineTitleSnapshot: { in: ['Calculus'] } },
+            {
+              disciplineTitleSnapshot: null,
+              teachingAssignment: { disciplineTitle: { in: ['Calculus'] } },
+            },
+          ],
+        },
       ],
     });
   });
@@ -270,7 +286,7 @@ describe('TimetableReschedulingService', () => {
   it('rejects missing events, unpublished events, and Saturday-only moves to weekdays', async () => {
     prisma.timetableEvent.findUnique.mockResolvedValueOnce(null);
     await expect(
-      service.preview(input, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(input, 'teacher-1', Role.INSTRUCTOR),
     ).rejects.toThrow(NotFoundException);
 
     prisma.timetableEvent.findUnique.mockResolvedValueOnce({
@@ -278,7 +294,7 @@ describe('TimetableReschedulingService', () => {
       timetableVersion: { ...event.timetableVersion, status: 'DRAFT' },
     });
     await expect(
-      service.preview(input, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(input, 'teacher-1', Role.INSTRUCTOR),
     ).rejects.toThrow(BadRequestException);
 
     const saturdayEvent = {
@@ -290,7 +306,7 @@ describe('TimetableReschedulingService', () => {
     prisma.timetableEvent.findUnique.mockResolvedValueOnce(saturdayEvent);
     prisma.timetableEvent.findMany.mockResolvedValueOnce([saturdayEvent]);
     await expect(
-      service.preview(input, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(input, 'teacher-1', Role.INSTRUCTOR),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -304,7 +320,7 @@ describe('TimetableReschedulingService', () => {
       },
     ]);
     await expect(
-      service.preview(input, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(input, 'teacher-1', Role.INSTRUCTOR),
     ).rejects.toThrow(ConflictException);
     expect(prisma.teacherUnavailability.findMany).toHaveBeenCalledWith({
       where: {
@@ -339,7 +355,7 @@ describe('TimetableReschedulingService', () => {
       .mockResolvedValueOnce([streamEvent, nextStreamEvent]);
 
     await expect(
-      service.preview(input, 'teacher-1', 'INSTRUCTOR'),
+      service.preview(input, 'teacher-1', Role.INSTRUCTOR),
     ).rejects.toThrow(ConflictException);
   });
 
@@ -365,7 +381,7 @@ describe('TimetableReschedulingService', () => {
       service.preview(
         { ...input, newDate: '2027-10-07', newPair: 2 },
         'teacher-1',
-        'INSTRUCTOR',
+        Role.INSTRUCTOR,
       ),
     ).rejects.toThrow(ConflictException);
 
@@ -421,7 +437,7 @@ describe('TimetableReschedulingService', () => {
           newPair: 6,
         },
         'teacher-1',
-        'INSTRUCTOR',
+        Role.INSTRUCTOR,
       ),
     ).rejects.toThrow(ConflictException);
   });

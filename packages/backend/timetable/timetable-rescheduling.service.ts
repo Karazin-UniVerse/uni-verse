@@ -38,6 +38,8 @@ const EVENT_CONTEXT_INCLUDE = {
   timetableVersion: { include: { semesterCalendar: true } },
 } as const;
 
+type ReschedulingActorRole = typeof Role.INSTRUCTOR | typeof Role.ADMIN;
+
 type EventContextRecord = Prisma.TimetableEventGetPayload<{
   include: typeof EVENT_CONTEXT_INCLUDE;
 }>;
@@ -66,7 +68,7 @@ export class TimetableReschedulingService {
           tx,
           input,
           actorId,
-          mode: 'ADMIN',
+          actorRole: Role.ADMIN,
         });
 
         await this.apply({ tx, proposal, actorId, reason: input.reason });
@@ -116,10 +118,10 @@ export class TimetableReschedulingService {
   async preview(
     input: RescheduleProposalInput,
     actorId: string,
-    mode: 'INSTRUCTOR' | 'ADMIN',
+    actorRole: ReschedulingActorRole,
   ): Promise<ReschedulePreviewResponse> {
     return this.prisma.$transaction(
-      async (tx) => this.buildProposal({ tx, input, actorId, mode }),
+      async (tx) => this.buildProposal({ tx, input, actorId, actorRole }),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }
@@ -128,14 +130,14 @@ export class TimetableReschedulingService {
     tx,
     input,
     actorId,
-    mode,
+    actorRole,
   }: {
     tx: Prisma.TransactionClient;
     input: RescheduleProposalInput;
     actorId: string;
-    mode: 'INSTRUCTOR' | 'ADMIN';
+    actorRole: ReschedulingActorRole;
   }): Promise<ReschedulePreviewResponse> {
-    await this.assertActorRole(tx, actorId, mode);
+    await this.assertActorRole(tx, actorId, actorRole);
 
     const selected = await tx.timetableEvent.findUnique({
       where: { id: input.eventId },
@@ -146,7 +148,10 @@ export class TimetableReschedulingService {
       throw new NotFoundException('Timetable event not found');
     }
 
-    if (mode === 'INSTRUCTOR' && selected.teacherIdSnapshot !== actorId) {
+    if (
+      actorRole === Role.INSTRUCTOR &&
+      selected.teacherIdSnapshot !== actorId
+    ) {
       throw new ForbiddenException(
         'Only the assigned instructor can request rescheduling',
       );
@@ -176,11 +181,12 @@ export class TimetableReschedulingService {
       calendar,
       automaticMakeupDates,
     );
+    const scheduledEvents = versionEvents.map((event) =>
+      toScheduledEvent(event, makeupDates),
+    );
     const result = buildRescheduleChanges({
       eventId: selected.id,
-      events: versionEvents.map((event) =>
-        toScheduledEvent(event, makeupDates),
-      ),
+      events: scheduledEvents,
       newDate: input.newDate,
       newPair: input.newPair,
       scope: input.scope,
@@ -205,11 +211,20 @@ export class TimetableReschedulingService {
       });
     }
 
+    const changedIds = new Set(result.changes.map((change) => change.eventId));
+
     await this.assertProposalConflictFree({
       tx,
       selected,
       changesList: result.changes,
       makeupDates,
+      disciplineTitles: [
+        ...new Set(
+          scheduledEvents
+            .filter((event) => changedIds.has(event.id))
+            .map((event) => event.disciplineTitle),
+        ),
+      ],
     });
 
     return { changes: result.changes };
@@ -218,15 +233,14 @@ export class TimetableReschedulingService {
   private async assertActorRole(
     tx: Prisma.TransactionClient,
     actorId: string,
-    mode: 'INSTRUCTOR' | 'ADMIN',
+    actorRole: ReschedulingActorRole,
   ): Promise<void> {
     const actor = await tx.user.findUnique({
       where: { id: actorId },
       select: { roles: true },
     });
-    const requiredRole = mode === 'ADMIN' ? Role.ADMIN : Role.INSTRUCTOR;
 
-    if (!actor?.roles.includes(requiredRole)) {
+    if (!actor?.roles.includes(actorRole)) {
       throw new ForbiddenException('Insufficient rescheduling permissions');
     }
   }
@@ -236,11 +250,13 @@ export class TimetableReschedulingService {
     selected,
     changesList,
     makeupDates,
+    disciplineTitles,
   }: {
     tx: Prisma.TransactionClient;
     selected: EventContextRecord;
     changesList: ReschedulePreviewResponse['changes'];
     makeupDates: Set<string>;
+    disciplineTitles: string[];
   }): Promise<void> {
     const changes = new Map(
       changesList.map((change) => [change.eventId, change]),
@@ -261,10 +277,21 @@ export class TimetableReschedulingService {
         timetableVersion: { status: TimetableStatus.PUBLISHED },
         OR: [
           { date: { in: affectedDates } },
+          // Hard rules are per day (exams: the spacing window above); the only rule that spans
+          // the semester is practice-before-lecture, keyed by discipline title and group.
           {
             timetableVersion: {
               semesterCalendarId: selected.timetableVersion.semesterCalendarId,
             },
+            OR: [
+              { disciplineTitleSnapshot: { in: disciplineTitles } },
+              {
+                disciplineTitleSnapshot: null,
+                teachingAssignment: {
+                  disciplineTitle: { in: disciplineTitles },
+                },
+              },
+            ],
           },
         ],
       },
