@@ -38,11 +38,11 @@ If ANY required field (such as `Notion task link` or `Notion task title`) is mis
 5. **WAIT for the user's reply before proceeding to Step 3.**
 
 ## Step 3: Base Branch & Stash/Stacked PR Check (MANDATORY HARD STOP IF NOT DEVELOP)
-1. Fetch latest remote refs (`git fetch origin`). `develop` may have moved on since the branch was created, so do not require `origin/develop` to be an ancestor of `HEAD`. Look for a parent branch: a remote branch other than `origin/develop` and this branch that is not strictly ahead of `HEAD` (skip it only when `HEAD` is a strict ancestor of `origin/<branch>`, i.e. `git merge-base --is-ancestor HEAD origin/<branch>` succeeds and the two tips differ) and that shares unmerged history with `HEAD`. A candidate whose tip equals `HEAD` is treated as ambiguous and stops the flow: `git merge-base origin/<branch> HEAD` returns a commit that is not an ancestor of `origin/develop` (`git merge-base --is-ancestor <commit> origin/develop`). This also finds a parent that gained commits after this branch was cut. If none is found, the branch is directly off `develop`. If one is found, or the result is ambiguous, treat it as stacked.
+1. Fetch latest remote refs (`git fetch origin`). `develop` may have moved on since the branch was created, so do not require `origin/develop` to be an ancestor of `HEAD`. Look for related branches: every remote branch other than `origin/develop` and this branch that shares unmerged history with `HEAD`, meaning `git merge-base origin/<branch> HEAD` returns a commit that is not an ancestor of `origin/develop` (`git merge-base --is-ancestor <commit> origin/develop`). This also finds a parent that gained commits after this branch was cut. Do not try to tell parents from children: Git cannot distinguish "that branch is my child" from "I am its child and have no commits of my own yet". If no related branch is found, the branch is directly off `develop`. If any is found, treat it as stacked.
 2. **If branched directly off `develop`:** Set target base branch = `develop`, re-run `git log origin/develop..HEAD --oneline` and `git diff origin/develop...HEAD`, and proceed to Step 4.
-3. **If NOT based directly on `develop` (another parent branch detected):**
+3. **If NOT based directly on `develop` (related branches detected):**
    - **IMMEDIATELY STOP EXECUTION.**
-   - Ask the user directly in chat to confirm:
+   - Ask the user directly in chat to confirm, naming every related branch and marking a branch whose tip is ahead of `HEAD` (`git merge-base --is-ancestor HEAD origin/<branch>` succeeds and the tips differ) as "possibly a child":
      - Is this a **stash / stacked PR**?
      - Which target base branch should the PR point to (the parent feature branch or `develop`)?
      - Should it be opened as a Draft PR?
@@ -154,7 +154,7 @@ Fixes the vertical optical alignment of contact text inside `ContactTags` pills 
    ```bash
    gh pr create --base <base_branch> --head <current_branch> --title "<title>" --body-file <absolute_path_to_body_file>
    ```
-   In **update mode** run `gh pr edit <PR number or link> --title "<title>" --body-file <absolute_path_to_body_file>` instead. If the PR is ready for review (not a Draft) and this update leaves the Screenshots section `pending`, **STOP** and ask the user to convert it to Draft (`gh pr ready <PR> --undo`) or confirm they want it left ready; do not change the PR state yourself.
+   In **update mode**, before editing, run `gh pr view <PR number or link> --json isDraft`. If the PR is ready for review (`isDraft` is false) and the new body leaves the Screenshots section `pending`, **STOP** and ask the user to convert it to Draft (`gh pr ready <PR> --undo`) or confirm it should stay ready; do not change the PR state yourself. Then run `gh pr edit <PR number or link> --title "<title>" --body-file <absolute_path_to_body_file>` instead of `gh pr create`.
    *(If `gh` CLI is unavailable or unauthenticated anywhere in this workflow, use the configured GitHub MCP tool).*
 5. Immediately delete the temporary body file you created after the PR is created or updated.
 6. Verify the PR body with `gh pr view <PR number or link> --json body` (the PR you just created or updated), or with the same tool that created the PR if `gh` was unavailable, to confirm Markdown backticks, headers, and checkboxes rendered cleanly.
