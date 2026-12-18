@@ -261,6 +261,16 @@ export class TimetableReschedulingService {
     const changes = new Map(
       changesList.map((change) => [change.eventId, change]),
     );
+    const { semesterCalendar } = selected.timetableVersion;
+    const semesterWindow = dateWindowWhere(
+      semesterCalendar.startDate,
+      new Date(
+        getSemesterEndMs(
+          semesterCalendar.startDate.getTime(),
+          semesterCalendar.teachingWeeks,
+        ),
+      ),
+    );
     // Other calendars' events are loaded by date only, so take the exam-spacing days around each
     // new date too; otherwise an adjacent exam from another calendar is never seen.
     const affectedDates = [
@@ -277,12 +287,11 @@ export class TimetableReschedulingService {
         timetableVersion: { status: TimetableStatus.PUBLISHED },
         OR: [
           { date: { in: affectedDates } },
-          // Hard rules are per day (exams: the spacing window above); the only rule that spans
-          // the semester is practice-before-lecture, keyed by discipline title and group.
+          // Hard rules are per day (exams: the spacing window above); practice-before-lecture
+          // spans the semester, so load matching-discipline events across overlapping published
+          // calendars in the semester window (keyed by discipline title and group).
           {
-            timetableVersion: {
-              semesterCalendarId: selected.timetableVersion.semesterCalendarId,
-            },
+            date: semesterWindow,
             OR: [
               { disciplineTitleSnapshot: { in: disciplineTitles } },
               {
@@ -325,18 +334,9 @@ export class TimetableReschedulingService {
           }
         : scheduled;
     });
-    const { semesterCalendar } = selected.timetableVersion;
     const unavailability = await loadConfirmedUnavailability(
       tx,
-      dateWindowWhere(
-        semesterCalendar.startDate,
-        new Date(
-          getSemesterEndMs(
-            semesterCalendar.startDate.getTime(),
-            semesterCalendar.teachingWeeks,
-          ),
-        ),
-      ),
+      semesterWindow,
     );
     const report = checkTimetableConflicts({
       events: proposed,

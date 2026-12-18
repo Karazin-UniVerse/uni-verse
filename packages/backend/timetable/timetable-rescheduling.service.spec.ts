@@ -246,7 +246,10 @@ describe('TimetableReschedulingService', () => {
           },
         },
         {
-          timetableVersion: { semesterCalendarId: 'semester-1' },
+          date: {
+            gte: new Date('2027-09-06'),
+            lt: new Date('2027-12-27'),
+          },
           OR: [
             { disciplineTitleSnapshot: { in: ['Calculus'] } },
             {
@@ -357,6 +360,64 @@ describe('TimetableReschedulingService', () => {
     await expect(
       service.preview(input, 'teacher-1', Role.INSTRUCTOR),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('rejects moving a practice event before a published lecture in another overlapping calendar', async () => {
+    const practice = {
+      ...event,
+      id: 'practice-1',
+      teachingAssignmentId: 'assignment-practice',
+      date: new Date('2027-10-25'),
+      pair: 1,
+      teachingTypeSnapshot: 'PRACTICAL',
+    };
+    const otherCalendarLecture = {
+      ...event,
+      id: 'other-calendar-lecture',
+      timetableVersionId: 'version-2',
+      teachingAssignmentId: 'assignment-other-lecture',
+      date: new Date('2027-10-20'),
+      pair: 1,
+      teachingTypeSnapshot: 'LECTURE',
+      teacherIdSnapshot: 'teacher-2',
+      teachingAssignment: {
+        ...event.teachingAssignment,
+        teacherId: 'teacher-2',
+      },
+      timetableVersion: {
+        ...event.timetableVersion,
+        semesterCalendarId: 'semester-2',
+        semesterCalendar: {
+          ...event.timetableVersion.semesterCalendar,
+          startDate: new Date('2027-09-13'),
+        },
+      },
+    };
+
+    prisma.timetableEvent.findUnique.mockResolvedValueOnce(practice);
+    prisma.timetableEvent.findMany
+      .mockResolvedValueOnce([practice])
+      .mockResolvedValueOnce([practice, otherCalendarLecture]);
+
+    const failure = await service
+      .preview(
+        {
+          ...input,
+          eventId: 'practice-1',
+          newDate: '2027-10-05',
+          newPair: 2,
+        },
+        'teacher-1',
+        Role.INSTRUCTOR,
+      )
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ConflictException);
+    expect((failure as ConflictException).getResponse()).toMatchObject({
+      precedence: [
+        expect.objectContaining({ code: 'PRACTICE_BEFORE_LECTURE' }),
+      ],
+    });
   });
 
   it('rejects moving a lecture after a dependent practical and translates serialization conflicts', async () => {
