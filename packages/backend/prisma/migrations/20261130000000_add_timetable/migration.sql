@@ -457,7 +457,7 @@ ALTER TABLE "TimetableRescheduleAudit" ADD CONSTRAINT "TimetableRescheduleAudit_
 ALTER TABLE "TimetableRescheduleAudit" ADD CONSTRAINT "TimetableRescheduleAudit_reason_nonempty" CHECK (length(btrim("reason")) > 0);
 
 -- AddCheckConstraint
-ALTER TABLE "TimetableEvent" ADD CONSTRAINT "TimetableEvent_pair_range" CHECK ("pair" >= 1 AND "pairSpan" >= 1 AND "pair" + "pairSpan" - 1 <= 7);
+ALTER TABLE "TimetableEvent" ADD CONSTRAINT "TimetableEvent_pair_range" CHECK ("pair" >= 1 AND "pair" <= 7 AND "pairSpan" >= 1);
 
 -- AddCheckConstraint
 ALTER TABLE "TeacherUnavailability" ADD CONSTRAINT "TeacherUnavailability_pair_range" CHECK ("pair" >= 1 AND "pair" <= 7);
