@@ -1,0 +1,117 @@
+import { queryOptions, type QueryKey } from '@tanstack/react-query';
+import type {
+  IcsCalendarEvent,
+  SemesterCalendarResponse,
+  TeacherSlotPreference,
+  TeachingAssignmentResponse,
+} from '@core/types/timetable';
+import { timetableApi } from '@uni-hub/services/api.timetable';
+import { asList } from '@uni-hub/utils/arrays';
+import { timetableKeys } from './queryKeys';
+
+export type TimetableQueryOptions<TData, TKey extends QueryKey> = ReturnType<
+  typeof queryOptions<TData, Error, TData, TKey>
+>;
+
+async function unwrapList<T>(request: Promise<{ data: T[] }>): Promise<T[]> {
+  const response = await request;
+
+  return asList(response.data);
+}
+
+async function loadSemesterCalendar(
+  academicYear: string,
+  semester: number,
+): Promise<SemesterCalendarResponse> {
+  const response = await timetableApi.getSemesterCalendar(academicYear, semester);
+
+  return response.data;
+}
+
+export const curriculumPlansQueryOptions = queryOptions({
+  queryKey: timetableKeys.curriculumPlans(),
+  queryFn: () => unwrapList(timetableApi.listCurriculumPlans()),
+});
+
+export const teachersQueryOptions = queryOptions({
+  queryKey: timetableKeys.teachers(),
+  queryFn: () => unwrapList(timetableApi.listTeachers()),
+});
+
+export const academicStreamsQueryOptions = queryOptions({
+  queryKey: timetableKeys.academicStreams(),
+  queryFn: () => unwrapList(timetableApi.listAcademicStreams()),
+});
+
+export const academicGroupsQueryOptions = queryOptions({
+  queryKey: timetableKeys.academicGroups(),
+  queryFn: () => unwrapList(timetableApi.listAcademicGroups()),
+});
+
+export function teachingAssignmentsQueryOptions(
+  planId: string,
+): TimetableQueryOptions<
+  TeachingAssignmentResponse[],
+  ReturnType<typeof timetableKeys.teachingAssignments>
+> {
+  return queryOptions({
+    queryKey: timetableKeys.teachingAssignments(planId),
+    queryFn: () => unwrapList(timetableApi.listTeachingAssignments(planId)),
+    enabled: Boolean(planId),
+  });
+}
+
+export function semesterCalendarQueryOptions(
+  academicYear: string,
+  semester: number,
+): TimetableQueryOptions<
+  SemesterCalendarResponse,
+  ReturnType<typeof timetableKeys.semesterCalendar>
+> {
+  return queryOptions({
+    queryKey: timetableKeys.semesterCalendar(academicYear, semester),
+    queryFn: () => loadSemesterCalendar(academicYear, semester),
+    enabled: Boolean(academicYear) && semester > 0,
+  });
+}
+
+export function semesterSlotPreferencesQueryOptions(
+  semesterCalendarId: string,
+): TimetableQueryOptions<
+  TeacherSlotPreference[],
+  ReturnType<typeof timetableKeys.semesterSlotPreferences>
+> {
+  return queryOptions({
+    queryKey: timetableKeys.semesterSlotPreferences(semesterCalendarId),
+    queryFn: () => unwrapList(timetableApi.listSemesterSlotPreferences(semesterCalendarId)),
+    enabled: Boolean(semesterCalendarId),
+  });
+}
+
+export const preferenceSemestersQueryOptions = queryOptions({
+  queryKey: timetableKeys.preferenceSemesters(),
+  queryFn: () => unwrapList(timetableApi.listPreferenceSemesters()),
+});
+
+export function mySlotPreferencesQueryOptions(
+  semesterCalendarId: string,
+): TimetableQueryOptions<
+  TeacherSlotPreference[],
+  ReturnType<typeof timetableKeys.mySlotPreferences>
+> {
+  return queryOptions({
+    queryKey: timetableKeys.mySlotPreferences(semesterCalendarId),
+    queryFn: () => unwrapList(timetableApi.getMySlotPreferences(semesterCalendarId)),
+    enabled: Boolean(semesterCalendarId),
+  });
+}
+
+export function myScheduleEventsQueryOptions(
+  userId: string | null,
+): TimetableQueryOptions<IcsCalendarEvent[], ReturnType<typeof timetableKeys.myEvents>> {
+  return queryOptions({
+    queryKey: timetableKeys.myEvents(userId),
+    queryFn: () => unwrapList(timetableApi.getMyScheduleEvents()),
+    enabled: Boolean(userId),
+  });
+}
