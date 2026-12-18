@@ -51,13 +51,31 @@ type ResolvedTargets = {
 
 type UpcomingEvent = { id: string; date: Date; pair: number };
 
-// The teacher is part of the key: an unavailability conflict lists only the event id.
+type ReassignTeacherEventsParams = {
+  tx: Prisma.TransactionClient;
+  assignmentId: string;
+  teacherId: string | null;
+  curriculumPlanId: string;
+  now: Date;
+};
+
+type AssertReassignmentConflictFreeParams = {
+  tx: Prisma.TransactionClient;
+  assignmentId: string;
+  teacherId: string;
+  curriculumPlanId: string;
+  upcomingFrom: Date;
+  affected: { id: string; date: Date }[];
+};
+
+// Teacher and occupancy label are part of the key: unavailability lists only eventId,
+// and Saturday capacity conflicts for a group vs. a teacher can share the same eventIds.
 function getConflictKey({ code, eventIds, details }: HardConflict): string {
   const sortedEventIds = [...eventIds].sort((left, right) =>
     left.localeCompare(right),
   );
 
-  return `${code}|${String(details?.teacherId ?? '')}|${sortedEventIds.join(',')}`;
+  return `${code}|${String(details?.teacherId ?? '')}|${String(details?.label ?? '')}|${sortedEventIds.join(',')}`;
 }
 
 async function findUpcomingEvents(
@@ -335,18 +353,26 @@ export class TimetableAssignmentsService {
           dto,
         });
 
+        const now = new Date();
+
         if (
           dto.teacherId !== undefined &&
           dto.teacherId !== existing.teacherId
         ) {
-          await this.reassignTeacherEvents(tx, id, dto.teacherId);
+          await this.reassignTeacherEvents({
+            tx,
+            assignmentId: id,
+            teacherId: dto.teacherId,
+            curriculumPlanId: dto.curriculumPlanId ?? existing.curriculumPlanId,
+            now,
+          });
         }
 
         const nextTitle = dto.disciplineTitle;
 
         // Like a teacher change, a new title reaches only upcoming classes; past ones keep theirs.
         if (nextTitle !== undefined && nextTitle !== existing.disciplineTitle) {
-          const upcoming = await findUpcomingEvents(tx, id, new Date());
+          const upcoming = await findUpcomingEvents(tx, id, now);
 
           if (upcoming.length > 0) {
             await tx.timetableEvent.updateMany({
@@ -435,12 +461,13 @@ export class TimetableAssignmentsService {
     }
   }
 
-  private async reassignTeacherEvents(
-    tx: Prisma.TransactionClient,
-    assignmentId: string,
-    teacherId: string | null,
-  ): Promise<void> {
-    const now = new Date();
+  private async reassignTeacherEvents({
+    tx,
+    assignmentId,
+    teacherId,
+    curriculumPlanId,
+    now,
+  }: ReassignTeacherEventsParams): Promise<void> {
     const upcomingFrom = new Date(now.getTime() - MS_PER_DAY);
     const affected = await findUpcomingEvents(tx, assignmentId, now);
 
@@ -454,6 +481,7 @@ export class TimetableAssignmentsService {
         tx,
         assignmentId,
         teacherId,
+        curriculumPlanId,
         upcomingFrom,
         affected,
       });
@@ -469,15 +497,10 @@ export class TimetableAssignmentsService {
     tx,
     assignmentId,
     teacherId,
+    curriculumPlanId,
     upcomingFrom,
     affected,
-  }: {
-    tx: Prisma.TransactionClient;
-    assignmentId: string;
-    teacherId: string;
-    upcomingFrom: Date;
-    affected: { id: string; date: Date }[];
-  }): Promise<void> {
+  }: AssertReassignmentConflictFreeParams): Promise<void> {
     const records = await tx.timetableEvent.findMany({
       where: {
         isCancelled: false,
@@ -531,8 +554,7 @@ export class TimetableAssignmentsService {
             TimetableStatus.PUBLISHED ||
           event.timetableVersion.semesterCalendarId !==
             representative.timetableVersion.semesterCalendarId ||
-          event.teachingAssignment.curriculumPlanId !==
-            representative.teachingAssignment.curriculumPlanId
+          event.teachingAssignment.curriculumPlanId !== curriculumPlanId
         );
       });
       const currentEvents = occupancy.map((event) => {
@@ -634,32 +656,56 @@ export class TimetableAssignmentsService {
     userId: string;
     roles?: string[];
   }): Promise<TeachingAssignmentResponse> {
-    const assignment = await this.prisma.teachingAssignment.findUnique({
-      where: { id: assignmentId, deletedAt: null },
-    });
-
-    if (!assignment) {
-      throw new NotFoundException(
-        `Teaching assignment with ID '${assignmentId}' not found`,
-      );
-    }
-
     const isAdmin = roles.includes(Role.ADMIN);
-    const isAssignedInstructor =
-      roles.includes(Role.INSTRUCTOR) && assignment.teacherId === userId;
 
-    if (!isAdmin && !isAssignedInstructor) {
+    if (!isAdmin && !roles.includes(Role.INSTRUCTOR)) {
+      const existing = await this.prisma.teachingAssignment.findUnique({
+        where: { id: assignmentId, deletedAt: null },
+        select: { id: true },
+      });
+
+      if (!existing) {
+        throw new NotFoundException(
+          `Teaching assignment with ID '${assignmentId}' not found`,
+        );
+      }
+
       throw new ForbiddenException(
         'You are not authorized to update meeting URL for this assignment',
       );
     }
 
-    const updated = await this.prisma.teachingAssignment.update({
-      where: { id: assignmentId },
-      data: { meetingUrl },
-      include: TEACHING_ASSIGNMENT_INCLUDE,
-    });
+    const where: Prisma.TeachingAssignmentWhereUniqueInput = isAdmin
+      ? { id: assignmentId, deletedAt: null }
+      : { id: assignmentId, deletedAt: null, teacherId: userId };
 
-    return toTeachingAssignmentResponse(updated);
+    try {
+      const updated = await this.prisma.teachingAssignment.update({
+        where,
+        data: { meetingUrl },
+        include: TEACHING_ASSIGNMENT_INCLUDE,
+      });
+
+      return toTeachingAssignmentResponse(updated);
+    } catch (error) {
+      if (getPrismaErrorCode(error) !== PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
+        throw error;
+      }
+
+      const current = await this.prisma.teachingAssignment.findUnique({
+        where: { id: assignmentId, deletedAt: null },
+        select: { teacherId: true },
+      });
+
+      if (!current) {
+        throw new NotFoundException(
+          `Teaching assignment with ID '${assignmentId}' not found`,
+        );
+      }
+
+      throw new ForbiddenException(
+        'You are not authorized to update meeting URL for this assignment',
+      );
+    }
   }
 }

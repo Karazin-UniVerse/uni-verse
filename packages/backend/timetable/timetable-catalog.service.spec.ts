@@ -67,6 +67,19 @@ describe('TimetableCatalogService', () => {
       );
     });
 
+    it('rejects nonconsecutive academicYear when creating an academic group without writing', async () => {
+      await expect(
+        service.createAcademicGroup({
+          code: 'CS-101',
+          degreeLevel: 'BACHELOR' as const,
+          studyForm: 'FULL_TIME' as const,
+          entryYear: 2026,
+          academicYear: '2026/2020',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.academicGroup.create).not.toHaveBeenCalled();
+    });
+
     it('lists academic groups, streams, and safe teachers', async () => {
       mockPrisma.academicGroup.findMany.mockResolvedValue([
         {
@@ -142,6 +155,17 @@ describe('TimetableCatalogService', () => {
           studySemester: 4,
         }),
       ).rejects.toThrow(BadRequestException);
+
+      mockPrisma.curriculumPlan.create.mockClear();
+      await expect(
+        service.createCurriculumPlan({
+          faculty: 'CS',
+          title: 'Bad year',
+          academicYear: '2026/2020',
+          semester: 1,
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.curriculumPlan.create).not.toHaveBeenCalled();
     });
 
     it('lists active plans and gets a plan with non-archived assignments', async () => {
@@ -326,6 +350,17 @@ describe('TimetableCatalogService', () => {
       const found = await service.getSemesterCalendar('2026/2027', 1);
 
       expect(found.startDate).toBe('2026-09-07');
+    });
+
+    it('rejects nonconsecutive academicYear when configuring a semester calendar without writing', async () => {
+      await expect(
+        service.configureSemesterCalendar({
+          ...calendarDto,
+          academicYear: '2026/2020',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      expect(mockPrisma.semesterCalendar.upsert).not.toHaveBeenCalled();
     });
   });
 });

@@ -94,6 +94,8 @@ describe('Timetable DTOs', () => {
         { studyForm: 'full_time' },
         { studyForm: 'REMOTE' },
         { academicYear: '2026-2027' },
+        { academicYear: '2026/2020' },
+        { academicYear: '2026/2026' },
         { subgroups: ['A', 'A'] },
         { subgroups: ['  '] },
         { subgroups: null },
@@ -452,6 +454,8 @@ describe('Timetable DTOs', () => {
         { semester: 3 },
         { teachingWeeks: 53 },
         { academicYear: '2026-2027' },
+        { academicYear: '2026/2020' },
+        { academicYear: '2026/2026' },
         { excludedDates: null },
         { makeupSaturdays: null },
       ]) {
@@ -676,6 +680,8 @@ describe('Timetable DTOs', () => {
     it('should reject invalid academicYear, semester outside 1..2, and non-integer semester', async () => {
       for (const query of [
         { academicYear: '2026-2027', semester: '1' },
+        { academicYear: '2026/2020', semester: '1' },
+        { academicYear: '2026/2026', semester: '1' },
         { academicYear: '2026/2027', semester: '3' },
         { academicYear: '2026/2027', semester: 'invalid' },
       ]) {
@@ -777,6 +783,8 @@ describe('Timetable DTOs', () => {
         { title: '   ' },
         { faculty: '   ' },
         { academicYear: 'bad' },
+        { academicYear: '2026/2020' },
+        { academicYear: '2026/2026' },
       ]) {
         expect(
           validateSync(

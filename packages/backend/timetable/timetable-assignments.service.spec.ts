@@ -689,10 +689,195 @@ describe('TimetableAssignmentsService', () => {
       ).rejects.toThrow(ConflictException);
       expect(mockPrisma.timetableEvent.updateMany).not.toHaveBeenCalled();
     });
+
+    it('blocks assigning a teacher that introduces SATURDAY_CAPACITY_EXCEEDED over the same events as an existing group overload', async () => {
+      const saturdayDate = new Date('2099-10-10T00:00:00.000Z');
+      const saturdayEvents = Array.from({ length: 6 }, (_, index) => ({
+        id: `evt-sat-${index + 1}`,
+        teachingAssignmentId: 'assign-1',
+        timetableVersionId: 'ver-pub-sat',
+        date: saturdayDate,
+        pair: index + 1,
+        pairSpan: 1,
+        teachingTypeSnapshot: TeachingType.LECTURE,
+        disciplineTitleSnapshot: 'Calculus',
+        teacherIdSnapshot: null,
+        teachingAssignment: {
+          curriculumPlanId: 'plan-1',
+          teachingType: TeachingType.LECTURE,
+          disciplineTitle: 'Calculus',
+          groupId: 'group-1',
+          subgroupId: null,
+          streamId: null,
+          hasLateSlotAuthorization: true,
+          isSaturdayOnly: false,
+          curriculumPlan: { studySemester: 1 },
+          group: null,
+          subgroup: null,
+          stream: null,
+        },
+        timetableVersion: {
+          id: 'ver-pub-sat',
+          status: TimetableStatus.PUBLISHED,
+          semesterCalendarId: 'cal-1',
+          automaticMakeupDates: ['2099-10-10'],
+          semesterCalendar: { makeupSaturdays: [] },
+        },
+      }));
+
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValue({
+        ...existing,
+        teacherId: null,
+      });
+      mockPrisma.timetableEvent.findMany
+        .mockResolvedValueOnce(saturdayEvents)
+        .mockResolvedValueOnce(saturdayEvents);
+
+      await expect(
+        service.updateTeachingAssignment('assign-1', {
+          teacherId: 'teacher-1',
+        }),
+      ).rejects.toThrow(
+        new ConflictException(
+          'Replacing the teacher creates timetable conflicts',
+        ),
+      );
+      expect(mockPrisma.timetableEvent.updateMany).not.toHaveBeenCalled();
+      expect(mockPrisma.teachingAssignment.update).not.toHaveBeenCalled();
+    });
+
+    it('uses a single now cutoff across teacher reassignment and discipline rename in one update', async () => {
+      const initialNow = new Date('2026-10-05T10:00:00.000Z');
+      const advancedNow = new Date('2026-10-05T10:00:05.000Z');
+
+      jest.useFakeTimers();
+
+      try {
+        jest.setSystemTime(initialNow);
+        mockPrisma.teachingAssignment.findUnique.mockResolvedValue(existing);
+        mockPrisma.timetableEvent.findMany.mockImplementationOnce(async () => {
+          jest.setSystemTime(advancedNow);
+
+          return [];
+        });
+        mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([]);
+        mockPrisma.teachingAssignment.update.mockResolvedValueOnce(
+          buildUpdatedRecord({
+            teacherId: 'teacher-2',
+            disciplineTitle: 'Linear Algebra',
+          }),
+        );
+
+        await service.updateTeachingAssignment('assign-1', {
+          teacherId: 'teacher-2',
+          disciplineTitle: 'Linear Algebra',
+        });
+
+        const firstWhere = mockPrisma.timetableEvent.findMany.mock.calls[0][0]
+          .where as { date: { gte: Date } };
+        const secondWhere = mockPrisma.timetableEvent.findMany.mock.calls[1][0]
+          .where as { date: { gte: Date } };
+
+        expect(firstWhere.date.gte.getTime()).toBe(
+          secondWhere.date.gte.getTime(),
+        );
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('checks draft reassignment against published events of the old plan when curriculumPlanId also changes', async () => {
+      const futureDate = new Date('2099-10-05T00:00:00.000Z');
+      const draftEvent = {
+        id: 'evt-draft-move',
+        teachingAssignmentId: 'assign-1',
+        timetableVersionId: 'ver-draft-plan-2',
+        date: futureDate,
+        pair: 1,
+        pairSpan: 1,
+        teachingTypeSnapshot: TeachingType.LECTURE,
+        disciplineTitleSnapshot: 'Calculus',
+        teacherIdSnapshot: 'teacher-1',
+        teachingAssignment: {
+          curriculumPlanId: 'plan-1',
+          teachingType: TeachingType.LECTURE,
+          disciplineTitle: 'Calculus',
+          groupId: 'group-1',
+          subgroupId: null,
+          streamId: null,
+          hasLateSlotAuthorization: false,
+          isSaturdayOnly: false,
+          curriculumPlan: { studySemester: 1 },
+          group: null,
+          subgroup: null,
+          stream: null,
+        },
+        timetableVersion: {
+          id: 'ver-draft-plan-2',
+          status: TimetableStatus.DRAFT,
+          semesterCalendarId: 'cal-1',
+          automaticMakeupDates: [],
+          semesterCalendar: { makeupSaturdays: [] },
+        },
+      };
+      const publishedOldPlanEvent = {
+        id: 'evt-pub-old-plan',
+        teachingAssignmentId: 'assign-other',
+        timetableVersionId: 'ver-pub-plan-1',
+        date: futureDate,
+        pair: 1,
+        pairSpan: 1,
+        teachingTypeSnapshot: TeachingType.LECTURE,
+        disciplineTitleSnapshot: 'Geometry',
+        teacherIdSnapshot: 'teacher-new',
+        teachingAssignment: {
+          curriculumPlanId: 'plan-1',
+          teachingType: TeachingType.LECTURE,
+          disciplineTitle: 'Geometry',
+          groupId: 'group-2',
+          subgroupId: null,
+          streamId: null,
+          hasLateSlotAuthorization: false,
+          isSaturdayOnly: false,
+          curriculumPlan: { studySemester: 1 },
+          group: null,
+          subgroup: null,
+          stream: null,
+        },
+        timetableVersion: {
+          id: 'ver-pub-plan-1',
+          status: TimetableStatus.PUBLISHED,
+          semesterCalendarId: 'cal-1',
+          automaticMakeupDates: [],
+          semesterCalendar: { makeupSaturdays: [] },
+        },
+      };
+
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValue(existing);
+      mockPrisma.timetableEvent.findMany
+        .mockResolvedValueOnce([draftEvent])
+        .mockResolvedValueOnce([draftEvent, publishedOldPlanEvent]);
+
+      await expect(
+        service.updateTeachingAssignment('assign-1', {
+          curriculumPlanId: 'plan-2',
+          teacherId: 'teacher-new',
+        }),
+      ).rejects.toThrow(
+        new ConflictException(
+          'Replacing the teacher creates timetable conflicts',
+        ),
+      );
+      expect(mockPrisma.timetableEvent.updateMany).not.toHaveBeenCalled();
+      expect(mockPrisma.teachingAssignment.update).not.toHaveBeenCalled();
+    });
   });
 
   describe('updateMeetingUrl', () => {
-    it('filters deletedAt: null and blocks revoked instructors even if teacherId matches', async () => {
+    it('blocks revoked instructors without calling update and maps P2025 accurately', async () => {
+      mockPrisma.teachingAssignment.update.mockRejectedValueOnce({
+        code: 'P2025',
+      });
       mockPrisma.teachingAssignment.findUnique.mockResolvedValueOnce(null);
       await expect(
         service.updateMeetingUrl({
@@ -702,14 +887,34 @@ describe('TimetableAssignmentsService', () => {
           roles: [Role.INSTRUCTOR],
         }),
       ).rejects.toThrow(NotFoundException);
+      expect(mockPrisma.teachingAssignment.update).toHaveBeenCalledWith({
+        where: { id: 'assign-1', deletedAt: null, teacherId: 'teacher-1' },
+        data: { meetingUrl: 'https://meet.google.com/abc' },
+        include: TEACHING_ASSIGNMENT_INCLUDE,
+      });
       expect(mockPrisma.teachingAssignment.findUnique).toHaveBeenCalledWith({
         where: { id: 'assign-1', deletedAt: null },
+        select: { teacherId: true },
       });
 
+      mockPrisma.teachingAssignment.update.mockRejectedValueOnce({
+        code: 'P2025',
+      });
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValueOnce({
+        teacherId: 'teacher-2',
+      });
+      await expect(
+        service.updateMeetingUrl({
+          assignmentId: 'assign-1',
+          meetingUrl: 'https://meet.google.com/abc',
+          userId: 'teacher-1',
+          roles: [Role.INSTRUCTOR],
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      mockPrisma.teachingAssignment.update.mockClear();
       mockPrisma.teachingAssignment.findUnique.mockResolvedValueOnce({
         id: 'assign-1',
-        teacherId: 'teacher-1',
-        deletedAt: null,
       });
       await expect(
         service.updateMeetingUrl({
@@ -719,15 +924,22 @@ describe('TimetableAssignmentsService', () => {
           roles: [Role.OPPORTUNITIES_USER],
         }),
       ).rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.teachingAssignment.update).not.toHaveBeenCalled();
+
+      mockPrisma.teachingAssignment.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        service.updateMeetingUrl({
+          assignmentId: 'assign-1',
+          meetingUrl: 'https://meet.google.com/abc',
+          userId: 'teacher-1',
+          roles: [Role.OPPORTUNITIES_USER],
+        }),
+      ).rejects.toThrow(NotFoundException);
+      expect(mockPrisma.teachingAssignment.update).not.toHaveBeenCalled();
     });
 
-    it('updates meetingUrl for assigned instructor or admin', async () => {
-      mockPrisma.teachingAssignment.findUnique.mockResolvedValue({
-        id: 'assign-1',
-        teacherId: 'teacher-1',
-        deletedAt: null,
-      });
-      mockPrisma.teachingAssignment.update.mockResolvedValue({
+    it('updates meetingUrl atomically with scoped where for instructor and admin', async () => {
+      const updatedRecord = {
         id: 'assign-1',
         curriculumPlanId: 'plan-1',
         disciplineTitle: 'Calculus',
@@ -744,16 +956,39 @@ describe('TimetableAssignmentsService', () => {
         group: null,
         subgroup: null,
         stream: null,
-      });
+      };
 
-      const updated = await service.updateMeetingUrl({
+      mockPrisma.teachingAssignment.update.mockResolvedValue(updatedRecord);
+
+      const updatedByInstructor = await service.updateMeetingUrl({
         assignmentId: 'assign-1',
         meetingUrl: 'https://meet.google.com/abc',
         userId: 'teacher-1',
         roles: [Role.INSTRUCTOR],
       });
 
-      expect(updated.meetingUrl).toBe('https://meet.google.com/abc');
+      expect(updatedByInstructor.meetingUrl).toBe(
+        'https://meet.google.com/abc',
+      );
+      expect(mockPrisma.teachingAssignment.update).toHaveBeenLastCalledWith({
+        where: { id: 'assign-1', deletedAt: null, teacherId: 'teacher-1' },
+        data: { meetingUrl: 'https://meet.google.com/abc' },
+        include: TEACHING_ASSIGNMENT_INCLUDE,
+      });
+
+      const updatedByAdmin = await service.updateMeetingUrl({
+        assignmentId: 'assign-1',
+        meetingUrl: 'https://meet.google.com/def',
+        userId: 'admin-1',
+        roles: [Role.ADMIN],
+      });
+
+      expect(updatedByAdmin.meetingUrl).toBe('https://meet.google.com/abc');
+      expect(mockPrisma.teachingAssignment.update).toHaveBeenLastCalledWith({
+        where: { id: 'assign-1', deletedAt: null },
+        data: { meetingUrl: 'https://meet.google.com/def' },
+        include: TEACHING_ASSIGNMENT_INCLUDE,
+      });
     });
   });
 });
