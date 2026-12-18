@@ -21,6 +21,51 @@ describe('TimetableApi', () => {
     vi.doUnmock('./api.storage');
   });
 
+  it.each([
+    ['previewReschedule', () => timetableApi.previewReschedule({} as never)],
+    ['createRescheduleRequest', () => timetableApi.createRescheduleRequest({} as never)],
+    ['approveRescheduleRequest', () => timetableApi.approveRescheduleRequest('id')],
+    ['rejectRescheduleRequest', () => timetableApi.rejectRescheduleRequest('id', 'why')],
+    ['saveMySlotPreferences', () => timetableApi.saveMySlotPreferences('id', {} as never)],
+    ['adjustDraftSlot', () => timetableApi.adjustDraftSlot('id', {} as never)],
+    ['rescheduleEvent', () => timetableApi.rescheduleEvent('id', {} as never)],
+    ['createCurriculumPlan', () => timetableApi.createCurriculumPlan({} as never)],
+    ['createTeachingAssignment', () => timetableApi.createTeachingAssignment({} as never)],
+    ['updateTeachingAssignment', () => timetableApi.updateTeachingAssignment('id', {})],
+    ['deleteTeachingAssignment', () => timetableApi.deleteTeachingAssignment('id')],
+    ['configureSemesterCalendar', () => timetableApi.configureSemesterCalendar({} as never)],
+    ['generateTimetableDraft', () => timetableApi.generateTimetableDraft('id')],
+    ['publishTimetableVersion', () => timetableApi.publishTimetableVersion('id')],
+    ['updateMeetingUrl', () => timetableApi.updateMeetingUrl('id', null)],
+    ['createSubscriptionToken', () => timetableApi.createSubscriptionToken()],
+    ['rotateSubscriptionToken', () => timetableApi.rotateSubscriptionToken()],
+  ])('%s is sent once and not retried after a server error', async (_name, send) => {
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      statusText: 'Service Unavailable',
+      json: async () => ({ message: 'Unavailable' }),
+    } as Response);
+
+    await expect(send()).rejects.toThrow();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a read after a server error', async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        statusText: 'Service Unavailable',
+        json: async () => ({ message: 'Unavailable' }),
+      } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => [] } as Response);
+
+    await expect(timetableApi.listTeachers()).resolves.toEqual({ data: [] });
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('archives an assignment using an encoded id and DELETE', async () => {
     mockFetchResponse({ count: 1 });
     const response = await timetableApi.deleteTeachingAssignment('assignment/1');
@@ -133,17 +178,17 @@ describe('TimetableApi', () => {
     expect(vi.mocked(global.fetch)).toHaveBeenCalledTimes(1);
   });
 
-  it('listRescheduleRequests uses own or dean endpoint with query string', async () => {
+  it('lists own and dean reschedule requests with a query string', async () => {
     const page = { items: [], total: 0, page: 2, pageSize: 20 };
 
     mockFetchResponse(page);
-    await timetableApi.listRescheduleRequests({ page: 2, status: 'PENDING' }, true);
+    await timetableApi.listMyRescheduleRequests({ page: 2, status: 'PENDING' });
     expect(vi.mocked(global.fetch).mock.calls[0][0]).toContain(
       '/timetable/my/reschedule-requests?page=2&status=PENDING',
     );
 
     mockFetchResponse(page);
-    await timetableApi.listRescheduleRequests({ page: 1, pageSize: 10 }, false);
+    await timetableApi.listRescheduleRequests({ page: 1, pageSize: 10 });
     expect(vi.mocked(global.fetch).mock.calls[0][0]).toContain(
       '/timetable/reschedule-requests?page=1&pageSize=10',
     );

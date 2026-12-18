@@ -27,12 +27,22 @@ import type {
   UpdateTeachingAssignmentRequest,
 } from '@core/types/timetable';
 import { trimTrailingSlashes } from '@uni-hub/utils/url';
-import { ApiClient, buildQueryString } from './api.request';
+import { ApiClient, buildQueryString, type RequestOptions } from './api.request';
 import { API_BASE_URL } from './api.storage';
 
 const GENERATE_REQUEST_TIMEOUT_BUFFER_MS = 10_000;
 
 export class TimetableApi extends ApiClient {
+  // Timetable writes are not idempotent: a retry after a lost response would apply them twice.
+  protected override request<T>(
+    endpoint: string,
+    requestOptions: RequestOptions = {},
+  ): Promise<{ data: T }> {
+    const isRead = (requestOptions.method ?? 'GET') === 'GET';
+
+    return super.request<T>(endpoint, isRead ? requestOptions : { retries: 0, ...requestOptions });
+  }
+
   async previewReschedule(
     payload: RescheduleProposalInput,
   ): Promise<{ data: ReschedulePreviewResponse }> {
@@ -45,20 +55,25 @@ export class TimetableApi extends ApiClient {
   async createRescheduleRequest(
     payload: RescheduleProposalInput,
   ): Promise<{ data: RescheduleRequestResponse }> {
-    // Not idempotent: a retry after a lost response would file a second request.
     return this.request<RescheduleRequestResponse>('/timetable/my/reschedule-requests', {
       method: 'POST',
       body: JSON.stringify(payload),
-      retries: 0,
     });
+  }
+
+  async listMyRescheduleRequests(
+    query: ListRescheduleRequestsQuery,
+  ): Promise<{ data: RescheduleRequestPage }> {
+    return this.request<RescheduleRequestPage>(
+      `/timetable/my/reschedule-requests${buildQueryString(query)}`,
+    );
   }
 
   async listRescheduleRequests(
     query: ListRescheduleRequestsQuery,
-    own: boolean,
   ): Promise<{ data: RescheduleRequestPage }> {
     return this.request<RescheduleRequestPage>(
-      `/timetable/${own ? 'my/' : ''}reschedule-requests${buildQueryString(query)}`,
+      `/timetable/reschedule-requests${buildQueryString(query)}`,
     );
   }
 
@@ -228,7 +243,6 @@ export class TimetableApi extends ApiClient {
       {
         method: 'POST',
         body: JSON.stringify(options ?? {}),
-        retries: 0,
         timeoutMs,
       },
     );
@@ -245,7 +259,7 @@ export class TimetableApi extends ApiClient {
 
   async updateMeetingUrl(
     assignmentId: string,
-    meetingUrl?: string,
+    meetingUrl: string | null,
   ): Promise<{ data: TeachingAssignmentResponse }> {
     return this.request<TeachingAssignmentResponse>(
       `/timetable/assignments/${encodeURIComponent(assignmentId)}/meeting-url`,
