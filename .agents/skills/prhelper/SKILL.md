@@ -17,7 +17,7 @@ Triggers when:
    - Run `git status` and `git branch --show-current` to identify the active branch.
    - Run `git remote get-url origin` to identify the repository.
    - Run `git log origin/develop..HEAD --oneline` and `git diff origin/develop...HEAD` for a first look at the changes (re-run them against the selected base in Step 3).
-   - Run `gh pr list --head <current_branch> --state all --json number,url`. If a PR for this branch exists and the user invoked `/prhelper update <PR link>`, work in **update mode** (same steps; Step 5 edits the existing PR instead of creating one). If a PR exists and the user did not ask to update, **STOP** and ask whether to update it. If `update` was requested but no PR exists, **STOP** and ask.
+   - Run `gh pr list --head <current_branch> --state all --json number,url` (use the GitHub MCP tool if `gh` is unavailable). If a PR for this branch exists and the user invoked `/prhelper update <PR link>`, work in **update mode** (same steps; Step 5 edits the existing PR instead of creating one). The supplied link must be the PR found for this branch; if it names a different PR, **STOP** and ask. If a PR exists and the user did not ask to update, **STOP** and ask whether to update it. If `update` was requested but no PR exists, **STOP** and ask.
    - Read `.github/pull_request_template.md` from the repository root (use the Fallback Template below only if the file is missing).
 
 ## Step 2: Missing Information Gate (MANDATORY HARD STOP)
@@ -38,7 +38,7 @@ If ANY required field (such as `Notion task link` or `Notion task title`) is mis
 5. **WAIT for the user's reply before proceeding to Step 3.**
 
 ## Step 3: Base Branch & Stash/Stacked PR Check (MANDATORY HARD STOP IF NOT DEVELOP)
-1. Fetch latest remote refs (`git fetch origin develop`) and find the branch point with `git merge-base HEAD origin/develop`. `develop` may have moved on since the branch was created, so do not require `origin/develop` to be an ancestor of `HEAD`. The branch point is on `develop` when `git branch -r --contains <merge-base>` lists only `origin/develop` and this branch; if it also lists another unmerged feature branch, that branch is the parent.
+1. Fetch latest remote refs (`git fetch origin`). `develop` may have moved on since the branch was created, so do not require `origin/develop` to be an ancestor of `HEAD`. Look for a parent branch: a remote branch other than `origin/develop` and this branch whose tip is an ancestor of `HEAD` (`git merge-base --is-ancestor origin/<branch> HEAD`) and is not already in `origin/develop`. If none is found, the branch is directly off `develop`. If one is found, or the result is ambiguous, treat it as stacked.
 2. **If branched directly off `develop`:** Set target base branch = `develop`, re-run `git log origin/develop..HEAD --oneline` and `git diff origin/develop...HEAD`, and proceed to Step 4.
 3. **If NOT based directly on `develop` (another parent branch detected):**
    - **IMMEDIATELY STOP EXECUTION.**
@@ -147,7 +147,7 @@ Fixes the vertical optical alignment of contact text inside `ContactTags` pills 
 ```
 
 ## Step 5: Push Verification & PR Creation (Strictly via `--body-file`)
-1. Ensure the local branch is pushed to `origin`: compare `git ls-remote origin <current_branch>` with `git rev-parse HEAD`. If the branch is missing on origin, the tips differ, or uncommitted changes exist, ask the user before committing or pushing. **Never force-push or merge.**
+1. Ensure the local branch is pushed to `origin`: compare `git ls-remote origin <current_branch>` with `git rev-parse HEAD`. If the branch is missing on origin, the tips differ, or uncommitted changes exist, ask the user before committing or pushing. If a commit is made here, re-run the selected-base diff and refresh the PR body before creating or updating the PR. **Never force-push or merge.**
 2. **STRICT RULE — NEVER use inline `--body "..."`:** Passing multi-line Markdown with backticks via CLI strings in PowerShell/cmd/bash corrupts formatting and interprets `\t`, `\f`, `\b`, `\a` as control characters.
 3. Write the formatted PR body to a new, uniquely named temporary UTF-8 file **outside the repository** (the session scratchpad or the OS temp directory) using your native file-writing tool (never via shell `echo`), so it can never be staged and never overwrites an existing file.
 4. Create the Pull Request using `--body-file` with the absolute path of that file; add `--draft` if the user asked for a Draft PR in Step 3:
@@ -155,9 +155,9 @@ Fixes the vertical optical alignment of contact text inside `ContactTags` pills 
    gh pr create --base <base_branch> --head <current_branch> --title "<title>" --body-file <absolute_path_to_body_file>
    ```
    In **update mode** run `gh pr edit <PR number or link> --title "<title>" --body-file <absolute_path_to_body_file>` instead.
-   *(If `gh` CLI is unavailable or unauthenticated, use the configured GitHub MCP tool).*
+   *(If `gh` CLI is unavailable or unauthenticated anywhere in this workflow, use the configured GitHub MCP tool).*
 5. Immediately delete the temporary body file you created after the PR is created or updated.
-6. Verify the PR body with `gh pr view --json body`, or with the same tool that created the PR if `gh` was unavailable, to confirm Markdown backticks, headers, and checkboxes rendered cleanly.
+6. Verify the PR body with `gh pr view <PR number or link> --json body` (the PR you just created or updated), or with the same tool that created the PR if `gh` was unavailable, to confirm Markdown backticks, headers, and checkboxes rendered cleanly.
 
 ## Step 6: Output Format
 Output strictly one final line containing the created PR URL:
