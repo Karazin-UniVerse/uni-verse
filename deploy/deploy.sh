@@ -65,7 +65,8 @@ docker logout ghcr.io >/dev/null 2>&1 || true
 
 if ((pull_status == 0)) && IMAGE_TAG="$sha" docker compose up --detach --wait --wait-timeout 180 --remove-orphans; then
   printf '%s\n' "$sha" >.image-tag
-  docker image prune --force >/dev/null || echo "deploy: image prune failed; the release is live" >&2
+  # Each release is a new tag, so old images are not dangling: --all is needed. 72h keeps recent ones for a fast rollback.
+  docker image prune --all --force --filter "until=72h" >/dev/null || echo "deploy: image prune failed; the release is live" >&2
   echo "deploy: $sha is live"
   exit 0
 fi
