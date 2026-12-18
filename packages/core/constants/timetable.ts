@@ -55,6 +55,8 @@ export type RescheduleRequestStatus =
 export const MAX_RESCHEDULE_REASON_LENGTH = 1000 as const;
 export const DEFAULT_RESCHEDULE_PAGE_SIZE = 20 as const;
 export const MAX_RESCHEDULE_PAGE_SIZE = 100 as const;
+/** Keeps `(page - 1) * pageSize` a small safe integer for the Prisma offset. */
+export const MAX_RESCHEDULE_PAGE = 10_000 as const;
 
 // Local bell schedule. A pair is 80 clock minutes but always counts as ACADEMIC_HOURS_PER_PAIR.
 export const PAIR_SCHEDULE = {

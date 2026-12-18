@@ -322,6 +322,19 @@ describe('TimetableRescheduleRequestsService', () => {
 
     expect(response.status).toBe('PENDING');
     expect(rescheduling.apply).not.toHaveBeenCalled();
+    expect(tx.timetableRescheduleRequest.count).toHaveBeenCalledWith({
+      where: { eventId: 'event-1', status: 'PENDING' },
+    });
+
+    tx.timetableRescheduleRequest.create.mockClear();
+    tx.timetableRescheduleRequest.count.mockResolvedValueOnce(1);
+
+    await expect(service.create('teacher-1', input)).rejects.toThrow(
+      new ConflictException(
+        'A pending rescheduling request already exists for this event',
+      ),
+    );
+    expect(tx.timetableRescheduleRequest.create).not.toHaveBeenCalled();
   });
 
   it('handles missing event context and foreign key violations on create', async () => {

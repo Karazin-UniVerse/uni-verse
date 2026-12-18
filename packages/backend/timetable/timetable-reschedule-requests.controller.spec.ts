@@ -97,7 +97,7 @@ describe('TimetableRescheduleRequestsController', () => {
     expect(mockReschedulingService.preview).toHaveBeenCalledWith(
       proposal,
       'teacher-1',
-      'INSTRUCTOR',
+      Role.INSTRUCTOR,
     );
 
     activeRoles = [Role.ADMIN];
@@ -109,7 +109,7 @@ describe('TimetableRescheduleRequestsController', () => {
     expect(mockReschedulingService.preview).toHaveBeenCalledWith(
       proposal,
       'admin-1',
-      'ADMIN',
+      Role.ADMIN,
     );
   });
 

@@ -91,7 +91,7 @@ export class TimetableRescheduleRequestsController {
     return this.rescheduling.preview(
       dto,
       userId,
-      roles?.includes(Role.ADMIN) ? 'ADMIN' : 'INSTRUCTOR',
+      roles?.includes(Role.ADMIN) ? Role.ADMIN : Role.INSTRUCTOR,
     );
   }
 
@@ -106,7 +106,10 @@ export class TimetableRescheduleRequestsController {
   @ApiResponse({ status: 400, description: 'Invalid rescheduling request' })
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @ApiResponse({ status: 404, description: 'Timetable event not found' })
-  @ApiResponse({ status: 409, description: 'Timetable conflict' })
+  @ApiResponse({
+    status: 409,
+    description: 'Timetable conflict or a pending request already exists',
+  })
   @Post('my/reschedule-requests')
   create(
     @Body() dto: RescheduleRequestDto,

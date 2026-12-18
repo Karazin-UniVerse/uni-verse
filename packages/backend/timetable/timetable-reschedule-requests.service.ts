@@ -168,8 +168,22 @@ export class TimetableRescheduleRequestsService {
             tx,
             input,
             actorId: userId,
-            mode: 'INSTRUCTOR',
+            actorRole: Role.INSTRUCTOR,
           });
+          // A second pending request could never be approved once the first one moves the event.
+          const pendingCount = await tx.timetableRescheduleRequest.count({
+            where: {
+              eventId: input.eventId,
+              status: RescheduleRequestStatus.PENDING,
+            },
+          });
+
+          if (pendingCount > 0) {
+            throw new ConflictException(
+              'A pending rescheduling request already exists for this event',
+            );
+          }
+
           const context = await sourceContext(
             tx,
             proposal.changes.map((change) => change.eventId),
@@ -250,16 +264,20 @@ export class TimetableRescheduleRequestsService {
   ): Promise<RescheduleRequestPage> {
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? DEFAULT_RESCHEDULE_PAGE_SIZE;
-    const [records, total] = await this.prisma.$transaction([
-      this.prisma.timetableRescheduleRequest.findMany({
-        where,
-        include: REQUEST_INCLUDE,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-      }),
-      this.prisma.timetableRescheduleRequest.count({ where }),
-    ]);
+    const [records, total] = await this.prisma.$transaction(
+      [
+        this.prisma.timetableRescheduleRequest.findMany({
+          where,
+          include: REQUEST_INCLUDE,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          skip: (page - 1) * pageSize,
+          take: pageSize,
+        }),
+        this.prisma.timetableRescheduleRequest.count({ where }),
+      ],
+      // One snapshot for the page and the count, so `total` always covers `items`.
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+    );
 
     return { items: records.map(toResponse), total, page, pageSize };
   }
@@ -410,7 +428,7 @@ export class TimetableRescheduleRequestsService {
         tx,
         input: original,
         actorId: requesterId,
-        mode: 'INSTRUCTOR',
+        actorRole: Role.INSTRUCTOR,
       });
     } catch (proposalError) {
       if (
