@@ -1,8 +1,8 @@
 import React, { useId, useState } from 'react';
 import { PAIR_SCHEDULE, SLOT_PREFERENCE, type SlotPreference } from '@core/constants/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { handleRovingKeyDown } from '@uni-hub/utils/rovingFocus';
 import { PAIR_NUMBERS } from '@uni-hub/utils/timetable';
-import { handleRovingKeyDown } from './helpers';
 import {
   findSlotPreference,
   getDayMarks,
