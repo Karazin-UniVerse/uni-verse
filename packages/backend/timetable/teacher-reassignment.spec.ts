@@ -97,17 +97,18 @@ describe('teacher reassignment and title sync', () => {
     );
   });
 
-  it('syncs disciplineTitleSnapshot in the same transaction when disciplineTitle changes', async () => {
+  it('syncs disciplineTitleSnapshot on upcoming classes only when disciplineTitle changes', async () => {
+    prisma.timetableEvent.findMany.mockResolvedValue([
+      event,
+      { ...event, id: 'past', date: new Date('2020-09-07') },
+    ]);
+
     await assignmentsService.updateTeachingAssignment('a', {
       disciplineTitle: 'Updated Title',
     });
 
     expect(prisma.timetableEvent.updateMany).toHaveBeenCalledWith({
-      where: {
-        teachingAssignmentId: 'a',
-        isCancelled: false,
-        timetableVersion: { status: { in: ['PUBLISHED', 'DRAFT'] } },
-      },
+      where: { id: { in: ['e'] } },
       data: { disciplineTitleSnapshot: 'Updated Title' },
     });
   });
