@@ -320,8 +320,16 @@ describe('TimetableAssignmentsService', () => {
       expect(switchedToGroup.streamId).toBeNull();
     });
 
-    it('updates all mutable fields and syncs disciplineTitleSnapshot for active events', async () => {
+    it('updates all mutable fields, renames upcoming classes only and retypes drafts', async () => {
       mockPrisma.teachingAssignment.findUnique.mockResolvedValue(existing);
+      mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
+        {
+          id: 'evt-upcoming',
+          date: new Date('2099-10-05T00:00:00.000Z'),
+          pair: 1,
+        },
+        { id: 'evt-past', date: new Date('2020-01-06T00:00:00.000Z'), pair: 1 },
+      ]);
       mockPrisma.teachingAssignment.update.mockResolvedValueOnce(
         buildUpdatedRecord({
           curriculumPlanId: 'plan-2',
@@ -346,16 +354,15 @@ describe('TimetableAssignmentsService', () => {
 
       expect(updated.disciplineTitle).toBe('Advanced Calculus');
       expect(mockPrisma.timetableEvent.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['evt-upcoming'] } },
+        data: { disciplineTitleSnapshot: 'Advanced Calculus' },
+      });
+      expect(mockPrisma.timetableEvent.updateMany).toHaveBeenCalledWith({
         where: {
           teachingAssignmentId: 'assign-1',
-          isCancelled: false,
-          timetableVersion: {
-            status: {
-              in: [TimetableStatus.PUBLISHED, TimetableStatus.DRAFT],
-            },
-          },
+          timetableVersion: { status: TimetableStatus.DRAFT },
         },
-        data: { disciplineTitleSnapshot: 'Advanced Calculus' },
+        data: { teachingTypeSnapshot: TeachingType.PRACTICAL },
       });
       expect(mockPrisma.teachingAssignment.update).toHaveBeenCalledWith({
         where: { id: 'assign-1' },
@@ -660,6 +667,27 @@ describe('TimetableAssignmentsService', () => {
         where: { id: { in: ['evt-unassign'] } },
         data: { teacherIdSnapshot: null },
       });
+
+      // 6. Old and new teacher both unavailable at the slot -> the new teacher's conflict blocks
+      mockPrisma.timetableEvent.updateMany.mockClear();
+      mockPrisma.timetableEvent.findMany
+        .mockResolvedValueOnce([makeEvent('evt-unavailable', { pair: 1 })])
+        .mockResolvedValueOnce([makeEvent('evt-unavailable', { pair: 1 })]);
+      mockPrisma.teacherUnavailability.findMany.mockResolvedValueOnce(
+        ['teacher-1', 'teacher-2'].map((teacherId) => ({
+          teacherId,
+          date: futureDate,
+          pair: 1,
+          isConfirmed: true,
+        })),
+      );
+
+      await expect(
+        service.updateTeachingAssignment('assign-1', {
+          teacherId: 'teacher-2',
+        }),
+      ).rejects.toThrow(ConflictException);
+      expect(mockPrisma.timetableEvent.updateMany).not.toHaveBeenCalled();
     });
   });
 

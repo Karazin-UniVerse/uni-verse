@@ -1,7 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsUrl, MaxLength, ValidateIf } from 'class-validator';
+import { ValidateIf } from 'class-validator';
 import { MAX_MEETING_URL_LENGTH } from '@universe/core/constants/timetable';
 import type { UpdateMeetingUrlRequest } from '@universe/core/types/timetable';
+import { IsMeetingUrl } from './decorators';
 
 export class UpdateMeetingUrlDto implements UpdateMeetingUrlRequest {
   @ApiProperty({
@@ -10,7 +11,6 @@ export class UpdateMeetingUrlDto implements UpdateMeetingUrlRequest {
     nullable: true,
   })
   @ValidateIf((dto: UpdateMeetingUrlDto) => dto.meetingUrl !== null)
-  @MaxLength(MAX_MEETING_URL_LENGTH)
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMeetingUrl()
   meetingUrl!: string | null;
 }

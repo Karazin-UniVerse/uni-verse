@@ -7,7 +7,6 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
-  IsUrl,
   IsUUID,
   Max,
   MaxLength,
@@ -21,7 +20,7 @@ import {
 } from '@universe/core/constants/timetable';
 import type { CreateTeachingAssignmentRequest } from '@universe/core/types/timetable';
 import { TeachingType } from '@universe/database';
-import { Trim } from './decorators';
+import { IsMeetingUrl, Trim } from './decorators';
 
 export class CreateTeachingAssignmentDto implements CreateTeachingAssignmentRequest {
   @ApiProperty({ description: 'Curriculum plan ID' })
@@ -111,7 +110,6 @@ export class CreateTeachingAssignmentDto implements CreateTeachingAssignmentRequ
     maxLength: MAX_MEETING_URL_LENGTH,
   })
   @ValidateIf((_, value) => value !== undefined)
-  @MaxLength(MAX_MEETING_URL_LENGTH)
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMeetingUrl()
   meetingUrl?: string;
 }
