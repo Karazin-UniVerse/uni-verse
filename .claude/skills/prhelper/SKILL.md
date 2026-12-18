@@ -17,7 +17,7 @@ Triggers when:
    - Run `git status` and `git branch --show-current` to identify the active branch.
    - Run `git remote get-url origin` to identify the repository.
    - Run `git log origin/develop..HEAD --oneline` and `git diff origin/develop...HEAD` for a first look at the changes (re-run them against the selected base in Step 3).
-   - Run `gh pr list --head <current_branch> --state all --json number,url` (use the GitHub MCP tool if `gh` is unavailable). If a PR for this branch exists and the user invoked `/prhelper update <PR link>`, work in **update mode** (same steps; Step 5 edits the existing PR instead of creating one). The supplied link must be the PR found for this branch; if it names a different PR, **STOP** and ask. If a PR exists and the user did not ask to update, **STOP** and ask whether to update it. If `update` was requested but no PR exists, **STOP** and ask.
+   - Run `gh pr list --head <current_branch> --state open --json number,url` (use the GitHub MCP tool if `gh` is unavailable); closed or merged PRs do not count. If the user invoked `/prhelper update <PR link>`, work in **update mode** (same steps; Step 5 edits the existing PR instead of creating one) and check the link separately with `gh pr view <PR link> --json headRefName,state`: it must be an open PR whose `headRefName` is the current branch, otherwise **STOP** and ask. If an open PR for this branch exists and the user did not ask to update, **STOP** and ask whether to update it. If `update` was requested but no open PR exists, **STOP** and ask.
    - Read `.github/pull_request_template.md` from the repository root (use the Fallback Template below only if the file is missing).
 
 ## Step 2: Missing Information Gate (MANDATORY HARD STOP)
@@ -38,7 +38,7 @@ If ANY required field (such as `Notion task link` or `Notion task title`) is mis
 5. **WAIT for the user's reply before proceeding to Step 3.**
 
 ## Step 3: Base Branch & Stash/Stacked PR Check (MANDATORY HARD STOP IF NOT DEVELOP)
-1. Fetch latest remote refs (`git fetch origin`). `develop` may have moved on since the branch was created, so do not require `origin/develop` to be an ancestor of `HEAD`. Look for a parent branch: a remote branch other than `origin/develop` and this branch whose tip is an ancestor of `HEAD` (`git merge-base --is-ancestor origin/<branch> HEAD`) and is not already in `origin/develop`. If none is found, the branch is directly off `develop`. If one is found, or the result is ambiguous, treat it as stacked.
+1. Fetch latest remote refs (`git fetch origin`). `develop` may have moved on since the branch was created, so do not require `origin/develop` to be an ancestor of `HEAD`. Look for a parent branch: a remote branch other than `origin/develop` and this branch that shares unmerged history with `HEAD`: `git merge-base origin/<branch> HEAD` returns a commit that is not an ancestor of `origin/develop` (`git merge-base --is-ancestor <commit> origin/develop`). This also finds a parent that gained commits after this branch was cut. If none is found, the branch is directly off `develop`. If one is found, or the result is ambiguous, treat it as stacked.
 2. **If branched directly off `develop`:** Set target base branch = `develop`, re-run `git log origin/develop..HEAD --oneline` and `git diff origin/develop...HEAD`, and proceed to Step 4.
 3. **If NOT based directly on `develop` (another parent branch detected):**
    - **IMMEDIATELY STOP EXECUTION.**
