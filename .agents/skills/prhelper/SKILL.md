@@ -1,6 +1,6 @@
 ---
 name: prhelper
-description: Automates creating a GitHub Pull Request using .github/pull_request_template.md. Triggers when the user or another skill invokes /prhelper (or [/prhelper.md]) or asks to "open/create a PR/pull request". Do NOT trigger for reviewing PRs or general PR questions.
+description: Automates creating or updating a GitHub Pull Request using .github/pull_request_template.md. Triggers when the user or another skill invokes /prhelper (or [/prhelper.md], or /prhelper update <PR link>) or asks to "open/create/update a PR/pull request". Do NOT trigger for reviewing PRs or general PR questions.
 ---
 
 # Purpose & Triggers
@@ -22,7 +22,7 @@ Triggers when:
 
 ## Step 2: Missing Information Gate (MANDATORY HARD STOP)
 Required fields:
-- `Notion task code` (e.g., `BOP-69`, `OP-241`) — try to extract from conversation or branch name first, but **never guess**.
+- `Notion task code` (e.g., `BOP-69`, `OP-241`) — take it from the Notion page (see below) or the conversation, but **never guess**.
 - `Notion task link` (full `https://...notion...` URL).
 - `Notion task title` (exact original title from Notion).
 - `GitHub branch with commits` (if cannot be resolved from local git state).
@@ -61,12 +61,12 @@ Write the PR Title and Body in **English**. Keep the Notion task title inside th
 
 ### PR Body Rules (`.github/pull_request_template.md`)
 1. **Notion Task:** Must be at the very top:
-   `- Link: [{Notion task code}: {Notion Task Title}]({Notion task link})`
+   `- Link: [{Notion task code}: {Notion Task Title}]({Notion task link})` (escape any `[` or `]` in the title with a backslash so the link does not break).
 2. **Description:**
    - Opening summary sentence explaining the root cause and fix/feature.
    - `### Key Changes`: Bulleted breakdown per modified file with exact class/component/test details.
-   - `### Review Considerations & Verification`: Exact commands and results for Unit Tests, Linters, and Typecheck run during the session. **CRITICAL:** Never invent test counts or results. For every diff, including docs-only, markdown and skill-only diffs, run the verification pipeline from `docs/ai/workflow.md` now (only after Steps 2 & 3 are resolved): `pnpm lint`, `pnpm lint:style`, `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm exec prettier --check <changed files>`; when the diff touches `packages/ui`, also run `pnpm --filter @universe/ui build-storybook`. Report the real results; if a check fails, **STOP** and tell the user instead of opening the PR. Re-run them if a commit made in Step 5 changes the tree. Write `not run` only for a check the user explicitly told you to skip.
-   - `### Screenshots / Video`: If the diff changes visible UI appearance or interaction (judge the actual behavior change, not file extensions), `docs/ai/workflow.md` requires evidence: ask the user for screenshots or video (attachment or link) and **WAIT** before creating the PR. An empty placeholder or a promise to add media later does not count; if the user replies that they have none, keep creation stopped and explain that the evidence is still required, and open the PR only after an explicit "open anyway" from the user, writing `not provided` in this section. Keep the HTML comment `<!-- Required for visual UI changes: attach or link screenshots/video. Otherwise write N/A. -->` only while waiting. For docs-only, test-only and non-visual backend or tooling changes write `N/A`.
+   - `### Review Considerations & Verification`: Exact commands and results of the verification pipeline run during the session. **CRITICAL:** Never invent test counts or results. For every diff, including docs-only, markdown and skill-only diffs, run the verification pipeline from `docs/ai/workflow.md` now (only after Steps 2 & 3 are resolved): `pnpm lint`, `pnpm lint:style`, `pnpm --filter @universe/backend db:generate` (a stale generated Prisma client makes `typecheck` fail for reasons unrelated to the diff), `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm exec prettier --check <changed files>`; when the diff touches `packages/ui`, also run `pnpm --filter @universe/ui build-storybook`. Report the real results; if a check fails, **STOP** and tell the user instead of opening the PR. Re-run them if a commit made in Step 5 changes the tree. Write `not run` only for a check the user explicitly told you to skip.
+   - `### Screenshots / Video`: If the diff changes visible UI appearance or interaction (judge the actual behavior change, not file extensions), `docs/ai/workflow.md` requires evidence: ask the user for a screenshot or video **link** and **WAIT** before creating the PR (a file attached in chat is not a GitHub-hosted URL, and `gh` cannot upload media into a PR body). If the user only has files, open the PR as a Draft with this section marked `pending` and ask them to drag the media into the PR on GitHub. An empty placeholder or a promise to add media later does not count; if the user replies that they have none, keep creation stopped and explain that the evidence is still required, and open the PR only after an explicit "open anyway" from the user, writing `not provided` in this section. Keep the HTML comment `<!-- Required for visual UI changes: attach or link screenshots/video. Otherwise write N/A. -->` only while waiting. For docs-only, test-only and non-visual backend or tooling changes write `N/A`.
 3. **Type of Change:** Check `[x]` for all applicable categories (`feat`, `fix`, `style`, `refactor`, `chore`). Multiple selections are allowed.
 4. **Pre-merge Checklist:** Check `[x] I have conducted a self-review of my code and verified the diff` ONLY after verifying `git diff`.
 
