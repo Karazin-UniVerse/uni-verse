@@ -49,8 +49,40 @@ type ResolvedTargets = {
   streamId: string | null;
 };
 
-function getConflictKey({ code, eventIds }: HardConflict): string {
-  return `${code}|${[...eventIds].sort((left, right) => left.localeCompare(right)).join(',')}`;
+type UpcomingEvent = { id: string; date: Date; pair: number };
+
+// The teacher is part of the key: an unavailability conflict lists only the event id.
+function getConflictKey({ code, eventIds, details }: HardConflict): string {
+  const sortedEventIds = [...eventIds].sort((left, right) =>
+    left.localeCompare(right),
+  );
+
+  return `${code}|${String(details?.teacherId ?? '')}|${sortedEventIds.join(',')}`;
+}
+
+async function findUpcomingEvents(
+  tx: Prisma.TransactionClient,
+  assignmentId: string,
+  now: Date,
+): Promise<UpcomingEvent[]> {
+  const events = await tx.timetableEvent.findMany({
+    where: {
+      teachingAssignmentId: assignmentId,
+      isCancelled: false,
+      // The extra day absorbs timezone offsets; the pair start below decides.
+      date: { gte: new Date(now.getTime() - MS_PER_DAY) },
+      timetableVersion: {
+        status: { in: [TimetableStatus.PUBLISHED, TimetableStatus.DRAFT] },
+      },
+    },
+    select: { id: true, date: true, pair: true },
+  });
+
+  return events.filter((event) => {
+    const instants = getPairInstants(toIsoDateString(event.date), event.pair);
+
+    return instants.ok && instants.start > now;
+  });
 }
 
 function rethrowMissingReference(error: unknown): never {
@@ -312,18 +344,29 @@ export class TimetableAssignmentsService {
 
         const nextTitle = dto.disciplineTitle;
 
+        // Like a teacher change, a new title reaches only upcoming classes; past ones keep theirs.
         if (nextTitle !== undefined && nextTitle !== existing.disciplineTitle) {
+          const upcoming = await findUpcomingEvents(tx, id, new Date());
+
+          if (upcoming.length > 0) {
+            await tx.timetableEvent.updateMany({
+              where: { id: { in: upcoming.map((event) => event.id) } },
+              data: { disciplineTitleSnapshot: nextTitle },
+            });
+          }
+        }
+
+        // The published-layout guard let the type change through, so only drafts hold the old type.
+        if (
+          dto.teachingType !== undefined &&
+          dto.teachingType !== existing.teachingType
+        ) {
           await tx.timetableEvent.updateMany({
             where: {
               teachingAssignmentId: id,
-              isCancelled: false,
-              timetableVersion: {
-                status: {
-                  in: [TimetableStatus.PUBLISHED, TimetableStatus.DRAFT],
-                },
-              },
+              timetableVersion: { status: TimetableStatus.DRAFT },
             },
-            data: { disciplineTitleSnapshot: nextTitle },
+            data: { teachingTypeSnapshot: dto.teachingType },
           });
         }
 
@@ -398,24 +441,8 @@ export class TimetableAssignmentsService {
     teacherId: string | null,
   ): Promise<void> {
     const now = new Date();
-    // Only upcoming classes can be reassigned; the extra day absorbs timezone offsets.
     const upcomingFrom = new Date(now.getTime() - MS_PER_DAY);
-    const assignmentEvents = await tx.timetableEvent.findMany({
-      where: {
-        teachingAssignmentId: assignmentId,
-        isCancelled: false,
-        date: { gte: upcomingFrom },
-        timetableVersion: {
-          status: { in: [TimetableStatus.PUBLISHED, TimetableStatus.DRAFT] },
-        },
-      },
-      select: { id: true, date: true, pair: true },
-    });
-    const affected = assignmentEvents.filter((event) => {
-      const instants = getPairInstants(toIsoDateString(event.date), event.pair);
-
-      return instants.ok && instants.start > now;
-    });
+    const affected = await findUpcomingEvents(tx, assignmentId, now);
 
     if (affected.length === 0) {
       return;

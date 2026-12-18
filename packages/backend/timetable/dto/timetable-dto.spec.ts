@@ -353,6 +353,16 @@ describe('Timetable DTOs', () => {
       }
     });
 
+    it('rejects a meetingUrl with embedded credentials', () => {
+      const dto = plainToInstance(UpdateMeetingUrlDto, {
+        meetingUrl: 'https://meet.google.com@attacker.example/room',
+      });
+
+      expect(validateSync(dto)).toEqual([
+        expect.objectContaining({ property: 'meetingUrl' }),
+      ]);
+    });
+
     it('should reject http:// and meetingUrl exceeding 2048 characters', () => {
       const httpDto = plainToInstance(UpdateMeetingUrlDto, {
         meetingUrl: 'http://example.com/room-1',
