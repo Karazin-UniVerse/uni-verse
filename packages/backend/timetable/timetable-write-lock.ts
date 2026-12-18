@@ -7,6 +7,8 @@ import { getPrismaErrorCode } from '../utils/prisma-error';
 // Arbitrary PostgreSQL advisory-lock namespace dedicated to timetable writes.
 const TIMETABLE_LOCK_NAMESPACE = 202611;
 const MAX_SERIALIZABLE_ATTEMPTS = 3;
+// Every write waits on the global advisory lock, so the Prisma 5 s default is too short under contention.
+const TRANSACTION_TIMEOUT_MS = 15_000;
 
 /**
  * Acquires a PostgreSQL transaction-scoped advisory lock (`pg_advisory_xact_lock`).
@@ -28,19 +30,19 @@ export async function lockTimetableWrites(
 export async function runSerializableTransaction<T>(
   prisma: PrismaService,
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
-  options: { conflictMessage: string; timeout?: number },
+  { conflictMessage }: { conflictMessage: string },
 ): Promise<T> {
   const runAttempt = async (attempt: number): Promise<T> => {
     try {
       return await prisma.$transaction(fn, {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        ...(options.timeout !== undefined ? { timeout: options.timeout } : {}),
+        timeout: TRANSACTION_TIMEOUT_MS,
       });
     } catch (error) {
       const code = getPrismaErrorCode(error);
 
       if (code === PRISMA_ERROR_CODE.TRANSACTION_TIMEOUT) {
-        throw new ConflictException(options.conflictMessage);
+        throw new ConflictException(conflictMessage);
       }
 
       if (code !== PRISMA_ERROR_CODE.TRANSACTION_CONFLICT) {
@@ -48,7 +50,7 @@ export async function runSerializableTransaction<T>(
       }
 
       if (attempt === MAX_SERIALIZABLE_ATTEMPTS) {
-        throw new ConflictException(options.conflictMessage);
+        throw new ConflictException(conflictMessage);
       }
 
       return runAttempt(attempt + 1);

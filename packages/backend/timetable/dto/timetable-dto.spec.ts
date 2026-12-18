@@ -94,6 +94,8 @@ describe('Timetable DTOs', () => {
         { studyForm: 'full_time' },
         { studyForm: 'REMOTE' },
         { academicYear: '2026-2027' },
+        { academicYear: '2026/2020' },
+        { academicYear: '2026/2026' },
         { subgroups: ['A', 'A'] },
         { subgroups: ['  '] },
         { subgroups: null },
@@ -339,20 +341,28 @@ describe('Timetable DTOs', () => {
   });
 
   describe('UpdateMeetingUrlDto', () => {
-    it('should allow empty string, null, or undefined to clear meetingUrl', () => {
-      expect(
-        validateSync(plainToInstance(UpdateMeetingUrlDto, { meetingUrl: '' })),
-      ).toEqual([]);
+    it('clears meetingUrl only with an explicit null', () => {
       expect(
         validateSync(
           plainToInstance(UpdateMeetingUrlDto, { meetingUrl: null }),
         ),
       ).toEqual([]);
-      expect(
-        validateSync(
-          plainToInstance(UpdateMeetingUrlDto, { meetingUrl: undefined }),
-        ),
-      ).toEqual([]);
+
+      for (const body of [{}, { meetingUrl: '' }]) {
+        expect(
+          validateSync(plainToInstance(UpdateMeetingUrlDto, body)),
+        ).toEqual([expect.objectContaining({ property: 'meetingUrl' })]);
+      }
+    });
+
+    it('rejects a meetingUrl with embedded credentials', () => {
+      const dto = plainToInstance(UpdateMeetingUrlDto, {
+        meetingUrl: 'https://meet.google.com@attacker.example/room',
+      });
+
+      expect(validateSync(dto)).toEqual([
+        expect.objectContaining({ property: 'meetingUrl' }),
+      ]);
     });
 
     it('should reject http:// and meetingUrl exceeding 2048 characters', () => {
@@ -444,6 +454,8 @@ describe('Timetable DTOs', () => {
         { semester: 3 },
         { teachingWeeks: 53 },
         { academicYear: '2026-2027' },
+        { academicYear: '2026/2020' },
+        { academicYear: '2026/2026' },
         { excludedDates: null },
         { makeupSaturdays: null },
       ]) {
@@ -668,6 +680,8 @@ describe('Timetable DTOs', () => {
     it('should reject invalid academicYear, semester outside 1..2, and non-integer semester', async () => {
       for (const query of [
         { academicYear: '2026-2027', semester: '1' },
+        { academicYear: '2026/2020', semester: '1' },
+        { academicYear: '2026/2026', semester: '1' },
         { academicYear: '2026/2027', semester: '3' },
         { academicYear: '2026/2027', semester: 'invalid' },
       ]) {
@@ -769,6 +783,8 @@ describe('Timetable DTOs', () => {
         { title: '   ' },
         { faculty: '   ' },
         { academicYear: 'bad' },
+        { academicYear: '2026/2020' },
+        { academicYear: '2026/2026' },
       ]) {
         expect(
           validateSync(
