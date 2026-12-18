@@ -1,14 +1,9 @@
 import React, { useId, useMemo, useState } from 'react';
 import { PAIR_SCHEDULE } from '@core/constants/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { handleRovingKeyDown } from '@uni-hub/utils/rovingFocus';
 import { getWeekdayNames, PAIR_NUMBERS } from '@uni-hub/utils/timetable';
-import {
-  countDayEvents,
-  DAY_LABEL_KEYS,
-  getPreviewEventFlags,
-  handleRovingKeyDown,
-  PREVIEW_DAYS,
-} from './helpers';
+import { countDayEvents, DAY_LABEL_KEYS, getPreviewEventFlags, PREVIEW_DAYS } from './helpers';
 import { ScheduleEventCard } from './ScheduleEventCard';
 import type { ScheduleViewProps } from './SchedulePreview.types';
 import styles from './SchedulePreview.module.scss';
