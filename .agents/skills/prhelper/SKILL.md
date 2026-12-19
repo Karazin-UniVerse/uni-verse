@@ -18,6 +18,7 @@ Triggers when:
    - Run `git remote get-url origin` to identify the repository.
    - Run `git log origin/develop..HEAD --oneline` and `git diff --stat origin/develop...HEAD` for a first look at the changes. Read the full diff only once, in Step 3, after the base is settled.
    - Run `gh pr list --head <current_branch> --state open --json number,url` (use the GitHub MCP tool if `gh` is unavailable); closed or merged PRs do not count. If the user invoked `/prhelper update <PR link>`, work in **update mode** (same steps; Step 5 edits the existing PR instead of creating one) and require the supplied link to be one of the open PRs returned by this lookup (same repository and PR number), otherwise **STOP** and ask. If an open PR for this branch exists and the user did not ask to update, **STOP** and ask whether to update it. If `update` was requested but no open PR exists, **STOP** and ask.
+   - In update mode, read the current PR body now: `gh pr view <PR number or link> --json body` (Step 3 uses it to see existing media, Step 4 preserves parts of it).
    - Read `.github/pull_request_template.md` from the repository root. If it is missing, **STOP** and ask the user.
 
 ## Step 2: Missing Information Gate (MANDATORY HARD STOP)
@@ -26,7 +27,6 @@ Required fields:
 - `Notion task link` (full `https://...notion...` URL).
 - `Notion task title` (exact original title from Notion).
 - `GitHub branch with commits` (if cannot be resolved from local git state).
-- `Screenshot or video links`: only when the diff changes visible UI appearance or interaction (judge the actual behavior change, not file extensions). A file attached in chat is not a GitHub-hosted URL; Step 4 covers the files-only and no-media cases.
 
 **Auto-resolve from Notion first:** if a Notion task link is given and the Notion MCP is connected, take the page ID (last 32 hex chars of the URL path, ignoring `?source=...` and `?v=...`) and call `retrieve-a-page`. Read `Ticket Code` (formula) as the task code and `Task name` (title) as the exact title. If the MCP is unavailable, the call fails, or a value is empty, do not guess: treat those fields as missing and continue to the stop rule below.
 
@@ -40,7 +40,7 @@ If ANY required field (such as `Notion task link` or `Notion task title`) is mis
 
 ## Step 3: Base Branch & Stash/Stacked PR Check (MANDATORY HARD STOP IF NOT DEVELOP)
 1. Fetch latest remote refs (`git fetch origin`). `develop` may have moved on since the branch was created, so do not require `origin/develop` to be an ancestor of `HEAD`. Look for related branches: every remote branch other than `origin/develop` and this branch that shares unmerged history with `HEAD`, meaning `git merge-base origin/<branch> HEAD` returns a commit that is not an ancestor of `origin/develop` (`git merge-base --is-ancestor <commit> origin/develop`). This also finds a parent that gained commits after this branch was cut. Do not try to tell parents from children: Git cannot distinguish "that branch is my child" from "I am its child and have no commits of my own yet". If no related branch is found, the branch is directly off `develop`. If any is found, treat it as stacked.
-2. **If branched directly off `develop`:** Set target base branch = `develop`, read the full diff once with `git diff origin/develop...HEAD -- . ':!pnpm-lock.yaml' ':!GEMINI.md' ':!.claude/skills'` (generated files would only add noise and bogus Key Changes), and proceed to Step 4.
+2. **If branched directly off `develop`:** Set target base branch = `develop`, read the full diff once with `git diff origin/develop...HEAD -- . ':!pnpm-lock.yaml' ':!GEMINI.md' ':!.claude/skills'` (generated files would only add noise and bogus Key Changes), then do item 4 below.
 3. **If NOT based directly on `develop` (related branches detected):**
    - **IMMEDIATELY STOP EXECUTION.**
    - Ask the user directly in chat to confirm, naming every related branch and marking a branch whose tip is ahead of `HEAD` (`git merge-base --is-ancestor HEAD origin/<branch>` succeeds and the tips differ) as "possibly a child":
@@ -48,7 +48,8 @@ If ANY required field (such as `Notion task link` or `Notion task title`) is mis
      - Which target base branch should the PR point to (the parent feature branch or `develop`)?
      - Should it be opened as a Draft PR?
    - **WAIT for confirmation before proceeding to Step 4.**
-   - After confirmation, fetch the selected base, run `git log <base>..HEAD --oneline`, and read the full diff once with `git diff <base>...HEAD -- . ':!pnpm-lock.yaml' ':!GEMINI.md' ':!.claude/skills'`, so the PR body describes only this branch's own commits.
+   - After confirmation, fetch the selected base, run `git log origin/<base>..HEAD --oneline`, and read the full diff once with `git diff origin/<base>...HEAD -- . ':!pnpm-lock.yaml' ':!GEMINI.md' ':!.claude/skills'`, so the PR body describes only this branch's own commits.
+4. **Visual evidence (after the full diff is read):** if the diff changes visible UI appearance or interaction (judge the actual behavior change, not file extensions), screenshot or video links are required. In update mode, media already in the current body's Screenshots section counts. Otherwise ask the user for GitHub-hosted links and **WAIT**; a file attached in chat is not a GitHub-hosted URL. Step 4 covers the files-only and no-media cases.
 
 ## Step 4: Format PR Title & Body
 
@@ -68,7 +69,7 @@ Follow the template's structure. The repository's title and description criteria
    - Opening summary sentence explaining the root cause and fix/feature.
    - `### Key Changes`: Bulleted breakdown per modified file with exact class/component/test details.
    - `### Review Considerations & Verification`: Exact commands and results of the verification pipeline run during the session. **CRITICAL:** Never invent test counts or results. For every diff, including docs-only, markdown and skill-only diffs, run the verification pipeline from `docs/ai/workflow.md` now (only after Steps 2 & 3 are resolved): `pnpm lint`, `pnpm lint:style`, `pnpm --filter @universe/backend db:generate` (a stale generated Prisma client makes `typecheck` fail for reasons unrelated to the diff), `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm exec prettier --check <changed files>`; when the diff touches `packages/ui`, also run `pnpm --filter @universe/ui build-storybook`. Report the real results; if a check fails, **STOP** and tell the user instead of opening the PR. Re-run them if a commit made in Step 5 changes the tree. Write `not run` only for a check the user explicitly told you to skip.
-   - `### Screenshots / Video`: For visual changes, put the links collected in Step 2. If the user only has files (`gh` cannot upload media into a PR body), open the PR as a Draft with this section marked `pending` and ask them to drag the media into the PR on GitHub. If the user has none, keep creation stopped and explain that the evidence is still required; open the PR only after an explicit "open anyway" from the user, writing `not provided` in this section. An empty placeholder or a promise to add media later does not count. For docs-only, test-only and non-visual backend or tooling changes write `N/A`.
+   - `### Screenshots / Video`: For visual changes, put the links collected in Step 3. If the user only has files (`gh` cannot upload media into a PR body), open the PR as a Draft with this section marked `pending` and ask them to drag the media into the PR on GitHub. If the user has none, keep creation stopped and explain that the evidence is still required; open the PR only after an explicit "open anyway" from the user, writing `not provided` in this section. An empty placeholder or a promise to add media later does not count. For docs-only, test-only and non-visual backend or tooling changes write `N/A`.
 3. **Type of Change:** Check `[x]` for all applicable categories (`feat`, `fix`, `style`, `refactor`, `chore`). Multiple selections are allowed.
 4. **Pre-merge Checklist:** Check `[x] I have conducted a self-review of my code and verified the diff` ONLY after verifying `git diff`.
 5. **Update mode:** read the current body first (`gh pr view <PR number or link> --json body`). Keep its `### Screenshots / Video` section (media the user attached on GitHub) unless the user supplied new links, and keep every `<!-- ... -->` auto-generated block (for example CodeRabbit's) exactly as it is. Rewrite only the Notion Task, Description, Type of Change and Pre-merge Checklist parts.
@@ -97,13 +98,16 @@ Fixes the vertical optical alignment of contact text inside `ContactTags` pills 
   - Added unit test asserting that contact text is wrapped within the span without regressions to titles or accessibility attributes.
 
 ### Review Considerations & Verification
-- **Unit Tests:** `pnpm --filter @universe/ui test ContactTags` (12/12 passed) & `pnpm --filter @universe/uni-hub test ApplicantsModal` (12/12 passed).
 - **Linters:** `pnpm lint` and `pnpm lint:style` (0 errors, 0 warnings).
-- **Typecheck:** `pnpm --filter @universe/ui typecheck` (clean exit code 0).
+- **Typecheck:** `pnpm typecheck` (clean exit code 0).
+- **Unit Tests:** `pnpm test` (all tasks passed, including `ContactTags` 12/12 and `ApplicantsModal` 12/12).
+- **Build:** `pnpm build` and `pnpm --filter @universe/ui build-storybook` (both exit code 0).
+- **Prettier:** `pnpm exec prettier --check` on the changed files (clean).
 
 ### Screenshots / Video
 
-- Before / after: <screenshot links provided by the user>
+- Before: ![Before](https://github.com/user-attachments/assets/<before-id>)
+- After: ![After](https://github.com/user-attachments/assets/<after-id>)
 
 ## Type of Change
 
@@ -126,7 +130,7 @@ Fixes the vertical optical alignment of contact text inside `ContactTags` pills 
    - **Never force-push or merge.**
 2. **STRICT RULE — NEVER use inline `--body "..."`:** Passing multi-line Markdown with backticks via CLI strings in PowerShell/cmd/bash corrupts formatting and interprets `\t`, `\f`, `\b`, `\a` as control characters.
 3. Write the formatted PR body to a new, uniquely named temporary UTF-8 file **outside the repository** (the session scratchpad or the OS temp directory) using your native file-writing tool (never via shell `echo`), so it can never be staged and never overwrites an existing file.
-4. Create the Pull Request using `--body-file` with the absolute path of that file; add `--draft` if the user asked for a Draft PR in Step 3:
+4. Create the Pull Request using `--body-file` with the absolute path of that file; add `--draft` if the user asked for a Draft PR in Step 3 or Step 4 requires one (Screenshots / Video marked `pending`):
    ```bash
    gh pr create --base <base_branch> --head <current_branch> --title "<title>" --body-file <absolute_path_to_body_file>
    ```
