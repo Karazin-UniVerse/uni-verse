@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import type { OpportunityApplication } from '@core/types/opportunities';
@@ -491,7 +491,10 @@ describe('ApplicantsModal component', () => {
     expect(secondCommentField).not.toBeDisabled();
     await user.type(secondCommentField, 'Новий коментар');
 
-    resolveFirstUpdate(true);
+    await act(async () => {
+      resolveFirstUpdate(true);
+      await Promise.resolve();
+    });
 
     expect(screen.getByRole('dialog', { name: 'Відхилити кандидата' })).toBeInTheDocument();
     expect(secondCommentField).toHaveValue('Новий коментар');
