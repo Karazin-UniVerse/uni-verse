@@ -33,14 +33,14 @@ credentials. Deployments are **not** database backups.
 
 Everything lives in `/opt/universe`:
 
-| Path                                 | Owner  | Content                                                     |
-| ------------------------------------ | ------ | ----------------------------------------------------------- |
-| `deploy.sh`                          | manual | Copy of `deploy/deploy.sh`, mode `700`                      |
-| `.env`                               | manual | Server secrets, mode `600` (see below)                      |
-| `certs/origin.pem`, `certs/origin.key` | manual | Cloudflare Origin certificate and key                       |
-| `docker-compose.yml`, `Caddyfile`    | CI     | Copies of `deploy/` for the live commit (`*.previous`: last) |
-| `ci.env`                             | CI     | Public settings from the GitHub `develop` environment       |
-| `.image-tag`                         | CI     | Commit SHA that is live                                     |
+| Path                                   | Owner  | Content                                                      |
+| -------------------------------------- | ------ | ------------------------------------------------------------ |
+| `deploy.sh`                            | manual | Copy of `deploy/deploy.sh`, mode `700`                       |
+| `.env`                                 | manual | Server secrets, mode `600` (see below)                       |
+| `certs/origin.pem`, `certs/origin.key` | manual | Cloudflare Origin certificate and key                        |
+| `docker-compose.yml`, `Caddyfile`      | CI     | Copies of `deploy/` for the live commit (`*.previous`: last) |
+| `ci.env`                               | CI     | Public settings from the GitHub `develop` environment        |
+| `.image-tag`                           | CI     | Commit SHA that is live                                      |
 
 Only Caddy publishes public ports (80, 443). The backend and the frontend are
 reachable only inside the Compose network: Docker bypasses UFW for published
@@ -76,9 +76,9 @@ ranges, listed in `deploy/Caddyfile`; update them when
    SSH port, `80` and `443` in UFW.
 2. Create `/opt/universe/.env` (mode `600`) as above.
 3. In Cloudflare, add a Configuration Rule that sets SSL to **Full (strict)**
-   for `universemvp.tech`, `www.universemvp.tech` and `api.universemvp.tech`.
-   Keep the zone-wide mode at **Full**: zone-wide strict mode would break
-   `moodle`, whose origin certificate has expired. Create an Origin
+   for `universemvp.tech`, `www.universemvp.tech`, `api.universemvp.tech` and
+   `prototype.universemvp.tech`. Keep the zone-wide mode at **Full**:
+   zone-wide strict mode would break `moodle`, whose origin certificate has expired. Create an Origin
    certificate for `universemvp.tech` and `*.universemvp.tech`, and save it as
    `/opt/universe/certs/origin.pem` and `/opt/universe/certs/origin.key`
    (mode `600`). Point the `universemvp.tech`, `www.universemvp.tech` (redirects
@@ -104,16 +104,16 @@ ranges, listed in `deploy/Caddyfile`; update them when
 In **Settings → Environments → develop** (deployment branches restricted to
 `develop`):
 
-| Kind     | Name                   | Value                                                                       |
-| -------- | ---------------------- | --------------------------------------------------------------------------- |
-| Secret   | `VPS_SSH_KEY`          | Private part of the deploy key                                              |
-| Variable | `VPS_HOST`             | Server IP address                                                           |
-| Variable | `VPS_SSH_PORT`         | SSH port                                                                    |
+| Kind     | Name                   | Value                                                                           |
+| -------- | ---------------------- | ------------------------------------------------------------------------------- |
+| Secret   | `VPS_SSH_KEY`          | Private part of the deploy key                                                  |
+| Variable | `VPS_HOST`             | Server IP address                                                               |
+| Variable | `VPS_SSH_PORT`         | SSH port                                                                        |
 | Variable | `VPS_KNOWN_HOSTS`      | Output of `ssh-keyscan -p <port> -t ed25519 <host>`, checked against the server |
-| Variable | `NEXT_PUBLIC_API_URL`  | `https://api.universemvp.tech`                                              |
-| Variable | `FRONTEND_URL`         | `https://universemvp.tech`                                                  |
-| Variable | `GOOGLE_CLIENT_ID`     | Optional web OAuth client ID                                                |
-| Variable | `CORS_ALLOWED_ORIGINS` | Optional comma-separated extra origins                                      |
+| Variable | `NEXT_PUBLIC_API_URL`  | `https://api.universemvp.tech`                                                  |
+| Variable | `FRONTEND_URL`         | `https://universemvp.tech`                                                      |
+| Variable | `GOOGLE_CLIENT_ID`     | Optional web OAuth client ID                                                    |
+| Variable | `CORS_ALLOWED_ORIGINS` | Optional comma-separated extra origins                                          |
 
 Use origins without trailing slashes. `NEXT_PUBLIC_API_URL` must not end in
 `/api`: that is the backend Swagger route, not an API prefix. The workflow
@@ -163,7 +163,9 @@ merge a reviewed follow-up. Corporate domain restrictions still apply.
   commit's deploy job, or on the server run
   `IMAGE_TAG=<sha> docker compose up -d --wait` after restoring
   `docker-compose.yml.previous`, `Caddyfile.previous` and `ci.env.previous` if
-  the files changed.
+  the files changed. Caddy does not reread a changed `Caddyfile` on its own:
+  run `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`
+  after any deploy or rollback that changes it.
 - A failed deploy restores the previous release automatically; it does not undo
   configuration or database changes.
 
