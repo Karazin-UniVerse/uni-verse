@@ -241,6 +241,7 @@ export const en = {
   'schedule.subscribeTitle': 'Calendar subscription',
   'schedule.subscribeDescription':
     'Use this link to subscribe in Google Calendar, Apple Calendar, or Outlook:',
+  'schedule.feedUrlLabel': 'Calendar feed link',
   'schedule.copyFeedUrl': 'Copy',
   'schedule.feedUrlCopied': 'Copied!',
   'schedule.copyLinkError': 'Could not copy link',

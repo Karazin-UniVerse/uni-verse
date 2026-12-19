@@ -240,6 +240,7 @@ export const uk = {
   'schedule.subscribeTitle': 'Підписка на календар',
   'schedule.subscribeDescription':
     'Використовуйте це посилання для підписки на календар у Google Calendar, Apple Calendar або Outlook:',
+  'schedule.feedUrlLabel': 'Посилання на стрічку календаря',
   'schedule.copyFeedUrl': 'Копіювати',
   'schedule.feedUrlCopied': 'Скопійовано!',
   'schedule.copyLinkError': 'Не вдалося скопіювати посилання',
