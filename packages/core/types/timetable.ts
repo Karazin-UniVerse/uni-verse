@@ -332,7 +332,12 @@ export type CreateTeachingAssignmentRequest = {
   meetingUrl?: string;
 };
 
-export type UpdateTeachingAssignmentRequest = Partial<CreateTeachingAssignmentRequest>;
+export type UpdateTeachingAssignmentRequest = Omit<
+  Partial<CreateTeachingAssignmentRequest>,
+  'meetingUrl'
+> & {
+  meetingUrl?: string | null;
+};
 
 export type ArchiveTeachingAssignmentResponse = {
   count: number;
