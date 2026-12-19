@@ -164,7 +164,7 @@ merge a reviewed follow-up. Corporate domain restrictions still apply.
   `IMAGE_TAG=<sha> docker compose up -d --wait` after restoring
   `docker-compose.yml.previous`, `Caddyfile.previous` and `ci.env.previous` if
   the files changed. Caddy does not reread a changed `Caddyfile` on its own:
-  run `docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`
+  run `IMAGE_TAG=$(cat .image-tag) docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`
   after any deploy or rollback that changes it.
 - A failed deploy restores the previous release automatically; it does not undo
   configuration or database changes.
