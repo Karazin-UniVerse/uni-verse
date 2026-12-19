@@ -6,6 +6,7 @@ import {
   normalizeOpportunityContent,
   isWithdrawableApplicationStatus,
   hasReachedApplicationReapplyLimit,
+  isLastApplicationWithdrawal,
   canChangeApplicationStatus,
   isReapplicableApplicationStatus,
   isOwnerTrackedWithdrawalStatus,
@@ -63,6 +64,14 @@ describe('opportunities utils', () => {
     assert.equal(hasReachedApplicationReapplyLimit(2), false);
     assert.equal(hasReachedApplicationReapplyLimit(3), true);
     assert.equal(hasReachedApplicationReapplyLimit(4), true);
+  });
+
+  test('last application withdrawal matches only the final attempt before the reapply limit', () => {
+    assert.equal(isLastApplicationWithdrawal(undefined), false);
+    assert.equal(isLastApplicationWithdrawal(0), false);
+    assert.equal(isLastApplicationWithdrawal(1), false);
+    assert.equal(isLastApplicationWithdrawal(2), true);
+    assert.equal(isLastApplicationWithdrawal(3), false);
   });
 
   describe('isRecruitmentPhase', () => {

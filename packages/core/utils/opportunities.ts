@@ -27,6 +27,10 @@ export function hasReachedApplicationReapplyLimit(reapplyCount?: number): boolea
   return (reapplyCount ?? 0) >= MAX_APPLICATION_REAPPLIES;
 }
 
+export function isLastApplicationWithdrawal(reapplyCount?: number): boolean {
+  return (reapplyCount ?? 0) === MAX_APPLICATION_REAPPLIES - 1;
+}
+
 export function canChangeApplicationStatus(
   from: OpportunityAppStatus,
   to: OpportunityAppStatus,

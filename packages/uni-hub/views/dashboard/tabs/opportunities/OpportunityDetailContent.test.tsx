@@ -8,6 +8,7 @@ import { opportunitiesApi } from '@uni-hub/services/api.opportunities';
 import { OPPORTUNITY_VIEW, OPPORTUNITY_VIEW_PARAM } from '@core/constants/opportunities';
 import type { OpportunityApplication } from '@core/types/opportunities';
 import { OpportunityDetailContent } from './OpportunityDetailContent';
+import { opportunityKeys } from './queryKeys';
 import { buildOpportunity } from './test-utils';
 
 let query = new URLSearchParams(`${OPPORTUNITY_VIEW_PARAM}=${OPPORTUNITY_VIEW.APPLICANTS}`);
@@ -44,11 +45,12 @@ const application: OpportunityApplication = {
   updatedAt: '2026-10-01T10:00:00Z',
 };
 
-function renderDetail(opportunity = buildOpportunity('opportunity-1')): ReturnType<typeof render> {
-  const queryClient = new QueryClient({
+function renderDetail(
+  opportunity = buildOpportunity('opportunity-1'),
+  queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-
+  }),
+): ReturnType<typeof render> {
   return render(<OpportunityDetailContent opportunity={opportunity} />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={queryClient}>
@@ -82,6 +84,8 @@ describe('OpportunityDetailContent applicants deep-link', () => {
     const setFavorite = vi
       .spyOn(opportunitiesApi, 'setFavorite')
       .mockResolvedValue({ data: { saved: true } });
+
+    vi.spyOn(opportunitiesApi, 'getMyApplications').mockResolvedValue({ data: [] });
 
     renderDetail(opportunity);
 
@@ -592,5 +596,82 @@ describe('OpportunityDetailContent published opportunity controls', () => {
         name: 'opportunities.detailModal.acceptsApplications',
       }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('OpportunityDetailContent reapply limit', () => {
+  beforeEach(() => {
+    query = new URLSearchParams();
+    userId = 'candidate-1';
+    vi.spyOn(opportunitiesApi, 'getFavorites').mockResolvedValue({ data: [] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(['WITHDRAWN', 'REJECTED'] as const)(
+    'disables applying when candidate has a %s application at the reapply limit',
+    async (status) => {
+      vi.spyOn(opportunitiesApi, 'getMyApplications').mockResolvedValue({
+        data: [{ ...application, status, reapplyCount: 3 }],
+      });
+
+      renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+      const disabledBtn = await screen.findByRole('button', {
+        name: 'opportunities.errors.reapplyLimitReached',
+      });
+
+      expect(disabledBtn).toBeDisabled();
+      expect(
+        screen.queryByRole('button', { name: 'opportunities.detailModal.apply' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED'] as const)(
+    'does not show reapply limit reached for an active %s application at count 3',
+    async (status) => {
+      const getMyApplications = vi.spyOn(opportunitiesApi, 'getMyApplications').mockResolvedValue({
+        data: [{ ...application, status, reapplyCount: 3 }],
+      });
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+
+      renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' }, queryClient);
+
+      await waitFor(() => {
+        expect(getMyApplications).toHaveBeenCalledTimes(1);
+        expect(queryClient.getQueryState(opportunityKeys.applications())?.status).toBe('success');
+      });
+
+      expect(
+        screen.queryByRole('button', { name: 'opportunities.errors.reapplyLimitReached' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+    },
+  );
+
+  it('does not fetch my applications for unauthenticated users, the owner, or unpublished opportunities', () => {
+    const getMyApplications = vi.spyOn(opportunitiesApi, 'getMyApplications');
+
+    userId = null;
+    const unauth = renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    expect(getMyApplications).not.toHaveBeenCalled();
+    unauth.unmount();
+
+    userId = 'owner-1';
+    const owner = renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    expect(getMyApplications).not.toHaveBeenCalled();
+    owner.unmount();
+
+    userId = 'candidate-1';
+    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'DRAFT' });
+
+    expect(getMyApplications).not.toHaveBeenCalled();
   });
 });
