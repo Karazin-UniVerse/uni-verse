@@ -29,7 +29,7 @@ interface UseApplicantsResult {
     application: OpportunityApplication,
     status: OpportunityAppStatus,
     comment?: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }
 
 export function useApplicants(): UseApplicantsResult {
@@ -65,9 +65,11 @@ export function useApplicants(): UseApplicantsResult {
     application: OpportunityApplication,
     status: OpportunityAppStatus,
     comment?: string,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     try {
       await updateStatusMutation.mutateAsync({ application, status, comment });
+
+      return true;
     } catch (err: unknown) {
       toast.error(
         getOpportunityErrorMessage(
@@ -76,6 +78,8 @@ export function useApplicants(): UseApplicantsResult {
           formatMessage('opportunities.toast.statusUpdateError'),
         ),
       );
+
+      return false;
     }
   };
 

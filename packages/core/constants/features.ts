@@ -38,6 +38,11 @@ export const FEATURE_ENV_KEYS: Readonly<Record<FeatureFlagKey, string>> = Object
 });
 
 /**
+ * Server-side environment variable override for the Opportunities module guard.
+ */
+export const OPPORTUNITIES_FEATURE_ENV_KEY = 'FEATURE_OPPORTUNITIES' as const;
+
+/**
  * Storage keys for client-side feature flag overrides.
  */
 export const FEATURE_STORAGE_KEYS = {

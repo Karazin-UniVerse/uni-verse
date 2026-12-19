@@ -3,10 +3,9 @@ import { ConfigService } from '@nestjs/config';
 import {
   DEFAULT_FEATURE_FLAGS,
   FEATURE_ENV_KEYS,
+  OPPORTUNITIES_FEATURE_ENV_KEY,
 } from '@universe/core/constants/features';
 import { parseBoolean } from '@universe/core/utils/boolean';
-
-export const OPPORTUNITIES_FEATURE_ENV_KEY = 'FEATURE_OPPORTUNITIES';
 
 @Injectable()
 export class OpportunitiesFeatureGuard implements CanActivate {

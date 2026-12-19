@@ -61,15 +61,17 @@ describe('useApplicants', () => {
 
   it('should forward optional owner comment to updateApplicationStatus when provided', async () => {
     const { result } = renderHook(() => useApplicants(), { wrapper: createWrapper() });
+    let updated = false;
 
     await act(async () => {
-      await result.current.handleUpdateStatus(
+      updated = await result.current.handleUpdateStatus(
         mockApplication,
         OPPORTUNITY_APP_STATUS.ACCEPTED,
         'Вітаємо у команді!',
       );
     });
 
+    expect(updated).toBe(true);
     expect(updateApplicationStatusMock).toHaveBeenCalledTimes(1);
     expect(updateApplicationStatusMock).toHaveBeenCalledWith('app-1', {
       status: OPPORTUNITY_APP_STATUS.ACCEPTED,
@@ -80,15 +82,37 @@ describe('useApplicants', () => {
 
   it('should omit comment from payload when not provided', async () => {
     const { result } = renderHook(() => useApplicants(), { wrapper: createWrapper() });
+    let updated = false;
 
     await act(async () => {
-      await result.current.handleUpdateStatus(mockApplication, OPPORTUNITY_APP_STATUS.REJECTED);
+      updated = await result.current.handleUpdateStatus(
+        mockApplication,
+        OPPORTUNITY_APP_STATUS.REJECTED,
+      );
     });
 
+    expect(updated).toBe(true);
     expect(updateApplicationStatusMock).toHaveBeenCalledTimes(1);
     expect(updateApplicationStatusMock).toHaveBeenCalledWith('app-1', {
       status: OPPORTUNITY_APP_STATUS.REJECTED,
       reapplyCount: 1,
     });
+  });
+
+  it('should return false when updateApplicationStatus fails', async () => {
+    updateApplicationStatusMock.mockRejectedValueOnce(new Error('Network error'));
+
+    const { result } = renderHook(() => useApplicants(), { wrapper: createWrapper() });
+    let updated = true;
+
+    await act(async () => {
+      updated = await result.current.handleUpdateStatus(
+        mockApplication,
+        OPPORTUNITY_APP_STATUS.REJECTED,
+        'Спроба відхилити',
+      );
+    });
+
+    expect(updated).toBe(false);
   });
 });

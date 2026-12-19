@@ -1,5 +1,13 @@
-import { IsEnum, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { OPPORTUNITY_OWNER_COMMENT_MAX_LENGTH } from '@universe/core/constants/opportunities';
 import { ApplicationStatus } from '@universe/database';
 import type { UpdateApplicationStatusRequest } from '@universe/core/types/opportunities';
 
@@ -13,8 +21,9 @@ export class UpdateApplicationStatusDto implements UpdateApplicationStatusReques
   @Min(0)
   reapplyCount: number;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ maxLength: OPPORTUNITY_OWNER_COMMENT_MAX_LENGTH })
   @IsString()
   @IsOptional()
+  @MaxLength(OPPORTUNITY_OWNER_COMMENT_MAX_LENGTH)
   comment?: string;
 }

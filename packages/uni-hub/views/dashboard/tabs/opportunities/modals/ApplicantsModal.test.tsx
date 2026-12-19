@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import type { OpportunityApplication } from '@core/types/opportunities';
+import { OPPORTUNITY_OWNER_COMMENT_MAX_LENGTH } from '@core/constants/opportunities';
 import { ApplicantsModal, type ApplicantsModalProps } from './ApplicantsModal';
 import styles from '../../OpportunitiesTab.module.scss';
 
@@ -48,7 +49,7 @@ const renderApplicantsModal = (props?: Partial<ApplicantsModalProps>) => {
     loading: false,
     isError: false,
     onRetry: vi.fn(),
-    onUpdateStatus: vi.fn(),
+    onUpdateStatus: vi.fn().mockResolvedValue(true),
     ...props,
   };
 
@@ -132,7 +133,7 @@ describe('ApplicantsModal component', () => {
     'should ask for confirmation before %s and call onUpdateStatus only after confirming',
     async (buttonName, dialogName, status) => {
       const user = userEvent.setup();
-      const onUpdateStatus = vi.fn();
+      const onUpdateStatus = vi.fn().mockResolvedValue(true);
 
       renderApplicantsModal({ onUpdateStatus });
 
@@ -332,7 +333,7 @@ describe('ApplicantsModal component', () => {
     'should forward trimmed owner comment when confirming %s',
     async (buttonName, dialogName, status, commentText) => {
       const user = userEvent.setup();
-      const onUpdateStatus = vi.fn();
+      const onUpdateStatus = vi.fn().mockResolvedValue(true);
 
       renderApplicantsModal({ onUpdateStatus });
 
@@ -341,6 +342,11 @@ describe('ApplicantsModal component', () => {
       const confirmDialog = screen.getByRole('dialog', { name: dialogName });
       const commentField = within(confirmDialog).getByLabelText(
         'Коментар для кандидата (необовʼязково)',
+      );
+
+      expect(commentField).toHaveAttribute(
+        'maxLength',
+        String(OPPORTUNITY_OWNER_COMMENT_MAX_LENGTH),
       );
 
       await user.type(commentField, `  ${commentText}  `);
@@ -353,7 +359,7 @@ describe('ApplicantsModal component', () => {
 
   it('should omit comment when only whitespace is entered and clear it on cancel', async () => {
     const user = userEvent.setup();
-    const onUpdateStatus = vi.fn();
+    const onUpdateStatus = vi.fn().mockResolvedValue(true);
 
     renderApplicantsModal({ onUpdateStatus });
 
@@ -381,5 +387,113 @@ describe('ApplicantsModal component', () => {
 
     expect(onUpdateStatus).toHaveBeenCalledTimes(1);
     expect(onUpdateStatus).toHaveBeenCalledWith(mockApplications[0], 'REJECTED');
+  });
+
+  it('should keep the dialog open and preserve the comment when status update fails', async () => {
+    const user = userEvent.setup();
+    const onUpdateStatus = vi.fn().mockResolvedValue(false);
+
+    renderApplicantsModal({ onUpdateStatus });
+
+    await user.click(screen.getAllByRole('button', { name: 'Відхилити' })[0]);
+
+    const confirmDialog = screen.getByRole('dialog', { name: 'Відхилити кандидата' });
+    const commentField = within(confirmDialog).getByLabelText(
+      'Коментар для кандидата (необовʼязково)',
+    );
+
+    await user.type(commentField, 'Пояснення відмови');
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Відхилити' }));
+
+    expect(onUpdateStatus).toHaveBeenCalledTimes(1);
+    expect(onUpdateStatus).toHaveBeenCalledWith(
+      mockApplications[0],
+      'REJECTED',
+      'Пояснення відмови',
+    );
+    expect(screen.getByRole('dialog', { name: 'Відхилити кандидата' })).toBeInTheDocument();
+    expect(commentField).toHaveValue('Пояснення відмови');
+  });
+
+  it('should disable confirmation controls while the status update is pending', async () => {
+    const user = userEvent.setup();
+    let resolveUpdate!: (value: boolean) => void;
+    const onUpdateStatus = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+
+    renderApplicantsModal({ onUpdateStatus });
+
+    await user.click(screen.getAllByRole('button', { name: 'Прийняти' })[0]);
+
+    const confirmDialog = screen.getByRole('dialog', { name: 'Прийняти кандидата' });
+    const commentField = within(confirmDialog).getByLabelText(
+      'Коментар для кандидата (необовʼязково)',
+    );
+    const confirmButton = within(confirmDialog).getByRole('button', { name: 'Прийняти' });
+    const cancelButton = within(confirmDialog).getByRole('button', { name: 'Скасувати' });
+
+    await user.type(commentField, 'Вітаємо!');
+    await user.click(confirmButton);
+
+    expect(commentField).toBeDisabled();
+    expect(confirmButton).toBeDisabled();
+    expect(cancelButton).toBeDisabled();
+
+    resolveUpdate(true);
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Кандидати на можливість (2)' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Прийняти кандидата' })).not.toBeInTheDocument();
+  });
+
+  it('should ignore stale pending completion after modal closes and reopens', async () => {
+    const user = userEvent.setup();
+    let resolveFirstUpdate!: (value: boolean) => void;
+    const onUpdateStatus = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveFirstUpdate = resolve;
+          }),
+      )
+      .mockResolvedValue(true);
+    const props: ApplicantsModalProps = {
+      open: true,
+      onClose: vi.fn(),
+      applications: mockApplications,
+      loading: false,
+      isError: false,
+      onRetry: vi.fn(),
+      onUpdateStatus,
+    };
+    const { rerender } = render(withLanguage(<ApplicantsModal {...props} />));
+
+    await user.click(screen.getAllByRole('button', { name: 'Прийняти' })[0]);
+    const firstDialog = screen.getByRole('dialog', { name: 'Прийняти кандидата' });
+
+    await user.click(within(firstDialog).getByRole('button', { name: 'Прийняти' }));
+
+    rerender(withLanguage(<ApplicantsModal {...props} open={false} />));
+    rerender(withLanguage(<ApplicantsModal {...props} open />));
+
+    await user.click(screen.getAllByRole('button', { name: 'Відхилити' })[0]);
+    const secondDialog = screen.getByRole('dialog', { name: 'Відхилити кандидата' });
+    const secondCommentField = within(secondDialog).getByLabelText(
+      'Коментар для кандидата (необовʼязково)',
+    );
+
+    expect(secondCommentField).not.toBeDisabled();
+    await user.type(secondCommentField, 'Новий коментар');
+
+    resolveFirstUpdate(true);
+
+    expect(screen.getByRole('dialog', { name: 'Відхилити кандидата' })).toBeInTheDocument();
+    expect(secondCommentField).toHaveValue('Новий коментар');
   });
 });

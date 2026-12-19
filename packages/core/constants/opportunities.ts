@@ -62,6 +62,8 @@ export type OpportunityView = (typeof OPPORTUNITY_VIEW)[keyof typeof OPPORTUNITY
 
 export const MAX_APPLICATION_REAPPLIES = 3 as const;
 
+export const OPPORTUNITY_OWNER_COMMENT_MAX_LENGTH = 1000 as const;
+
 export const OPPORTUNITY_ERROR = {
   ALREADY_APPLIED: 'opportunities.errors.alreadyApplied',
   CHANGES_REQUIRED: 'opportunities.errors.changesRequired',

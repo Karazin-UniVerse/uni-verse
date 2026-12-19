@@ -1,9 +1,13 @@
 'use client';
 
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Button, Spinner, Empty, Modal } from '@una';
 import type { OpportunityApplication } from '@core/types/opportunities';
-import { OPPORTUNITY_APP_STATUS, type OpportunityAppStatus } from '@core/constants/opportunities';
+import {
+  OPPORTUNITY_APP_STATUS,
+  OPPORTUNITY_OWNER_COMMENT_MAX_LENGTH,
+  type OpportunityAppStatus,
+} from '@core/constants/opportunities';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { LoadErrorState } from '@uni-hub/components/common/LoadErrorState';
 import { ConfirmModal } from '@ui';
@@ -21,7 +25,7 @@ export interface ApplicantsModalProps {
     application: OpportunityApplication,
     status: OpportunityAppStatus,
     comment?: string,
-  ) => void;
+  ) => Promise<boolean>;
 }
 
 interface PendingDecision {
@@ -42,11 +46,24 @@ export const ApplicantsModal: React.FC<ApplicantsModalProps> = ({
   const commentId = useId();
   const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
   const [decisionComment, setDecisionComment] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionSessionRef = useRef(0);
+
+  useEffect(() => {
+    if (!open) {
+      submissionSessionRef.current += 1;
+    }
+
+    return () => {
+      submissionSessionRef.current += 1;
+    };
+  }, [open]);
 
   // The parent can close the list without onClose (deep link, navigation); drop a pending confirmation with it.
-  if (!open && (pendingDecision || decisionComment)) {
+  if (!open && (pendingDecision || decisionComment || isSubmitting)) {
     setPendingDecision(null);
     setDecisionComment('');
+    setIsSubmitting(false);
   }
 
   const handleChangeStatus = (
@@ -54,33 +71,51 @@ export const ApplicantsModal: React.FC<ApplicantsModalProps> = ({
     status: OpportunityAppStatus,
   ): void => {
     if (status === OPPORTUNITY_APP_STATUS.UNDER_REVIEW) {
-      onUpdateStatus(application, status);
+      void onUpdateStatus(application, status);
 
       return;
     }
 
-    setDecisionComment('');
     setPendingDecision({ application, status });
   };
 
   const handleCloseConfirm = (): void => {
-    setPendingDecision(null);
-    setDecisionComment('');
-  };
-
-  const handleConfirmDecision = (): void => {
-    if (pendingDecision) {
-      const trimmedComment = decisionComment.trim();
-
-      if (trimmedComment) {
-        onUpdateStatus(pendingDecision.application, pendingDecision.status, trimmedComment);
-      } else {
-        onUpdateStatus(pendingDecision.application, pendingDecision.status);
-      }
+    if (isSubmitting) {
+      return;
     }
 
     setPendingDecision(null);
     setDecisionComment('');
+  };
+
+  const handleConfirmDecision = async (): Promise<void> => {
+    if (!pendingDecision || isSubmitting) {
+      return;
+    }
+
+    const trimmedComment = decisionComment.trim();
+    const session = submissionSessionRef.current;
+
+    setIsSubmitting(true);
+
+    try {
+      const updated = trimmedComment
+        ? await onUpdateStatus(pendingDecision.application, pendingDecision.status, trimmedComment)
+        : await onUpdateStatus(pendingDecision.application, pendingDecision.status);
+
+      if (session !== submissionSessionRef.current) {
+        return;
+      }
+
+      if (updated) {
+        setPendingDecision(null);
+        setDecisionComment('');
+      }
+    } finally {
+      if (session === submissionSessionRef.current) {
+        setIsSubmitting(false);
+      }
+    }
   };
 
   const isAccepting = pendingDecision?.status === OPPORTUNITY_APP_STATUS.ACCEPTED;
@@ -151,6 +186,7 @@ export const ApplicantsModal: React.FC<ApplicantsModalProps> = ({
             : 'opportunities.confirm.rejectConfirm',
         )}
         closeLabel={formatMessage('modal.close')}
+        loading={isSubmitting}
         variant={isAccepting ? 'primary' : 'danger'}
       >
         <div className={styles.decisionCommentField}>
@@ -160,10 +196,12 @@ export const ApplicantsModal: React.FC<ApplicantsModalProps> = ({
           <textarea
             id={commentId}
             rows={3}
+            maxLength={OPPORTUNITY_OWNER_COMMENT_MAX_LENGTH}
             className={styles.decisionCommentTextarea}
             placeholder={formatMessage('opportunities.confirm.commentPlaceholder')}
             value={decisionComment}
             onChange={(event) => setDecisionComment(event.target.value)}
+            disabled={isSubmitting}
           />
         </div>
       </ConfirmModal>

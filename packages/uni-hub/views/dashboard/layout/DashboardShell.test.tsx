@@ -340,27 +340,4 @@ describe('DashboardShell', () => {
       expect(screen.queryByText('Opportunities Content')).not.toBeInTheDocument();
     },
   );
-
-  it('skips opportunities invalidation on refresh when opportunities feature is disabled', async () => {
-    currentPathname = '/wall';
-    currentFeatures = {
-      ...currentFeatures,
-      isOpportunitiesPlatformEnabled: false,
-    };
-
-    render(
-      <DashboardShell>
-        <div>Wall Content</div>
-      </DashboardShell>,
-    );
-
-    const refreshButton = screen.getByRole('button', { name: 'dashboard.refreshData' });
-
-    await act(async () => {
-      refreshButton.click();
-    });
-
-    expect(mockInvalidateQueries).not.toHaveBeenCalled();
-    expect(mockRefresh).toHaveBeenCalledTimes(1);
-  });
 });

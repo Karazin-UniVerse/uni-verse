@@ -179,31 +179,57 @@ describe('ModerationQueueTab component', () => {
   });
 
   it('should display submittedAt date instead of createdAt when submittedAt is present', () => {
+    const createdAt = '2026-01-10T12:00:00.000Z';
+    const submittedAt = '2026-11-20T12:00:00.000Z';
+    const expectedCreatedDate = new Date(createdAt).toLocaleDateString('uk-UA', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const expectedSubmittedDate = new Date(submittedAt).toLocaleDateString('uk-UA', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+
     renderModerationQueueTab({
       moderationQueue: [
         {
           ...mockOpportunity,
-          createdAt: '2026-01-10T12:00:00.000Z',
-          submittedAt: '2026-11-20T12:00:00.000Z',
+          createdAt,
+          submittedAt,
         },
       ],
     });
 
-    expect(screen.getByText(/20 листопада 2026/i)).toBeInTheDocument();
-    expect(screen.queryByText(/10 січня 2026/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByText((content) => content.includes(expectedSubmittedDate)),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText((content) => content.includes(expectedCreatedDate)),
+    ).not.toBeInTheDocument();
   });
 
   it('should fall back to createdAt when submittedAt is null', () => {
+    const createdAt = '2026-01-10T12:00:00.000Z';
+    const expectedCreatedDate = new Date(createdAt).toLocaleDateString('uk-UA', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+
     renderModerationQueueTab({
       moderationQueue: [
         {
           ...mockOpportunity,
-          createdAt: '2026-01-10T12:00:00.000Z',
+          createdAt,
           submittedAt: null,
         },
       ],
     });
 
-    expect(screen.getByText(/10 січня 2026/i)).toBeInTheDocument();
+    expect(
+      screen.getByText((content) => content.includes(expectedCreatedDate)),
+    ).toBeInTheDocument();
   });
 });

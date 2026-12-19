@@ -1,9 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import {
-  OPPORTUNITIES_FEATURE_ENV_KEY,
-  OpportunitiesFeatureGuard,
-} from './opportunities-feature.guard';
+import { OPPORTUNITIES_FEATURE_ENV_KEY } from '@universe/core/constants/features';
+import { OpportunitiesFeatureGuard } from './opportunities-feature.guard';
 
 function createGuard(
   values: Record<string, string | undefined>,

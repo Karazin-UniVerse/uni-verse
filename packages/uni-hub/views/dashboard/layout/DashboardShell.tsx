@@ -126,10 +126,7 @@ export const DashboardShell: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsRefreshing(true);
 
     try {
-      if (features.isOpportunitiesPlatformEnabled) {
-        await invalidateOpportunities(queryClient, { throwOnError: true });
-      }
-
+      await invalidateOpportunities(queryClient, { throwOnError: true });
       await dashboard.refresh();
     } catch {
       toast.error(formatMessage('dashboard.loadError'));

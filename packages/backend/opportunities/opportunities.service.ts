@@ -365,12 +365,26 @@ export class OpportunitiesService {
       where.lifecycleState = { in: RECRUITING_LIFECYCLE_STATES };
     }
 
+    let orderBy:
+      | Prisma.OpportunityOrderByWithRelationInput
+      | Prisma.OpportunityOrderByWithRelationInput[] = { createdAt: 'desc' };
+
+    if (where.status === OpportunityStatus.PUBLISHED) {
+      orderBy = [
+        { publishedAt: 'desc' },
+        { createdAt: 'desc' },
+        { id: 'desc' },
+      ];
+    } else if (where.status === OpportunityStatus.READY_FOR_REVIEW) {
+      orderBy = [
+        { submittedAt: { sort: 'desc', nulls: 'last' } },
+        { createdAt: 'desc' },
+      ];
+    }
+
     return this.prisma.opportunity.findMany({
       where,
-      orderBy:
-        where.status === OpportunityStatus.PUBLISHED
-          ? [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }]
-          : { createdAt: 'desc' },
+      orderBy,
       include: OPPORTUNITY_INCLUDE,
     });
   }

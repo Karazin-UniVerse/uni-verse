@@ -1371,7 +1371,10 @@ describe('OpportunitiesService', () => {
             status: OpportunityStatus.READY_FOR_REVIEW,
             ownerId: { not: 'moderator' },
           }),
-          orderBy: { createdAt: 'desc' },
+          orderBy: [
+            { submittedAt: { sort: 'desc', nulls: 'last' } },
+            { createdAt: 'desc' },
+          ],
         }),
       );
     });
