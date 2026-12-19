@@ -8,8 +8,6 @@ import type {
 
 export type PreviewEvent = ScheduledEvent & {
   teacherName?: string;
-  subgroupName?: string;
-  streamName?: string;
   meetingUrl?: string | null;
 };
 
