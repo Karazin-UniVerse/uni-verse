@@ -163,20 +163,18 @@ export const getTeachingTypeLabel = (type: string, formatMessage: FormatMessage)
   );
 
 const resolveSubgroupName = (
-  rawSubgroup: string,
+  subgroupId: string,
   academicGroups: AcademicGroupResponse[],
 ): string => {
   for (const group of academicGroups) {
-    const matched = group.subgroups?.find(
-      (sub) => sub.id === rawSubgroup || sub.name === rawSubgroup,
-    );
+    const matched = group.subgroups?.find((subgroup) => subgroup.id === subgroupId);
 
     if (matched) {
       return matched.name;
     }
   }
 
-  return rawSubgroup;
+  return subgroupId;
 };
 
 export const getTargetBadges = (
@@ -186,10 +184,10 @@ export const getTargetBadges = (
 ): string[] => {
   const badges: string[] = [];
 
-  if (event.streamName || event.streamId) {
+  if (event.streamId) {
     badges.push(
       formatMessage('timetable.streamBadge', {
-        stream: event.streamName || event.streamId || '',
+        stream: event.streamId,
       }),
     );
   }
@@ -208,12 +206,10 @@ export const getTargetBadges = (
     badges.push(resolvedGroups.join(', '));
   }
 
-  const rawSubgroup = event.subgroupName || event.subgroupId;
-
-  if (rawSubgroup) {
+  if (event.subgroupId) {
     badges.push(
       formatMessage('timetable.subgroupBadge', {
-        subgroup: resolveSubgroupName(rawSubgroup, academicGroups),
+        subgroup: resolveSubgroupName(event.subgroupId, academicGroups),
       }),
     );
   }
