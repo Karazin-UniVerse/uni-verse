@@ -97,4 +97,18 @@ describe('LanguageSwitcher component', () => {
     expect(trigger).toBeInTheDocument();
     expect(trigger.className).toContain('fullWidthTrigger');
   });
+
+  it('should apply panelClassName to the opened language panel', async () => {
+    const user = userEvent.setup();
+
+    render(withLanguage(<LanguageSwitcher panelClassName="custom-language-panel" />));
+
+    const trigger = screen.getByRole('button', { name: 'Мова інтерфейсу: Українська' });
+
+    await user.click(trigger);
+
+    const panelId = trigger.getAttribute('aria-controls') ?? '';
+
+    expect(document.getElementById(panelId)).toHaveClass('custom-language-panel');
+  });
 });

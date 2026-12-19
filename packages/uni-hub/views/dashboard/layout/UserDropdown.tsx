@@ -165,11 +165,21 @@ export const UserDropdown: React.FC<UserDropdownProps> = ({
 
           <div className={styles.userDropdownBody}>
             <div className={styles.mobileOnlyItem} style={{ marginBottom: 6 }}>
-              <LanguageSwitcher isFullWidth placement="bottom-start" />
+              <LanguageSwitcher
+                isFullWidth
+                panelClassName={styles.nestedSwitcherPanel}
+                placement="bottom-start"
+              />
             </div>
 
             <div className={styles.mobileOnlyItem} style={{ marginBottom: 6 }}>
-              <ThemeSwitcher compact isFullWidth showLabel placement="bottom-start" />
+              <ThemeSwitcher
+                compact
+                isFullWidth
+                showLabel
+                panelClassName={styles.nestedSwitcherPanel}
+                placement="bottom-start"
+              />
             </div>
 
             <div className={styles.mobileOnlyItem}>

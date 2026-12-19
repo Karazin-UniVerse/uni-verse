@@ -182,4 +182,18 @@ describe('ThemeSwitcher component', () => {
 
     expect(customButton).toBeInTheDocument();
   });
+
+  it('should apply panelClassName to the opened theme panel in compact mode', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(<ThemeSwitcher compact panelClassName="custom-theme-panel" />);
+
+    const trigger = screen.getByRole('button', { name: 'Вибір теми: Світла' });
+
+    await user.click(trigger);
+
+    const panelId = trigger.getAttribute('aria-controls') ?? '';
+
+    expect(document.getElementById(panelId)).toHaveClass('custom-theme-panel');
+  });
 });

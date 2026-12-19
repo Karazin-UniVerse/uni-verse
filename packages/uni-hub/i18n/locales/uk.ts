@@ -448,6 +448,8 @@ export const uk = {
   'opportunities.errors.alreadyApplied': 'Ви вже подали заявку на цю можливість.',
   'opportunities.errors.reapplyLimitReached':
     'Ви вже подавали відгук на цю можливість повторно максимальну кількість разів ({limit}).',
+  'opportunities.errors.withdrawalLimitReached':
+    'Після {limit} повторних подань відгуку на цю можливість відкликання недоступне.',
   'opportunities.errors.invalidStatusTransition':
     'Статус цього відгуку вже змінено, оновіть список.',
   'opportunities.tabs.favorites': 'Обрані',
@@ -481,7 +483,7 @@ export const uk = {
   'opportunities.toast.applicationsClosed': 'Прийом відгуків закрито',
   'opportunities.toast.statusUpdateError': 'Помилка оновлення статусу',
   'opportunities.confirm.withdraw':
-    'Ви впевнені, що бажаєте відкликати свій відгук? Повторно подати відгук на цю саму можливість можна не більше {limit} разів.',
+    'Ви впевнені, що бажаєте відкликати свій відгук? Відкликати та подати відгук наново на одну можливість можна не більше {limit} разів.',
   'opportunities.confirm.withdrawTitle': 'Відкликання відгуку',
   'opportunities.confirm.withdrawConfirm': 'Відкликати',
   'opportunities.confirm.acceptTitle': 'Прийняти кандидата',
@@ -542,9 +544,6 @@ export const uk = {
   'opportunities.myApplications.empty': 'Ви ще не відгукувалися на жодну можливість',
   'opportunities.myApplications.submittedOn': 'Подано {date}',
   'opportunities.myApplications.defaultTitle': 'Проектна можливість',
-  'opportunities.myApplications.paidWithAmount': 'Оплачувана ({amount})',
-  'opportunities.myApplications.paid': 'Оплачувана',
-  'opportunities.myApplications.unpaid': 'Практика',
   'opportunities.myApplications.motivationLabel': 'Ваш супровідний лист / мотивація:',
   'opportunities.myApplications.ownerFeedbackLabel': 'Відповідь автора пропозиції:',
   'opportunities.myApplications.withdrawBtn': 'Відкликати відгук',

@@ -573,47 +573,33 @@ describe('Opportunity favorites and restricted listings', () => {
     });
   });
 
-  it.each([
-    { tokenRole: true, databaseRole: true },
-    { tokenRole: false, databaseRole: true },
-    { tokenRole: true, databaseRole: false },
-  ])(
-    'checks both moderator roles in favorites ($tokenRole, $databaseRole)',
-    async ({ tokenRole, databaseRole }) => {
-      const published = {
-        ...opportunity,
-        publishedAt: opportunity.createdAt,
-        publishedTitle: 'Published title',
-        publishedPaymentType: 'UNPAID',
-      };
-      const roles = [Role.OPPORTUNITIES_MODERATOR];
+  it('redacts unpublished favorites for a moderator without checking roles', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      roles: [Role.OPPORTUNITIES_MODERATOR],
+    });
+    prisma.opportunityFavorite.findMany.mockResolvedValue([
+      {
+        opportunity: {
+          ...opportunity,
+          status: OpportunityStatus.READY_FOR_REVIEW,
+          publishedTitle: 'Published title',
+          publishedPaymentType: 'UNPAID',
+        },
+      },
+    ]);
 
-      prisma.user.findUnique.mockResolvedValue({
-        roles: databaseRole ? roles : [],
-      });
-      prisma.opportunityFavorite.findMany.mockResolvedValue([
-        { opportunity: published },
-      ]);
+    const result = await service.getFavorites('moderator');
 
-      const result = await service.getFavorites(
-        'moderator',
-        tokenRole ? roles : [],
-      );
-
-      expect(result).toEqual(
-        tokenRole && databaseRole
-          ? [published]
-          : [
-              {
-                id: opportunity.id,
-                title: 'Published title',
-                paymentType: 'UNPAID',
-                availability: 'temporary',
-              },
-            ],
-      );
-    },
-  );
+    expect(result).toEqual([
+      {
+        id: opportunity.id,
+        title: 'Published title',
+        paymentType: 'UNPAID',
+        availability: 'temporary',
+      },
+    ]);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
 
   it.each(['update', 'lifecycle'] as const)(
     'notifies once for concurrent identical %s calls',
@@ -788,31 +774,14 @@ describe('Opportunity favorites and restricted listings', () => {
     expect(updateArgs.data).not.toHaveProperty('publishedPaymentType');
   });
 
-  it('redacts unpublished favorites when user record is missing during moderator role verification', async () => {
-    prisma.user.findUnique.mockResolvedValue(null);
+  it('returns the full card for a published favorite', async () => {
+    const published = { ...opportunity, status: OpportunityStatus.PUBLISHED };
+
     prisma.opportunityFavorite.findMany.mockResolvedValue([
-      {
-        opportunity: {
-          ...opportunity,
-          status: OpportunityStatus.READY_FOR_REVIEW,
-          publishedTitle: 'Published Snapshot',
-          publishedPaymentType: 'PAID',
-        },
-      },
+      { opportunity: published },
     ]);
 
-    const favorites = await service.getFavorites('missing-mod', [
-      Role.OPPORTUNITIES_MODERATOR,
-    ]);
-
-    expect(favorites).toEqual([
-      {
-        id: opportunity.id,
-        title: 'Published Snapshot',
-        paymentType: 'PAID',
-        availability: 'temporary',
-      },
-    ]);
+    await expect(service.getFavorites('viewer')).resolves.toEqual([published]);
   });
 
   it('logs instead of throwing when loading subscribers fails in notifySubscribers', async () => {
