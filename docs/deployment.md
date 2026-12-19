@@ -82,7 +82,8 @@ ranges, listed in `deploy/Caddyfile`; update them when
    certificate for `universemvp.tech` and `*.universemvp.tech`, and save it as
    `/opt/universe/certs/origin.pem` and `/opt/universe/certs/origin.key`
    (mode `600`). Point the `universemvp.tech`, `www.universemvp.tech` (redirects
-   to the apex) and `api.universemvp.tech` records (proxied) to the server.
+   to the apex), `api.universemvp.tech` and `prototype.universemvp.tech`
+   records (proxied) to the server.
 4. Install the deploy script from a checkout of `develop`:
 
    ```bash
@@ -97,6 +98,16 @@ ranges, listed in `deploy/Caddyfile`; update them when
 
    ```text
    command="/opt/universe/deploy.sh",restrict ssh-ed25519 AAAA... github-actions-deploy
+   ```
+
+6. After the first deploy, which creates the `universe_default` network, start
+   the prototype. It is a separate Compose project from
+   `Karazin-UniVerse/uni-prototype`; Caddy proxies `prototype.universemvp.tech`
+   to its `prototype` service on that network:
+
+   ```bash
+   git clone https://github.com/Karazin-UniVerse/uni-prototype.git /opt/prototype
+   cd /opt/prototype && docker compose up -d
    ```
 
 ## GitHub configuration
@@ -164,8 +175,13 @@ merge a reviewed follow-up. Corporate domain restrictions still apply.
   `IMAGE_TAG=<sha> docker compose up -d --wait` after restoring
   `docker-compose.yml.previous`, `Caddyfile.previous` and `ci.env.previous` if
   the files changed. Caddy does not reread a changed `Caddyfile` on its own:
-  run `IMAGE_TAG=$(cat .image-tag) docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile`
-  after any deploy or rollback that changes it.
+  after any deploy or rollback that changes it, validate and reload it:
+
+  ```bash
+  docker exec universe-caddy-1 caddy validate --config /etc/caddy/Caddyfile &&
+    docker exec universe-caddy-1 caddy reload --config /etc/caddy/Caddyfile
+  ```
+
 - A failed deploy restores the previous release automatically; it does not undo
   configuration or database changes.
 
