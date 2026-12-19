@@ -462,10 +462,12 @@ export const uk = {
     'Розклад неможливий за цими даними: перевірте години лекцій і практик однієї дисципліни (практика не може йти раніше за першу лекцію) та обмеження.',
   'timetable.workloadLoadError':
     'Не вдалося завантажити навантаження плану. Збереження й генерацію вимкнено, щоб не створити дублікатів: оновіть сторінку.',
+  'timetable.referencesLoadError':
+    'Не вдалося завантажити довідники розкладу (плани, викладачів або потоки). Спробуйте ще раз.',
   'timetable.viewMode': 'Вигляд розкладу',
   'timetable.viewWeek': 'Тиждень',
   'timetable.viewDay': 'За днями',
-  'timetable.dayClasses': '{day}, занять: {count}',
+  'timetable.dayClasses': '{shortDay} ({day}), занять: {count}',
   'timetable.dayEmpty': 'На цей день занять немає',
   'timetable.makeupDaysTitle': 'Суботи відпрацювань',
   'timetable.makeupDayItem': '{date} — за {weekday} ({parity}), початковий день {sourceDate}',
