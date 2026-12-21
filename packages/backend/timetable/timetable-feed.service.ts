@@ -85,9 +85,9 @@ function resolveCurrentSemesterId(
   }
 
   // `calendars` is sorted by startDate desc, so the last future entry is the earliest upcoming one.
-  const upcoming = calendars
-    .filter((calendar) => calendar.startDate.getTime() > nowMs)
-    .at(-1);
+  const upcoming = calendars.findLast(
+    (calendar) => calendar.startDate.getTime() > nowMs,
+  );
 
   return (upcoming ?? calendars[0]).id;
 }
