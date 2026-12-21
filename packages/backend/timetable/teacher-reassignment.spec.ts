@@ -44,6 +44,7 @@ describe('teacher reassignment and title sync', () => {
       updateMany: jest.fn(),
     },
     teacherUnavailability: { findMany: jest.fn() },
+    semesterCalendar: { findMany: jest.fn() },
     user: { findFirst: jest.fn(), findUnique: jest.fn(), findMany: jest.fn() },
     calendarSubscriptionToken: { findUnique: jest.fn(), update: jest.fn() },
   };
@@ -63,6 +64,13 @@ describe('teacher reassignment and title sync', () => {
     prisma.teachingAssignment.update.mockResolvedValue(assignment);
     prisma.timetableEvent.findMany.mockResolvedValue([event]);
     prisma.teacherUnavailability.findMany.mockResolvedValue([]);
+    prisma.semesterCalendar.findMany.mockResolvedValue([
+      {
+        id: 'cal-1',
+        startDate: new Date('2035-09-01'),
+        teachingWeeks: 16,
+      },
+    ]);
     prisma.user.findFirst.mockResolvedValue({ id: 'new' });
     prisma.user.findUnique.mockResolvedValue({
       id: 'student',
@@ -236,7 +244,7 @@ describe('teacher reassignment and title sync', () => {
     expect(prisma.timetableEvent.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          date: { gte: expect.any(Date) },
+          date: { in: [event.date] },
           OR: expect.arrayContaining([
             {
               timetableVersion: {
