@@ -87,9 +87,7 @@ export const SlotPreferenceGrid: React.FC<SlotPreferenceViewProps> = ({
           ))}
         </tbody>
       </table>
-      <p role="status" className={styles.visuallyHidden}>
-        {announcement}
-      </p>
+      <output className={styles.visuallyHidden}>{announcement}</output>
     </section>
   );
 };
