@@ -8,6 +8,7 @@ describe('TimetableFeedService', () => {
   const mockPrisma = {
     $transaction: jest.fn(),
     user: { findUnique: jest.fn(), findMany: jest.fn() },
+    semesterCalendar: { findMany: jest.fn() },
     timetableEvent: { findMany: jest.fn() },
     calendarSubscriptionToken: {
       findFirst: jest.fn(),
@@ -28,6 +29,13 @@ describe('TimetableFeedService', () => {
       callback(mockPrisma),
     );
     mockPrisma.user.findMany.mockResolvedValue([]);
+    mockPrisma.semesterCalendar.findMany.mockResolvedValue([
+      {
+        id: 'cal-current',
+        startDate: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000),
+        teachingWeeks: 16,
+      },
+    ]);
     mockPrisma.timetableEvent.findMany.mockResolvedValue([]);
   });
 
@@ -84,7 +92,10 @@ describe('TimetableFeedService', () => {
       expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: {
-            timetableVersion: { status: 'PUBLISHED' },
+            timetableVersion: {
+              status: 'PUBLISHED',
+              semesterCalendarId: 'cal-current',
+            },
             OR: [
               { teacherIdSnapshot: 'student-1' },
               {
@@ -98,6 +109,15 @@ describe('TimetableFeedService', () => {
               },
             ],
           },
+          select: expect.objectContaining({
+            teachingAssignment: {
+              select: expect.objectContaining({
+                teacher: { select: { name: true } },
+                group: { select: { code: true } },
+                stream: { select: { groups: { select: { code: true } } } },
+              }),
+            },
+          }),
         }),
       );
       expect(events).toEqual([
@@ -108,6 +128,102 @@ describe('TimetableFeedService', () => {
           teacherName: 'Dr. Smith',
         }),
       ]);
+    });
+
+    it('scopes feed to the active semester over past and future published semesters', async () => {
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'student-1',
+        academicGroupId: 'group-1',
+        academicSubgroupId: null,
+      });
+      mockPrisma.semesterCalendar.findMany.mockResolvedValueOnce([
+        {
+          id: 'cal-future',
+          startDate: new Date(now + 120 * dayMs),
+          teachingWeeks: 16,
+        },
+        {
+          id: 'cal-active',
+          startDate: new Date(now - 14 * dayMs),
+          teachingWeeks: 16,
+        },
+        {
+          id: 'cal-past',
+          startDate: new Date(now - 200 * dayMs),
+          teachingWeeks: 16,
+        },
+      ]);
+
+      await service.getMyScheduleEvents('student-1');
+
+      expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            timetableVersion: {
+              status: 'PUBLISHED',
+              semesterCalendarId: 'cal-active',
+            },
+          }),
+        }),
+      );
+    });
+
+    it('picks the earliest upcoming published semester when none is active yet', async () => {
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'student-1',
+        academicGroupId: 'group-1',
+        academicSubgroupId: null,
+      });
+      mockPrisma.semesterCalendar.findMany.mockResolvedValueOnce([
+        {
+          id: 'cal-next-2',
+          startDate: new Date(now + 200 * dayMs),
+          teachingWeeks: 16,
+        },
+        {
+          id: 'cal-next-1',
+          startDate: new Date(now + 30 * dayMs),
+          teachingWeeks: 16,
+        },
+        {
+          id: 'cal-past',
+          startDate: new Date(now - 200 * dayMs),
+          teachingWeeks: 16,
+        },
+      ]);
+
+      await service.getMyScheduleEvents('student-1');
+
+      expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            timetableVersion: {
+              status: 'PUBLISHED',
+              semesterCalendarId: 'cal-next-1',
+            },
+          }),
+        }),
+      );
+    });
+
+    it('returns empty list without querying events when no published semester exists', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        id: 'student-1',
+        academicGroupId: 'group-1',
+        academicSubgroupId: null,
+      });
+      mockPrisma.semesterCalendar.findMany.mockResolvedValueOnce([]);
+
+      await expect(service.getMyScheduleEvents('student-1')).resolves.toEqual(
+        [],
+      );
+      expect(mockPrisma.timetableEvent.findMany).not.toHaveBeenCalled();
     });
   });
 
@@ -294,6 +410,12 @@ describe('TimetableFeedService', () => {
       await expect(service.revokeSubscriptionTokens('user-1')).resolves.toEqual(
         { count: 1 },
       );
+      expect(
+        mockPrisma.calendarSubscriptionToken.updateMany,
+      ).toHaveBeenLastCalledWith({
+        where: { userId: 'user-1', isActive: true },
+        data: { isActive: false },
+      });
 
       mockPrisma.$transaction
         .mockRejectedValueOnce({ code: 'P2034' })

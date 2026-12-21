@@ -122,6 +122,36 @@ describe('TimetablePreferencesController', () => {
       .put(`/timetable/unavailability/${unavailabilityId}/confirm`)
       .send({ isConfirmed: true, reason: 'Approved' })
       .expect(200);
+
+    expect(
+      mockPreferencesService.listPreferenceSemesters,
+    ).toHaveBeenCalledWith();
+    expect(mockPreferencesService.getMySlotPreferences).toHaveBeenCalledWith(
+      teacherId,
+      calendarId,
+    );
+    expect(mockPreferencesService.saveMySlotPreferences).toHaveBeenCalledWith(
+      teacherId,
+      calendarId,
+      { slots: [] },
+    );
+    expect(
+      mockPreferencesService.requestTeacherUnavailability,
+    ).toHaveBeenCalledWith({
+      teacherId,
+      dto: { date: '2026-09-10', pair: 2, reason: 'Conference' },
+      actorId: teacherId,
+      roles: [Role.INSTRUCTOR],
+    });
+    expect(
+      mockPreferencesService.listSemesterSlotPreferences,
+    ).toHaveBeenCalledWith(calendarId);
+    expect(
+      mockPreferencesService.confirmTeacherUnavailability,
+    ).toHaveBeenCalledWith(unavailabilityId, {
+      isConfirmed: true,
+      reason: 'Approved',
+    });
   });
 
   it('applies ParseUUIDPipe on UUID params', () => {

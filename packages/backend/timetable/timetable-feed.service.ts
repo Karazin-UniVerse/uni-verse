@@ -11,9 +11,11 @@ import type {
   CalendarSubscriptionTokenResponse,
   IcsCalendarEvent,
 } from '@universe/core/types/timetable';
+import { getSemesterEndMs } from '@universe/core/utils/timetable/calendar';
 import { generateIcsCalendar } from '@universe/core/utils/timetable/ics';
 import { PrismaService } from '../prisma/prisma.service';
-import { TEACHER_SAFE_SELECT, toIsoDateString } from './timetable.helpers';
+import { sha256Hex } from '../utils/crypto';
+import { toIsoDateString } from './timetable.helpers';
 import { runSerializableTransaction } from './timetable-write-lock';
 
 const LAST_ACCESSED_STALE_MS = 15 * MS_PER_MINUTE;
@@ -26,21 +28,68 @@ type ScheduleUserTarget = {
   academicSubgroupId: string | null;
 };
 
+const SCHEDULE_EVENT_SELECT = {
+  id: true,
+  teachingAssignmentId: true,
+  stableKey: true,
+  date: true,
+  pair: true,
+  pairSpan: true,
+  meetingUrlOverride: true,
+  disciplineTitleSnapshot: true,
+  teachingTypeSnapshot: true,
+  teacherIdSnapshot: true,
+  isCancelled: true,
+  teachingAssignment: {
+    select: {
+      teacherId: true,
+      disciplineTitle: true,
+      teachingType: true,
+      meetingUrl: true,
+      teacher: { select: { name: true } },
+      group: { select: { code: true } },
+      stream: { select: { groups: { select: { code: true } } } },
+    },
+  },
+} as const satisfies Prisma.TimetableEventSelect;
+
 type ScheduleEventRecord = Prisma.TimetableEventGetPayload<{
-  include: {
-    teachingAssignment: {
-      include: {
-        teacher: { select: typeof TEACHER_SAFE_SELECT };
-        group: true;
-        subgroup: true;
-        stream: { include: { groups: true } };
-      };
-    };
-  };
+  select: typeof SCHEDULE_EVENT_SELECT;
 }>;
 
-function hashSubscriptionToken(token: string): string {
-  return crypto.createHash('sha256').update(token).digest('hex');
+type PublishedSemesterCalendar = {
+  id: string;
+  startDate: Date;
+  teachingWeeks: number;
+};
+
+function resolveCurrentSemesterId(
+  calendars: PublishedSemesterCalendar[],
+  nowMs: number,
+): string | null {
+  if (calendars.length === 0) {
+    return null;
+  }
+
+  const active = calendars.find((calendar) => {
+    const startMs = calendar.startDate.getTime();
+
+    return (
+      startMs <= nowMs &&
+      nowMs < getSemesterEndMs(startMs, calendar.teachingWeeks)
+    );
+  });
+
+  if (active) {
+    return active.id;
+  }
+
+  // `calendars` is sorted by startDate desc, so the last future entry is the earliest upcoming one.
+  const upcoming = calendars
+    .filter((calendar) => calendar.startDate.getTime() > nowMs)
+    .at(-1);
+
+  return (upcoming ?? calendars[0]).id;
 }
 
 function toSubscriptionTokenResponse(
@@ -131,9 +180,25 @@ export class TimetableFeedService {
       orConditions.push({ subgroupId: userSubgroupId });
     }
 
+    const calendars = await this.prisma.semesterCalendar.findMany({
+      where: {
+        timetableVersions: { some: { status: TimetableStatus.PUBLISHED } },
+      },
+      select: { id: true, startDate: true, teachingWeeks: true },
+      orderBy: { startDate: 'desc' },
+    });
+    const currentSemesterId = resolveCurrentSemesterId(calendars, Date.now());
+
+    if (!currentSemesterId) {
+      return [];
+    }
+
     const events = await this.prisma.timetableEvent.findMany({
       where: {
-        timetableVersion: { status: TimetableStatus.PUBLISHED },
+        timetableVersion: {
+          status: TimetableStatus.PUBLISHED,
+          semesterCalendarId: currentSemesterId,
+        },
         OR: [
           { teacherIdSnapshot: user.id },
           ...(orConditions.length > 0
@@ -141,16 +206,7 @@ export class TimetableFeedService {
             : []),
         ],
       },
-      include: {
-        teachingAssignment: {
-          include: {
-            teacher: { select: TEACHER_SAFE_SELECT },
-            group: true,
-            subgroup: true,
-            stream: { include: { groups: true } },
-          },
-        },
-      },
+      select: SCHEDULE_EVENT_SELECT,
       orderBy: [{ date: 'asc' }, { pair: 'asc' }],
     });
 
@@ -213,7 +269,7 @@ export class TimetableFeedService {
 
   async getIcsFeed(token: string): Promise<string> {
     const tokenRecord = await this.prisma.calendarSubscriptionToken.findUnique({
-      where: { tokenHash: hashSubscriptionToken(token) },
+      where: { tokenHash: sha256Hex(token) },
       include: {
         user: {
           select: {
@@ -273,7 +329,7 @@ export class TimetableFeedService {
         const created = await tx.calendarSubscriptionToken.create({
           data: {
             userId,
-            tokenHash: hashSubscriptionToken(plaintext),
+            tokenHash: sha256Hex(plaintext),
             isActive: true,
           },
         });
@@ -302,7 +358,7 @@ export class TimetableFeedService {
         const created = await tx.calendarSubscriptionToken.create({
           data: {
             userId,
-            tokenHash: hashSubscriptionToken(plaintext),
+            tokenHash: sha256Hex(plaintext),
             isActive: true,
           },
         });

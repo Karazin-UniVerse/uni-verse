@@ -1,7 +1,7 @@
-import crypto from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Request } from 'express';
+import { sha256Hex } from '../../utils/crypto';
 
 const MAX_TRACKER_TOKEN_LENGTH = 128;
 
@@ -20,10 +20,7 @@ export class FeedTokenThrottlerGuard extends ThrottlerGuard {
     }
 
     // Guards run before validation, so cap input length before hashing.
-    const digest = crypto
-      .createHash('sha256')
-      .update(token.slice(0, MAX_TRACKER_TOKEN_LENGTH))
-      .digest('hex');
+    const digest = sha256Hex(token.slice(0, MAX_TRACKER_TOKEN_LENGTH));
 
     return Promise.resolve(digest);
   }

@@ -79,6 +79,16 @@ describe('TimetableFeedController', () => {
       .delete('/timetable/calendar/tokens')
       .expect(200);
 
+    expect(mockFeedService.getMyScheduleEvents).toHaveBeenCalledWith('user-1');
+    expect(mockFeedService.createSubscriptionToken).toHaveBeenCalledWith(
+      'user-1',
+    );
+    expect(mockFeedService.rotateSubscriptionToken).toHaveBeenCalledWith(
+      'user-1',
+    );
+    expect(mockFeedService.revokeSubscriptionTokens).toHaveBeenCalledWith(
+      'user-1',
+    );
     expect(
       Reflect.getMetadata(
         HTTP_CODE_METADATA,
@@ -95,6 +105,10 @@ describe('TimetableFeedController', () => {
     const response = await request(app.getHttpServer())
       .get('/timetable/calendar/feed/valid_token_1234567890')
       .expect(200);
+
+    expect(mockFeedService.getIcsFeed).toHaveBeenCalledWith(
+      'valid_token_1234567890',
+    );
 
     expect(response.headers['content-type']).toContain('text/calendar');
     expect(response.headers['cache-control']).toBe('private, no-store');
