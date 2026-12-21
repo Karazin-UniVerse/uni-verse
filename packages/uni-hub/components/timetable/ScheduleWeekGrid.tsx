@@ -18,12 +18,7 @@ export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
   const { formatMessage } = useLanguage();
 
   return (
-    <section
-      className={styles.weekGrid}
-      aria-label={formatMessage('timetable.previewTitle')}
-      // The grid scrolls sideways, so keyboard users must be able to focus it.
-      tabIndex={0}
-    >
+    <section className={styles.weekGrid} aria-label={formatMessage('timetable.previewTitle')}>
       <table>
         <caption className={styles.visuallyHidden}>
           {formatMessage('timetable.previewTitle')}
