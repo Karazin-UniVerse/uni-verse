@@ -561,4 +561,18 @@ describe('TimetableApi', () => {
       expect.objectContaining({ method: 'PUT', body: JSON.stringify(payload) }),
     );
   });
+
+  it('getSemesterCalendar does not retry on 404', async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      statusText: 'Not Found',
+      json: async () => ({ message: 'Calendar not found' }),
+    } as Response);
+
+    await expect(timetableApi.getSemesterCalendar('2026/2027', 1)).rejects.toThrow(
+      'Calendar not found (HTTP 404)',
+    );
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
 });

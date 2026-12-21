@@ -11,8 +11,11 @@ import type {
   CurriculumPlanResponse,
   GenerateTimetableDraftResult,
   GenerateTimetableRequest,
+  GetSemesterCalendarQueryRequest,
   IcsCalendarEvent,
   ListRescheduleRequestsQuery,
+  ListTeachingAssignmentsQueryRequest,
+  RejectRescheduleRequest,
   RescheduleEventRequest,
   ReschedulePreviewResponse,
   RescheduleProposalInput,
@@ -24,6 +27,7 @@ import type {
   TeacherSlotPreference,
   TeachingAssignmentResponse,
   TimetableVersionResponse,
+  UpdateMeetingUrlRequest,
   UpdateTeachingAssignmentRequest,
 } from '@core/types/timetable';
 import { trimTrailingSlashes } from '@uni-hub/utils/url';
@@ -94,7 +98,7 @@ export class TimetableApi extends ApiClient {
       `/timetable/reschedule-requests/${encodeURIComponent(id)}/reject`,
       {
         method: 'POST',
-        body: JSON.stringify({ explanation }),
+        body: JSON.stringify({ explanation } satisfies RejectRescheduleRequest),
       },
     );
   }
@@ -111,18 +115,20 @@ export class TimetableApi extends ApiClient {
     );
   }
 
-  async getMySlotPreferences(id: string): Promise<{ data: TeacherSlotPreference[] }> {
+  async getMySlotPreferences(
+    semesterCalendarId: string,
+  ): Promise<{ data: TeacherSlotPreference[] }> {
     return this.request<TeacherSlotPreference[]>(
-      `/timetable/my/slot-preferences/${encodeURIComponent(id)}`,
+      `/timetable/my/slot-preferences/${encodeURIComponent(semesterCalendarId)}`,
     );
   }
 
   async saveMySlotPreferences(
-    id: string,
+    semesterCalendarId: string,
     payload: SaveTeacherSlotPreferencesRequest,
   ): Promise<{ data: TeacherSlotPreference[] }> {
     return this.request<TeacherSlotPreference[]>(
-      `/timetable/my/slot-preferences/${encodeURIComponent(id)}`,
+      `/timetable/my/slot-preferences/${encodeURIComponent(semesterCalendarId)}`,
       { method: 'PUT', body: JSON.stringify(payload) },
     );
   }
@@ -208,7 +214,9 @@ export class TimetableApi extends ApiClient {
   }
 
   async listTeachingAssignments(planId: string): Promise<{ data: TeachingAssignmentResponse[] }> {
-    const query = buildQueryString({ curriculumPlanId: planId });
+    const query = buildQueryString({
+      curriculumPlanId: planId,
+    } satisfies ListTeachingAssignmentsQueryRequest);
 
     return this.request<TeachingAssignmentResponse[]>(`/timetable/assignments${query}`);
   }
@@ -226,9 +234,12 @@ export class TimetableApi extends ApiClient {
     academicYear: string,
     semester: number,
   ): Promise<{ data: SemesterCalendarResponse }> {
-    const query = buildQueryString({ academicYear, semester });
+    const query = buildQueryString({
+      academicYear,
+      semester,
+    } satisfies GetSemesterCalendarQueryRequest);
 
-    return this.request<SemesterCalendarResponse>(`/timetable/calendar${query}`);
+    return this.request<SemesterCalendarResponse>(`/timetable/calendar${query}`, { retries: 0 });
   }
 
   async generateTimetableDraft(
@@ -265,7 +276,7 @@ export class TimetableApi extends ApiClient {
       `/timetable/assignments/${encodeURIComponent(assignmentId)}/meeting-url`,
       {
         method: 'PUT',
-        body: JSON.stringify({ meetingUrl }),
+        body: JSON.stringify({ meetingUrl } satisfies UpdateMeetingUrlRequest),
       },
     );
   }
