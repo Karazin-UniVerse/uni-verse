@@ -135,7 +135,9 @@ export class TimetableAssignmentsController {
 
   @UseGuards(RolesGuard)
   @Roles(Role.ADMIN, Role.INSTRUCTOR)
-  @ApiOperation({ summary: 'Update meeting URL for a teaching assignment' })
+  @ApiOperation({
+    summary: 'Update meeting URL for a teaching assignment, archived included',
+  })
   @ApiResponse({
     status: 200,
     type: Object,

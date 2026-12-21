@@ -638,7 +638,7 @@ export class TimetableAssignmentsService {
 
     if (!isAdmin && !roles.includes(Role.INSTRUCTOR)) {
       const existing = await this.prisma.teachingAssignment.findUnique({
-        where: { id: assignmentId, deletedAt: null },
+        where: { id: assignmentId },
         select: { id: true },
       });
 
@@ -653,9 +653,10 @@ export class TimetableAssignmentsService {
       );
     }
 
+    // Archived assignments stay editable here: their published classes still show this link.
     const where: Prisma.TeachingAssignmentWhereUniqueInput = isAdmin
-      ? { id: assignmentId, deletedAt: null }
-      : { id: assignmentId, deletedAt: null, teacherId: userId };
+      ? { id: assignmentId }
+      : { id: assignmentId, teacherId: userId };
 
     try {
       const updated = await this.prisma.teachingAssignment.update({
@@ -671,7 +672,7 @@ export class TimetableAssignmentsService {
       }
 
       const current = await this.prisma.teachingAssignment.findUnique({
-        where: { id: assignmentId, deletedAt: null },
+        where: { id: assignmentId },
         select: { teacherId: true },
       });
 

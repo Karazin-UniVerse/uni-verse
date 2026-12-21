@@ -888,12 +888,12 @@ describe('TimetableAssignmentsService', () => {
         }),
       ).rejects.toThrow(NotFoundException);
       expect(mockPrisma.teachingAssignment.update).toHaveBeenCalledWith({
-        where: { id: 'assign-1', deletedAt: null, teacherId: 'teacher-1' },
+        where: { id: 'assign-1', teacherId: 'teacher-1' },
         data: { meetingUrl: 'https://meet.google.com/abc' },
         include: TEACHING_ASSIGNMENT_INCLUDE,
       });
       expect(mockPrisma.teachingAssignment.findUnique).toHaveBeenCalledWith({
-        where: { id: 'assign-1', deletedAt: null },
+        where: { id: 'assign-1' },
         select: { teacherId: true },
       });
 
@@ -938,7 +938,7 @@ describe('TimetableAssignmentsService', () => {
       expect(mockPrisma.teachingAssignment.update).not.toHaveBeenCalled();
     });
 
-    it('updates meetingUrl atomically with scoped where for instructor and admin', async () => {
+    it('updates meetingUrl atomically, archived assignments included, scoped to the instructor or open to admin', async () => {
       const updatedRecord = {
         id: 'assign-1',
         curriculumPlanId: 'plan-1',
@@ -971,7 +971,7 @@ describe('TimetableAssignmentsService', () => {
         'https://meet.google.com/abc',
       );
       expect(mockPrisma.teachingAssignment.update).toHaveBeenLastCalledWith({
-        where: { id: 'assign-1', deletedAt: null, teacherId: 'teacher-1' },
+        where: { id: 'assign-1', teacherId: 'teacher-1' },
         data: { meetingUrl: 'https://meet.google.com/abc' },
         include: TEACHING_ASSIGNMENT_INCLUDE,
       });
@@ -985,7 +985,7 @@ describe('TimetableAssignmentsService', () => {
 
       expect(updatedByAdmin.meetingUrl).toBe('https://meet.google.com/abc');
       expect(mockPrisma.teachingAssignment.update).toHaveBeenLastCalledWith({
-        where: { id: 'assign-1', deletedAt: null },
+        where: { id: 'assign-1' },
         data: { meetingUrl: 'https://meet.google.com/def' },
         include: TEACHING_ASSIGNMENT_INCLUDE,
       });
