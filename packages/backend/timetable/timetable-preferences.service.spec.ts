@@ -50,9 +50,7 @@ describe('TimetablePreferencesService', () => {
         },
       ]);
 
-      await expect(
-        service.listPreferenceSemesters('teacher-1'),
-      ).resolves.toEqual([
+      await expect(service.listPreferenceSemesters()).resolves.toEqual([
         {
           id: 'cal-1',
           academicYear: '2026/2027',
@@ -63,12 +61,7 @@ describe('TimetablePreferencesService', () => {
       ]);
     });
 
-    it('rejects non-instructors and missing calendars', async () => {
-      mockPrisma.user.findFirst.mockResolvedValueOnce(null);
-      await expect(
-        service.getMySlotPreferences('student-1', 'cal-1'),
-      ).rejects.toThrow(ForbiddenException);
-
+    it('rejects missing calendars', async () => {
       mockPrisma.semesterCalendar.findUnique.mockResolvedValueOnce(null);
       await expect(
         service.getMySlotPreferences('teacher-1', 'missing-cal'),

@@ -20,16 +20,12 @@ import type {
   ConfirmTeacherUnavailabilityDto,
   CreateTeacherUnavailabilityDto,
 } from './dto';
-import { assertCalendarExists, toIsoDateString } from './timetable.helpers';
+import {
+  assertCalendarExists,
+  SLOT_PREFERENCE_SELECT,
+  toIsoDateString,
+} from './timetable.helpers';
 import { runSerializableTransaction } from './timetable-write-lock';
-
-const SLOT_PREFERENCE_SELECT = {
-  teacherId: true,
-  semesterCalendarId: true,
-  weekday: true,
-  pair: true,
-  preference: true,
-} as const;
 
 function toUnavailabilityResponse(
   record: TeacherUnavailability,
@@ -68,22 +64,7 @@ function rethrowUnavailabilityError(error: unknown): never {
 export class TimetablePreferencesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async assertPreferenceTeacher(userId: string): Promise<void> {
-    const teacher = await this.prisma.user.findFirst({
-      where: { id: userId, roles: { has: Role.INSTRUCTOR } },
-      select: { id: true },
-    });
-
-    if (!teacher) {
-      throw new ForbiddenException('Instructor role required');
-    }
-  }
-
-  async listPreferenceSemesters(
-    userId: string,
-  ): Promise<SemesterCalendarResponse[]> {
-    await this.assertPreferenceTeacher(userId);
-
+  async listPreferenceSemesters(): Promise<SemesterCalendarResponse[]> {
     const calendars = await this.prisma.semesterCalendar.findMany({
       select: {
         id: true,
@@ -105,7 +86,6 @@ export class TimetablePreferencesService {
     userId: string,
     semesterCalendarId: string,
   ): Promise<TeacherSlotPreference[]> {
-    await this.assertPreferenceTeacher(userId);
     await assertCalendarExists(this.prisma, semesterCalendarId);
 
     return this.prisma.teacherSlotPreference.findMany({
@@ -140,7 +120,6 @@ export class TimetablePreferencesService {
     semesterCalendarId: string,
     request: SaveTeacherSlotPreferencesRequest,
   ): Promise<TeacherSlotPreference[]> {
-    await this.assertPreferenceTeacher(userId);
     await assertCalendarExists(this.prisma, semesterCalendarId);
 
     try {
@@ -277,7 +256,7 @@ export class TimetablePreferencesService {
         where: { id },
         data: {
           isConfirmed: dto.isConfirmed,
-          ...(dto.reason !== undefined ? { reason: dto.reason } : {}),
+          reason: dto.reason,
         },
       });
 

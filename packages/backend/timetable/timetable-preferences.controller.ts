@@ -48,10 +48,8 @@ export class TimetablePreferencesController {
   })
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @Get('my/slot-preferences/semesters')
-  listPreferenceSemesters(
-    @GetUser('sub') userId: string,
-  ): Promise<SemesterCalendarResponse[]> {
-    return this.preferencesService.listPreferenceSemesters(userId);
+  listPreferenceSemesters(): Promise<SemesterCalendarResponse[]> {
+    return this.preferencesService.listPreferenceSemesters();
   }
 
   @UseGuards(RolesGuard)
