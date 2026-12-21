@@ -189,8 +189,8 @@ export function useEventReschedule({
 
       toast.success(formatMessage('schedule.rescheduleSuccess'));
       setReschedulingEvent(null);
-    } catch (failure) {
-      setError(formatMessage(getRescheduleErrorKey(failure)));
+    } catch (error_) {
+      setError(formatMessage(getRescheduleErrorKey(error_)));
     } finally {
       isSubmittingRef.current = false;
     }
