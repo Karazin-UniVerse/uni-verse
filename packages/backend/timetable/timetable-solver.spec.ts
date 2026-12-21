@@ -107,6 +107,45 @@ describe('TimetableSolverService', () => {
     expect(() => worker.emit('error', new Error('late error'))).not.toThrow();
   });
 
+  it('keeps a retiring worker counted toward the concurrency cap until it exits', async () => {
+    const result: GenerateTimetableResult = {
+      ok: true,
+      candidates: [],
+      diagnostics: { statesExplored: 1, timeMs: 1 },
+    };
+    let resolveTerminate!: (code: number) => void;
+
+    const first = service.run(sampleParams, false);
+    const second = service.run(sampleParams, false);
+    const retiringWorker = createdWorkers[0];
+
+    retiringWorker.terminate.mockImplementationOnce(
+      () =>
+        new Promise<number>((resolve) => {
+          resolveTerminate = resolve;
+        }),
+    );
+
+    retiringWorker.emit('message', result);
+    await expect(first).resolves.toEqual(result);
+
+    // Still counted while termination is pending.
+    await expect(service.run(sampleParams, false)).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+    });
+
+    retiringWorker.emit('exit', 0);
+    resolveTerminate(0);
+    await Promise.resolve();
+
+    const third = service.run(sampleParams, false);
+
+    createdWorkers[1].emit('message', result);
+    createdWorkers[2].emit('message', result);
+    await expect(second).resolves.toEqual(result);
+    await expect(third).resolves.toEqual(result);
+  });
+
   it('enforces the max 2 concurrent workers limit', async () => {
     const first = service.run(sampleParams, false);
     const second = service.run(sampleParams, false);

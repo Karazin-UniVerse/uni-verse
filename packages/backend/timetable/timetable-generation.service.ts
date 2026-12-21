@@ -565,6 +565,20 @@ export class TimetableGenerationService {
             );
           }
 
+          const currentCalendar = await tx.semesterCalendar.findUnique({
+            where: { id: calendar.id },
+            select: { updatedAt: true },
+          });
+
+          if (
+            !currentCalendar ||
+            currentCalendar.updatedAt.getTime() !== calendar.updatedAt.getTime()
+          ) {
+            throw new ConflictException(
+              'Semester calendar changed during generation; generate the timetable again',
+            );
+          }
+
           // Older drafts of this plan are replaced by the new ones; published versions stay.
           await tx.timetableVersion.deleteMany({
             where: {

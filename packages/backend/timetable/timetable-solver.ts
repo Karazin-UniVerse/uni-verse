@@ -35,6 +35,10 @@ export class TimetableSolverService implements OnModuleDestroy {
       });
 
       this.activeWorkers.add(worker);
+      // Separate from cleanup() so a retiring worker keeps counting until it actually exits.
+      worker.once('exit', () => {
+        this.activeWorkers.delete(worker);
+      });
 
       const timeoutMs =
         (params.options?.timeoutMs ?? DEFAULT_TIMEOUT_MS) +
@@ -46,13 +50,17 @@ export class TimetableSolverService implements OnModuleDestroy {
         worker.removeListener('message', handleMessage);
         worker.removeListener('error', handleError);
         worker.removeListener('exit', handleExit);
-        this.activeWorkers.delete(worker);
       };
 
       const terminateSafely = (): void => {
         // Absorb late teardown errors emitted after listeners are detached.
         worker.on('error', () => undefined);
-        void worker.terminate().catch(() => undefined);
+        void worker
+          .terminate()
+          .catch(() => undefined)
+          .finally(() => {
+            this.activeWorkers.delete(worker);
+          });
       };
 
       const handleMessage = (result: GenerateTimetableResult): void => {
