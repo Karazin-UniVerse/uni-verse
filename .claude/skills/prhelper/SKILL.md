@@ -68,7 +68,7 @@ Follow the template's structure. The repository's title and description criteria
 2. **Description:**
    - Opening summary sentence explaining the root cause and fix/feature.
    - `### Key Changes`: Bulleted breakdown per modified file with exact class/component/test details.
-   - `### Review Considerations & Verification`: Exact commands and results of the verification pipeline run during the session. **CRITICAL:** Never invent test counts or results. For every diff, including docs-only, markdown and skill-only diffs, run the verification pipeline from the "Verification pipeline" section of `docs/ai/workflow.md`, with every command and extra it lists, now (only after Steps 2 & 3 are resolved). Report the real results; if a check fails, **STOP** and tell the user instead of opening the PR. Re-run them if a commit made in Step 5 changes the tree. Write `not run` only for a check the user explicitly told you to skip.
+   - `### Review Considerations & Verification`: Exact commands and results of the verification pipeline run during the session. **CRITICAL:** Never invent test counts or results. For every diff, including docs-only, markdown and skill-only diffs, run the commands in the code block of the "Verification pipeline" section of `docs/ai/workflow.md`, plus `build-storybook` when `packages/ui` is touched, now (only after Steps 2 & 3 are resolved). Report the real results; if a check fails, **STOP** and tell the user instead of opening the PR. Re-run them if a commit made in Step 5 changes the tree. Write `not run` only for a check the user explicitly told you to skip.
    - `### Screenshots / Video`: For visual changes, put the links collected in Step 3. If the user only has files (`gh` cannot upload media into a PR body), open the PR as a Draft with this section marked `pending` and ask them to drag the media into the PR on GitHub. If the user has none, keep creation stopped and explain that the evidence is still required; open the PR only after an explicit "open anyway" from the user, writing `not provided` in this section. An empty placeholder or a promise to add media later does not count. For docs-only, test-only and non-visual backend or tooling changes write `N/A`.
 3. **Type of Change:** Check `[x]` for all applicable categories (`feat`, `fix`, `style`, `refactor`, `chore`). Multiple selections are allowed.
 4. **Pre-merge Checklist:** Check `[x] I have conducted a self-review of my code and verified the diff` ONLY after verifying `git diff`.
@@ -100,7 +100,7 @@ Fixes the vertical optical alignment of contact text inside `ContactTags` pills 
 ### Review Considerations & Verification
 - **Linters:** `pnpm lint` and `pnpm lint:style` (0 errors, 0 warnings).
 - **Typecheck:** `pnpm typecheck` (clean exit code 0).
-- **Unit Tests:** `pnpm test` (all tasks passed, including `ContactTags` 12/12 and `ApplicantsModal` 12/12).
+- **Unit Tests:** `pnpm test` (all tasks passed, including `ContactTags` <n>/<n> and `ApplicantsModal` <n>/<n>).
 - **Build:** `pnpm build` and `pnpm --filter @universe/ui build-storybook` (both exit code 0).
 - **Prettier:** `pnpm exec prettier --check` on the changed files (clean).
 
