@@ -73,8 +73,11 @@ function getConflictKey({ code, eventIds, details }: HardConflict): string {
   const sortedEventIds = [...eventIds].sort((left, right) =>
     left.localeCompare(right),
   );
+  const teacherId =
+    typeof details?.teacherId === 'string' ? details.teacherId : '';
+  const label = typeof details?.label === 'string' ? details.label : '';
 
-  return `${code}|${String(details?.teacherId ?? '')}|${String(details?.label ?? '')}|${sortedEventIds.join(',')}`;
+  return `${code}|${teacherId}|${label}|${sortedEventIds.join(',')}`;
 }
 
 async function findUpcomingEvents(
