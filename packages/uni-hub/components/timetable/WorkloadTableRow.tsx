@@ -59,8 +59,8 @@ export const WorkloadTableRow: React.FC<WorkloadTableRowProps> = ({
   };
 
   return (
-    <tr role="row">
-      <td role="cell" data-label={formatMessage('timetable.teachingType')}>
+    <tr>
+      <td data-label={formatMessage('timetable.teachingType')}>
         <Select
           value={row.teachingType}
           options={options.teachingType}
@@ -74,7 +74,7 @@ export const WorkloadTableRow: React.FC<WorkloadTableRowProps> = ({
           aria-label={fieldLabel('timetable.teachingType')}
         />
       </td>
-      <td role="cell" data-label={formatMessage('timetable.groupOrStream')}>
+      <td data-label={formatMessage('timetable.groupOrStream')}>
         <div className={styles.groupCell}>
           <Select
             value={getSelectedGroupOrStream(row, academicGroups)}
@@ -84,7 +84,7 @@ export const WorkloadTableRow: React.FC<WorkloadTableRowProps> = ({
           />
         </div>
       </td>
-      <td role="cell" data-label={formatMessage('timetable.subgroup')}>
+      <td data-label={formatMessage('timetable.subgroup')}>
         <div className={styles.subgroupCell}>
           <Select
             value={row.subgroupId ?? ''}
@@ -98,7 +98,7 @@ export const WorkloadTableRow: React.FC<WorkloadTableRowProps> = ({
           />
         </div>
       </td>
-      <td role="cell" data-label={formatMessage('timetable.hours')}>
+      <td data-label={formatMessage('timetable.hours')}>
         <TextInput
           type="number"
           min={ACADEMIC_HOURS_PER_PAIR}
@@ -112,7 +112,6 @@ export const WorkloadTableRow: React.FC<WorkloadTableRowProps> = ({
         />
       </td>
       <td
-        role="cell"
         data-label={formatMessage('timetable.teacher')}
         className={row.teacherId ? undefined : styles.missingTeacher}
         title={row.teacherId ? undefined : formatMessage('timetable.teacherMissing')}
@@ -124,11 +123,7 @@ export const WorkloadTableRow: React.FC<WorkloadTableRowProps> = ({
           aria-label={fieldLabel('timetable.teacher')}
         />
       </td>
-      <td
-        role="cell"
-        className={styles.checkCell}
-        data-label={formatMessage('timetable.saturdayOnly')}
-      >
+      <td className={styles.checkCell} data-label={formatMessage('timetable.saturdayOnly')}>
         <CheckBox
           variant="primary"
           checked={row.isSaturdayOnly}
@@ -136,11 +131,7 @@ export const WorkloadTableRow: React.FC<WorkloadTableRowProps> = ({
           aria-label={formatMessage('timetable.saturdayOnlyRow', { discipline })}
         />
       </td>
-      <td
-        role="cell"
-        className={styles.checkCell}
-        data-label={formatMessage('timetable.lateSlotAuth')}
-      >
+      <td className={styles.checkCell} data-label={formatMessage('timetable.lateSlotAuth')}>
         <CheckBox
           variant="primary"
           checked={row.hasLateSlotAuthorization}
@@ -148,7 +139,7 @@ export const WorkloadTableRow: React.FC<WorkloadTableRowProps> = ({
           aria-label={formatMessage('timetable.lateSlotAuthRow', { discipline })}
         />
       </td>
-      <td role="cell" data-label={formatMessage('timetable.actions')}>
+      <td data-label={formatMessage('timetable.actions')}>
         <Button
           type="button"
           variant="secondary"
