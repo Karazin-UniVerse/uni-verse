@@ -47,6 +47,7 @@ import {
   parseAutomaticMakeupDays,
   parseMakeupSaturdayDates,
   parseMakeupSaturdays,
+  SLOT_PREFERENCE_SELECT,
   TEACHER_SAFE_SELECT,
   toIsoDateString,
   toScheduledEvent,
@@ -58,14 +59,6 @@ import {
 } from './timetable-write-lock';
 
 export const MAX_SOLVER_DEMANDS = 200;
-
-const SLOT_PREFERENCE_SELECT = {
-  teacherId: true,
-  semesterCalendarId: true,
-  weekday: true,
-  pair: true,
-  preference: true,
-} as const;
 
 type EventWithCalendarAndAssignment = Prisma.TimetableEventGetPayload<{
   include: typeof EVENT_ASSIGNMENT_INCLUDE & {
@@ -215,7 +208,7 @@ function getPublishableEvents(
 
 function mapPublishedEventsToScheduled(
   records: EventWithCalendarAndAssignment[],
-  fallbackCalendar?: SemesterCalendar | null,
+  fallbackCalendar?: SemesterCalendar,
 ): ScheduledEvent[] {
   const makeupDatesByVersion = new Map<string, Set<string>>();
 
@@ -368,26 +361,24 @@ function assertCalendarAndCompensationValid({
   automaticMakeupDates,
   automaticMakeupDaysRaw,
 }: {
-  calendar: SemesterCalendar | null;
+  calendar: SemesterCalendar;
   activeEvents: DraftEventWithAssignment[];
   automaticMakeupDates: string[];
   automaticMakeupDaysRaw: Prisma.JsonValue;
 }): void {
-  if (calendar) {
-    const start = calendar.startDate.getTime();
-    const end = getSemesterEndMs(start, calendar.teachingWeeks);
-    const outOfCalendar = activeEvents.some(
-      (event) =>
-        event.date.getTime() < start ||
-        event.date.getTime() >= end ||
-        calendar.excludedDates.includes(toIsoDateString(event.date)),
-    );
+  const start = calendar.startDate.getTime();
+  const end = getSemesterEndMs(start, calendar.teachingWeeks);
+  const outOfCalendar = activeEvents.some(
+    (event) =>
+      event.date.getTime() < start ||
+      event.date.getTime() >= end ||
+      calendar.excludedDates.includes(toIsoDateString(event.date)),
+  );
 
-    if (outOfCalendar) {
-      throw new ConflictException(
-        'Calendar changed; regenerate the draft before publishing',
-      );
-    }
+  if (outOfCalendar) {
+    throw new ConflictException(
+      'Calendar changed; regenerate the draft before publishing',
+    );
   }
 
   const automaticMakeupDays = parseAutomaticMakeupDays(automaticMakeupDaysRaw);
@@ -787,13 +778,7 @@ export class TimetableGenerationService {
 
         await assertWorkloadComplete({ tx, activeEvents, planIds });
 
-        const calendar =
-          version.semesterCalendar ??
-          (version.semesterCalendarId
-            ? await tx.semesterCalendar.findUnique({
-                where: { id: version.semesterCalendarId },
-              })
-            : null);
+        const calendar = version.semesterCalendar;
 
         assertCalendarAndCompensationValid({
           calendar,
@@ -813,7 +798,7 @@ export class TimetableGenerationService {
           semesterCalendarId: version.semesterCalendarId,
           calendar,
           planIds,
-          dateWindow: calendar ? getSemesterDateWindow(calendar) : undefined,
+          dateWindow: getSemesterDateWindow(calendar),
           draftEvents: activeEvents,
           makeupDates,
           conflictMessage:
@@ -874,8 +859,8 @@ export class TimetableGenerationService {
   }: {
     tx: Prisma.TransactionClient;
     versionId: string;
-    semesterCalendarId: string | null;
-    calendar: SemesterCalendar | null;
+    semesterCalendarId: string;
+    calendar: SemesterCalendar;
     planIds: string[];
     draftEvents: DraftEventWithAssignment[];
     makeupDates: Set<string>;
@@ -926,7 +911,7 @@ export class TimetableGenerationService {
     dateWindow,
   }: {
     versionId: string;
-    semesterCalendarId: string | null;
+    semesterCalendarId: string;
     planIds: string[];
     dateWindow?: { gte: Date; lt: Date };
   }): Prisma.TimetableEventWhereInput {
@@ -937,12 +922,12 @@ export class TimetableGenerationService {
       ...(dateWindow ? { date: dateWindow } : {}),
     };
 
-    if (semesterCalendarId && planIds.length > 0) {
+    if (planIds.length > 0) {
       where.NOT = {
         timetableVersion: { semesterCalendarId },
         teachingAssignment: { curriculumPlanId: { in: planIds } },
       };
-    } else if (semesterCalendarId) {
+    } else {
       where.timetableVersion = {
         status: TimetableStatus.PUBLISHED,
         semesterCalendarId: { not: semesterCalendarId },
@@ -960,30 +945,19 @@ export class TimetableGenerationService {
   }: {
     tx: Prisma.TransactionClient;
     versionId: string;
-    semesterCalendarId: string | null;
+    semesterCalendarId: string;
     planIds: string[];
   }): Promise<void> {
-    if (!semesterCalendarId) {
-      return;
-    }
-
     await tx.timetableVersion.updateMany({
       where: {
         semesterCalendarId,
         status: TimetableStatus.PUBLISHED,
         id: { not: versionId },
-        ...(planIds.length > 0
-          ? {
-              events: {
-                some: {
-                  teachingAssignment: {
-                    curriculumPlanId:
-                      planIds.length === 1 ? planIds[0] : { in: planIds },
-                  },
-                },
-              },
-            }
-          : {}),
+        events: {
+          some: {
+            teachingAssignment: { curriculumPlanId: { in: planIds } },
+          },
+        },
       },
       data: { status: TimetableStatus.ARCHIVED },
     });
