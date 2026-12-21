@@ -64,7 +64,6 @@ type AssertReassignmentConflictFreeParams = {
   assignmentId: string;
   teacherId: string;
   curriculumPlanId: string;
-  upcomingFrom: Date;
   affected: { id: string; date: Date }[];
 };
 
@@ -218,45 +217,20 @@ function buildAssignmentUpdateData(
   dto: UpdateTeachingAssignmentDto,
   targets: ResolvedTargets,
 ): Prisma.TeachingAssignmentUncheckedUpdateInput {
-  const data: Prisma.TeachingAssignmentUncheckedUpdateInput = {
+  return {
     groupId: targets.groupId,
     subgroupId: targets.subgroupId,
     streamId: targets.streamId,
+    curriculumPlanId: dto.curriculumPlanId,
+    disciplineTitle: dto.disciplineTitle,
+    teachingType: dto.teachingType,
+    academicHours: dto.academicHours,
+    teacherId: dto.teacherId,
+    isSaturdayOnly: dto.isSaturdayOnly,
+    hasLateSlotAuthorization: dto.hasLateSlotAuthorization,
+    meetingUrl:
+      dto.meetingUrl === undefined ? undefined : dto.meetingUrl || null,
   };
-
-  if (dto.curriculumPlanId !== undefined) {
-    data.curriculumPlanId = dto.curriculumPlanId;
-  }
-
-  if (dto.disciplineTitle !== undefined) {
-    data.disciplineTitle = dto.disciplineTitle;
-  }
-
-  if (dto.teachingType !== undefined) {
-    data.teachingType = dto.teachingType;
-  }
-
-  if (dto.academicHours !== undefined) {
-    data.academicHours = dto.academicHours;
-  }
-
-  if (dto.teacherId !== undefined) {
-    data.teacherId = dto.teacherId;
-  }
-
-  if (dto.isSaturdayOnly !== undefined) {
-    data.isSaturdayOnly = dto.isSaturdayOnly;
-  }
-
-  if (dto.hasLateSlotAuthorization !== undefined) {
-    data.hasLateSlotAuthorization = dto.hasLateSlotAuthorization;
-  }
-
-  if (dto.meetingUrl !== undefined) {
-    data.meetingUrl = dto.meetingUrl || null;
-  }
-
-  return data;
 }
 
 @Injectable()
@@ -368,16 +342,17 @@ export class TimetableAssignmentsService {
           });
         }
 
-        const nextTitle = dto.disciplineTitle;
-
         // Like a teacher change, a new title reaches only upcoming classes; past ones keep theirs.
-        if (nextTitle !== undefined && nextTitle !== existing.disciplineTitle) {
+        if (
+          dto.disciplineTitle !== undefined &&
+          dto.disciplineTitle !== existing.disciplineTitle
+        ) {
           const upcoming = await findUpcomingEvents(tx, id, now);
 
           if (upcoming.length > 0) {
             await tx.timetableEvent.updateMany({
               where: { id: { in: upcoming.map((event) => event.id) } },
-              data: { disciplineTitleSnapshot: nextTitle },
+              data: { disciplineTitleSnapshot: dto.disciplineTitle },
             });
           }
         }
@@ -468,7 +443,6 @@ export class TimetableAssignmentsService {
     curriculumPlanId,
     now,
   }: ReassignTeacherEventsParams): Promise<void> {
-    const upcomingFrom = new Date(now.getTime() - MS_PER_DAY);
     const affected = await findUpcomingEvents(tx, assignmentId, now);
 
     if (affected.length === 0) {
@@ -482,7 +456,6 @@ export class TimetableAssignmentsService {
         assignmentId,
         teacherId,
         curriculumPlanId,
-        upcomingFrom,
         affected,
       });
     }
@@ -498,13 +471,16 @@ export class TimetableAssignmentsService {
     assignmentId,
     teacherId,
     curriculumPlanId,
-    upcomingFrom,
     affected,
   }: AssertReassignmentConflictFreeParams): Promise<void> {
+    const affectedTimes = affected.map((event) => event.date.getTime());
+    const affectedDates = [...new Set(affectedTimes)].map(
+      (time) => new Date(time),
+    );
     const records = await tx.timetableEvent.findMany({
       where: {
         isCancelled: false,
-        date: { gte: upcomingFrom },
+        date: { in: affectedDates },
         OR: [
           { timetableVersion: { status: TimetableStatus.PUBLISHED } },
           {
@@ -521,7 +497,6 @@ export class TimetableAssignmentsService {
       },
     });
     const changedIds = new Set(affected.map((event) => event.id));
-    const affectedTimes = affected.map((event) => event.date.getTime());
     const unavailabilityRange = {
       gte: new Date(Math.min(...affectedTimes)),
       lt: new Date(Math.max(...affectedTimes) + MS_PER_DAY),
