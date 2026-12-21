@@ -82,6 +82,13 @@ updates:
           - 'turbo'
           - 'typescript'
 
+      # Group Sass packages (sass & sass-embedded must stay aligned to avoid splitting vitest peers)
+      sass:
+        applies-to: version-updates
+        patterns:
+          - 'sass'
+          - 'sass-embedded'
+
       # Non-breaking minor & patch bumps for production dependencies
       prod-minor-patch:
         applies-to: version-updates
