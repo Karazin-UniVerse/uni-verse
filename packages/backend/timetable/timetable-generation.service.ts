@@ -571,8 +571,8 @@ export class TimetableGenerationService {
           });
 
           if (
-            !currentCalendar ||
-            currentCalendar.updatedAt.getTime() !== calendar.updatedAt.getTime()
+            currentCalendar?.updatedAt.getTime() !==
+            calendar.updatedAt.getTime()
           ) {
             throw new ConflictException(
               'Semester calendar changed during generation; generate the timetable again',
