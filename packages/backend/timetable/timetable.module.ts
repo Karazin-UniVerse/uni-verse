@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { RolesGuard } from '../auth/guards/roles.guard';
+import { FEED_THROTTLE } from '../constants/timetable';
 import { FeedTokenThrottlerGuard } from './guards/feed-token-throttler.guard';
 import { TimetableAssignmentsController } from './timetable-assignments.controller';
 import { TimetableAssignmentsService } from './timetable-assignments.service';
@@ -18,7 +19,7 @@ import { TimetableReschedulingService } from './timetable-rescheduling.service';
 import { TimetableSolverService } from './timetable-solver';
 
 @Module({
-  imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }])],
+  imports: [ThrottlerModule.forRoot([FEED_THROTTLE])],
   controllers: [
     TimetableCatalogController,
     TimetableAssignmentsController,
