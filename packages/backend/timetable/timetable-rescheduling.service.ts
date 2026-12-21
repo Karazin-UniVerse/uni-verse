@@ -170,13 +170,13 @@ export class TimetableReschedulingService {
     const versionEvents = await tx.timetableEvent.findMany({
       where: {
         timetableVersionId: selected.timetableVersionId,
+        teachingAssignmentId: selected.teachingAssignmentId,
         isCancelled: false,
       },
       include: EVENT_CONTEXT_INCLUDE,
     });
     const makeupSaturdays = parseMakeupSaturdays(calendar);
-    const automaticMakeupDates =
-      selected.timetableVersion.automaticMakeupDates ?? [];
+    const automaticMakeupDates = selected.timetableVersion.automaticMakeupDates;
     const makeupDates = parseMakeupSaturdayDates(
       calendar,
       automaticMakeupDates,
@@ -193,11 +193,7 @@ export class TimetableReschedulingService {
       calendar: {
         startDate: toIsoDateString(calendar.startDate),
         teachingWeeks: calendar.teachingWeeks,
-        excludedDates: Array.isArray(calendar.excludedDates)
-          ? calendar.excludedDates.filter(
-              (date): date is string => typeof date === 'string',
-            )
-          : [],
+        excludedDates: calendar.excludedDates,
         makeupSaturdays,
         automaticMakeupDates,
       },
