@@ -337,7 +337,11 @@ describe('TimetableGenerationService', () => {
       teacherIdSnapshot: 'teacher-1',
       teachingAssignment: {
         ...baseAssignment,
-        curriculumPlan: { studySemester: 1 },
+        curriculumPlan: {
+          studySemester: 1,
+          academicYear: '2026/2027',
+          semester: 1,
+        },
         stream: null,
       },
     };
@@ -447,6 +451,31 @@ describe('TimetableGenerationService', () => {
       );
     });
 
+    it('rejects a target date past the end of a shortened calendar', async () => {
+      mockPrisma.timetableVersion.findUnique.mockResolvedValueOnce({
+        ...draftVersion,
+        semesterCalendar: { ...baseCalendar, teachingWeeks: 1 },
+        events: [{ ...draftEvent, date: new Date('2026-09-14') }],
+      });
+
+      await expect(service.adjustDraftSlot('ver-1', slotDto)).rejects.toThrow(
+        'Target date is outside or excluded from the semester calendar',
+      );
+      expect(mockPrisma.timetableEvent.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects adjusting a draft whose assignment moved to a plan of another semester', async () => {
+      mockPrisma.timetableVersion.findUnique.mockResolvedValueOnce({
+        ...draftVersion,
+        semesterCalendar: { ...baseCalendar, semester: 2 },
+      });
+
+      await expect(service.adjustDraftSlot('ver-1', slotDto)).rejects.toThrow(
+        'Assignment semester changed; regenerate the draft',
+      );
+      expect(mockPrisma.timetableEvent.update).not.toHaveBeenCalled();
+    });
+
     it('rejects conflicts with external PUBLISHED versions and translates P2025', async () => {
       mockPrisma.timetableVersion.findUnique.mockResolvedValue(draftVersion);
       mockPrisma.timetableEvent.findMany.mockResolvedValueOnce([
@@ -524,7 +553,11 @@ describe('TimetableGenerationService', () => {
       teachingAssignment: {
         ...baseAssignment,
         academicHours: 4,
-        curriculumPlan: { studySemester: 1 },
+        curriculumPlan: {
+          studySemester: 1,
+          academicYear: '2026/2027',
+          semester: 1,
+        },
         stream: null,
       },
       ...overrides,
@@ -645,6 +678,23 @@ describe('TimetableGenerationService', () => {
       await expect(service.publishTimetableVersion('ver-1')).rejects.toThrow(
         ConflictException,
       );
+    });
+
+    it('rejects publishing a draft whose assignment moved to a plan of another semester', async () => {
+      mockPrisma.timetableVersion.findUnique.mockResolvedValueOnce({
+        id: 'ver-1',
+        status: TimetableStatus.DRAFT,
+        semesterCalendarId: 'cal-1',
+        semesterCalendar: { ...baseCalendar, academicYear: '2027/2028' },
+        automaticMakeupDates: [],
+        automaticMakeupDays: [],
+        events: [makeDraftEvent({ pairSpan: 2 })],
+      });
+
+      await expect(service.publishTimetableVersion('ver-1')).rejects.toThrow(
+        'Assignment semester changed; regenerate the draft',
+      );
+      expect(mockPrisma.timetableVersion.update).not.toHaveBeenCalled();
     });
 
     it('rejects events outside calendar bounds, excluded dates, and mismatched automatic makeup days', async () => {

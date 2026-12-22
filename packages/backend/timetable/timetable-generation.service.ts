@@ -93,11 +93,39 @@ function getSemesterDateWindow(calendar: SemesterCalendar): DateWindow {
 function collectPlanIds(events: DraftEventWithAssignment[]): string[] {
   return [
     ...new Set(
-      events
-        .map((event) => event.teachingAssignment?.curriculumPlanId)
-        .filter((id): id is string => Boolean(id)),
+      events.map((event) => event.teachingAssignment.curriculumPlanId),
     ),
   ];
+}
+
+function isOutsideCalendar(calendar: SemesterCalendar, date: Date): boolean {
+  const { gte, lt } = getSemesterDateWindow(calendar);
+
+  return (
+    date < gte ||
+    date >= lt ||
+    calendar.excludedDates.includes(toIsoDateString(date))
+  );
+}
+
+// An assignment can move to a plan of another semester while its draft keeps the old calendar.
+function assertPlansMatchCalendar(
+  calendar: SemesterCalendar,
+  events: DraftEventWithAssignment[],
+): void {
+  const hasMismatch = events.some(({ teachingAssignment }) => {
+    const { academicYear, semester } = teachingAssignment.curriculumPlan;
+
+    return (
+      academicYear !== calendar.academicYear || semester !== calendar.semester
+    );
+  });
+
+  if (hasMismatch) {
+    throw new ConflictException(
+      'Assignment semester changed; regenerate the draft',
+    );
+  }
 }
 
 function findAdjustableEvents(
@@ -117,7 +145,7 @@ function findAdjustableEvents(
   }
 
   if (
-    matchingEvents.some((event) => event.teachingAssignment?.deletedAt !== null)
+    matchingEvents.some((event) => event.teachingAssignment.deletedAt !== null)
   ) {
     throw new ConflictException(
       'Draft contains an archived assignment; regenerate before adjusting',
@@ -126,7 +154,7 @@ function findAdjustableEvents(
 
   if (
     dto.toWeekday !== TIMETABLE_WEEKDAY.SATURDAY &&
-    matchingEvents.some((event) => event.teachingAssignment?.isSaturdayOnly)
+    matchingEvents.some((event) => event.teachingAssignment.isSaturdayOnly)
   ) {
     throw new BadRequestException(
       'Saturday-only assignments must remain on Saturday',
@@ -170,9 +198,9 @@ function buildSlotChanges(
         ),
       );
 
-      if (calendar.excludedDates.includes(toIsoDateString(date))) {
+      if (isOutsideCalendar(calendar, date)) {
         throw new ConflictException(
-          'Target date is excluded from the semester calendar',
+          'Target date is outside or excluded from the semester calendar',
         );
       }
 
@@ -197,7 +225,7 @@ function getPublishableEvents(
     throw new ConflictException('Cannot publish an empty timetable version');
   }
 
-  if (activeEvents.some((event) => event.teachingAssignment?.deletedAt)) {
+  if (activeEvents.some((event) => event.teachingAssignment.deletedAt)) {
     throw new ConflictException(
       'Draft contains an archived assignment; regenerate before publishing',
     );
@@ -295,12 +323,9 @@ async function assertWorkloadComplete({
   activeEvents: DraftEventWithAssignment[];
   planIds: string[];
 }): Promise<void> {
-  const planAssignments =
-    planIds.length > 0
-      ? await tx.teachingAssignment.findMany({
-          where: { curriculumPlanId: { in: planIds }, deletedAt: null },
-        })
-      : [];
+  const planAssignments = await tx.teachingAssignment.findMany({
+    where: { curriculumPlanId: { in: planIds }, deletedAt: null },
+  });
   const assignmentRecords = new Map<
     string,
     { id: string; academicHours?: number }
@@ -311,10 +336,7 @@ async function assertWorkloadComplete({
   }
 
   for (const event of activeEvents) {
-    if (
-      event.teachingAssignment &&
-      !assignmentRecords.has(event.teachingAssignmentId)
-    ) {
+    if (!assignmentRecords.has(event.teachingAssignmentId)) {
       assignmentRecords.set(event.teachingAssignmentId, {
         id: event.teachingAssignmentId,
         academicHours: event.teachingAssignment.academicHours,
@@ -366,13 +388,8 @@ function assertCalendarAndCompensationValid({
   automaticMakeupDates: string[];
   automaticMakeupDaysRaw: Prisma.JsonValue;
 }): void {
-  const start = calendar.startDate.getTime();
-  const end = getSemesterEndMs(start, calendar.teachingWeeks);
-  const outOfCalendar = activeEvents.some(
-    (event) =>
-      event.date.getTime() < start ||
-      event.date.getTime() >= end ||
-      calendar.excludedDates.includes(toIsoDateString(event.date)),
+  const outOfCalendar = activeEvents.some((event) =>
+    isOutsideCalendar(calendar, event.date),
   );
 
   if (outOfCalendar) {
@@ -720,6 +737,9 @@ export class TimetableGenerationService {
           version.automaticMakeupDates,
         );
         const activeProjected = projected.filter((event) => !event.isCancelled);
+
+        assertPlansMatchCalendar(version.semesterCalendar, activeProjected);
+
         const report = await this.assertNoPublishedConflicts({
           tx,
           versionId,
@@ -789,10 +809,10 @@ export class TimetableGenerationService {
 
         const activeEvents = getPublishableEvents(version, versionId);
         const planIds = collectPlanIds(activeEvents);
-
-        await assertWorkloadComplete({ tx, activeEvents, planIds });
-
         const calendar = version.semesterCalendar;
+
+        assertPlansMatchCalendar(calendar, activeEvents);
+        await assertWorkloadComplete({ tx, activeEvents, planIds });
 
         assertCalendarAndCompensationValid({
           calendar,
@@ -837,7 +857,7 @@ export class TimetableGenerationService {
 
           return {
             id: published.id,
-            curriculumPlanId: planIds[0] ?? '',
+            curriculumPlanId: planIds[0],
             status: published.status,
             versionNumber: (published.candidateIndex ?? 0) + 1,
             events: published.events.map((event) =>
@@ -929,26 +949,16 @@ export class TimetableGenerationService {
     planIds: string[];
     dateWindow?: { gte: Date; lt: Date };
   }): Prisma.TimetableEventWhereInput {
-    const where: Prisma.TimetableEventWhereInput = {
+    return {
       isCancelled: false,
       timetableVersionId: { not: versionId },
       timetableVersion: { status: TimetableStatus.PUBLISHED },
       ...(dateWindow ? { date: dateWindow } : {}),
-    };
-
-    if (planIds.length > 0) {
-      where.NOT = {
+      NOT: {
         timetableVersion: { semesterCalendarId },
         teachingAssignment: { curriculumPlanId: { in: planIds } },
-      };
-    } else {
-      where.timetableVersion = {
-        status: TimetableStatus.PUBLISHED,
-        semesterCalendarId: { not: semesterCalendarId },
-      };
-    }
-
-    return where;
+      },
+    };
   }
 
   private async archivePreviouslyPublishedVersions({

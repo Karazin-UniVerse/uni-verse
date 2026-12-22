@@ -105,6 +105,16 @@ describe('TimetableSolverService', () => {
     await expect(runPromise).rejects.toThrow('Timetable worker timed out');
     expect(worker.terminate).toHaveBeenCalledTimes(1);
     expect(() => worker.emit('error', new Error('late error'))).not.toThrow();
+
+    // The mock never emits 'exit' here, so only the terminate() fallback can free the slots.
+    const second = service.run(sampleParams, true);
+    const third = service.run(sampleParams, true);
+
+    expect(createdWorkers).toHaveLength(3);
+    createdWorkers[1].emit('exit', 1);
+    createdWorkers[2].emit('exit', 1);
+    await expect(second).rejects.toThrow();
+    await expect(third).rejects.toThrow();
   });
 
   it('keeps a retiring worker counted toward the concurrency cap until it exits', async () => {
@@ -195,6 +205,36 @@ describe('TimetableSolverService', () => {
       diagnostics: { statesExplored: 0, timeMs: 0 },
     });
     await expect(third).resolves.toMatchObject({ ok: true });
+  });
+
+  it('keeps retiring workers counted toward the cap while the module is being destroyed', async () => {
+    const runs = [
+      service.run(sampleParams, false),
+      service.run(sampleParams, false),
+    ];
+    const exits: Array<() => void> = [];
+
+    for (const worker of createdWorkers) {
+      worker.terminate.mockImplementationOnce(
+        () =>
+          new Promise<number>((resolve) => {
+            exits.push(() => {
+              worker.emit('exit', 1);
+              resolve(1);
+            });
+          }),
+      );
+    }
+
+    const destroyed = service.onModuleDestroy();
+
+    await expect(service.run(sampleParams, false)).rejects.toMatchObject({
+      status: HttpStatus.TOO_MANY_REQUESTS,
+    });
+
+    exits.forEach((exit) => exit());
+    await destroyed;
+    await Promise.allSettled(runs);
   });
 
   it('rejects in-flight runs and clears their timers on module destroy', async () => {
