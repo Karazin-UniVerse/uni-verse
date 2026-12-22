@@ -12,8 +12,10 @@ import {
   TIMETABLE_SOFT_PENALTY_CODE,
 } from '@universe/core/constants/timetable';
 import type {
+  ConflictReport,
   ReschedulePreviewResponse,
   RescheduleProposalInput,
+  SoftPenalty,
 } from '@universe/core/types/timetable';
 import { getSemesterEndMs } from '@universe/core/utils/timetable/calendar';
 import { checkTimetableConflicts } from '@universe/core/utils/timetable/conflicts';
@@ -48,6 +50,13 @@ function getExamSpacingWindow(dateMs: number): number[] {
   return Array.from(
     { length: MIN_EXAM_FREE_DAYS * 2 + 1 },
     (_, index) => dateMs + (index - MIN_EXAM_FREE_DAYS) * MS_PER_DAY,
+  );
+}
+
+function filterPrecedencePenalties(report: ConflictReport): SoftPenalty[] {
+  return report.softPenalties.filter(
+    (penalty) =>
+      penalty.code === TIMETABLE_SOFT_PENALTY_CODE.PRACTICE_BEFORE_LECTURE,
   );
 }
 
@@ -342,21 +351,13 @@ export class TimetableReschedulingService {
       conflict.eventIds.some((id) => changes.has(id)),
     );
     const baseline = checkTimetableConflicts({ events: baselineEvents });
-    const existingPrecedence = new Set(
-      baseline.softPenalties
-        .filter(
-          (penalty) =>
-            penalty.code ===
-            TIMETABLE_SOFT_PENALTY_CODE.PRACTICE_BEFORE_LECTURE,
-        )
-        .flatMap((penalty) => penalty.eventIds),
+    // Penalties list the practice first. A practice that already precedes its lectures does not block
+    // the move, even when the move makes another lecture the earliest one.
+    const earlyPracticeIds = new Set(
+      filterPrecedencePenalties(baseline).map(({ eventIds }) => eventIds[0]),
     );
-    const precedence = report.softPenalties.filter(
-      (penalty) =>
-        penalty.code === TIMETABLE_SOFT_PENALTY_CODE.PRACTICE_BEFORE_LECTURE &&
-        penalty.eventIds.some(
-          (id) => changes.has(id) || !existingPrecedence.has(id),
-        ),
+    const precedence = filterPrecedencePenalties(report).filter(
+      ({ eventIds }) => !earlyPracticeIds.has(eventIds[0]),
     );
 
     if (conflicts.length > 0 || precedence.length > 0) {

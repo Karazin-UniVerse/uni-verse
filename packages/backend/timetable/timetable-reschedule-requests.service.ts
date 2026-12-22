@@ -32,11 +32,30 @@ const REQUEST_INCLUDE = {
       teachingAssignment: { select: { disciplineTitle: true } },
     },
   },
-  occurrences: { orderBy: [{ oldDate: 'asc' }, { eventId: 'asc' }] },
+  occurrences: {
+    select: {
+      eventId: true,
+      oldDate: true,
+      oldPair: true,
+      newDate: true,
+      newPair: true,
+    },
+    orderBy: [{ oldDate: 'asc' }, { eventId: 'asc' }],
+  },
+} satisfies Prisma.TimetableRescheduleRequestInclude;
+
+// Only a decision needs `sourceContext`, the full event snapshot of every occurrence.
+const DECISION_INCLUDE = {
+  ...REQUEST_INCLUDE,
+  occurrences: { orderBy: REQUEST_INCLUDE.occurrences.orderBy },
 } satisfies Prisma.TimetableRescheduleRequestInclude;
 
 type RequestRecord = Prisma.TimetableRescheduleRequestGetPayload<{
   include: typeof REQUEST_INCLUDE;
+}>;
+
+type DecisionRecord = Prisma.TimetableRescheduleRequestGetPayload<{
+  include: typeof DECISION_INCLUDE;
 }>;
 
 function toResponse(record: RequestRecord): RescheduleRequestResponse {
@@ -170,11 +189,17 @@ export class TimetableRescheduleRequestsService {
             actorId: userId,
             actorRole: Role.INSTRUCTOR,
           });
-          // A second pending request could never be approved once the first one moves the event.
+          // A second pending request could never be approved once the first one moves a shared event.
           const pendingCount = await tx.timetableRescheduleRequest.count({
             where: {
-              eventId: input.eventId,
               status: RescheduleRequestStatus.PENDING,
+              occurrences: {
+                some: {
+                  eventId: {
+                    in: proposal.changes.map((change) => change.eventId),
+                  },
+                },
+              },
             },
           });
 
@@ -292,7 +317,7 @@ export class TimetableRescheduleRequestsService {
         await this.assertAdminActor(tx, reviewerId);
         await lockTimetableWrites(tx);
 
-        const request = await this.lockPendingRequest(tx, requestId);
+        const request = await this.loadPendingRequest(tx, requestId);
         const original = toResponse(request);
         const context = await sourceContext(
           tx,
@@ -357,7 +382,7 @@ export class TimetableRescheduleRequestsService {
       this.prisma,
       async (tx) => {
         await this.assertAdminActor(tx, reviewerId);
-        await this.lockPendingRequest(tx, requestId);
+        await this.loadPendingRequest(tx, requestId);
 
         const updated = await tx.timetableRescheduleRequest.update({
           where: { id: requestId },
@@ -390,15 +415,14 @@ export class TimetableRescheduleRequestsService {
     }
   }
 
-  private async lockPendingRequest(
+  // No row lock: a concurrent decision fails the later update with P2034, and the retry sees it.
+  private async loadPendingRequest(
     tx: Prisma.TransactionClient,
     requestId: string,
-  ): Promise<RequestRecord> {
-    await tx.$queryRaw`SELECT "id" FROM "TimetableRescheduleRequest" WHERE "id" = ${requestId} FOR UPDATE`;
-
+  ): Promise<DecisionRecord> {
     const request = await tx.timetableRescheduleRequest.findUnique({
       where: { id: requestId },
-      include: REQUEST_INCLUDE,
+      include: DECISION_INCLUDE,
     });
 
     if (!request) {

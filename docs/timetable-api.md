@@ -100,7 +100,7 @@ Omit the optional subgroup to receive only group-wide and stream classes. Sendin
 - **Reserved elective slot**: In study semesters `4..6`, Wednesday pair `3` is kept free. The generator never schedules classes there, and the shared conflict validator reports `RESERVED_SLOT_OCCUPIED` during draft adjustment, publication, and rescheduling.
 - **Source-day compensation (`14` and `15` weeks)**: Generation plans a nominal 16-week weekday timetable and moves missing source days onto distinct Saturdays inside the actual semester without mixing two source days on the same Saturday. Each candidate saves `automaticMakeupDates` and `automaticMakeupDays: Array<{ date, sourceDate }>` on its `TimetableVersion` without modifying the shared `SemesterCalendar`.
 - **Compact Saturdays (`compactSaturdays: true`)**: After normal generation for semesters shorter than 16 weeks, Saturdays with the fewest makeup classes are consolidated onto other Saturdays while respecting all hard constraints and the 5-pair Saturday limit. Compact candidates keep `automaticMakeupDates` and store an empty `automaticMakeupDays` array.
-- **Draft slot edits with source-day compensation**: Draft slot adjustments on assignments with `automaticMakeupDays` return HTTP 409 (`SOURCE_DAY_REGENERATION_REQUIRED`); regenerate the draft instead.
+- **Draft slot edits with source-day compensation**: Draft slot adjustments on assignments with `automaticMakeupDays` return HTTP 409 (`SOURCE_DAY_REGENERATION_REQUIRED`); regenerate the draft instead. A target date outside the semester calendar or on an excluded date, or an assignment that moved to a plan of another semester, also returns 409.
 - **Teacher slot preferences**: Cover Monday to Friday only (`weekday` `1..5`, at most `35` slots). Saturday rows are rejected on write and excluded from reads.
 
 ## Draft Generation, Publication & Archival Rules
@@ -122,7 +122,7 @@ Omit the optional subgroup to receive only group-wide and stream classes. Sendin
    - Replaces prior `DRAFT` versions for that `curriculumPlanId` and `semesterCalendarId` in a `Serializable` transaction using bulk `createMany`; `PUBLISHED` and `ARCHIVED` versions are preserved.
 2. **Atomic per-plan publication**:
    - `POST /timetable/versions/:id/publish` runs in a `Serializable` transaction under `lockTimetableWrites`.
-   - Rejects empty drafts, drafts referencing archived assignments, incomplete workloads (summing `pairSpan` against `academicHours / 2`), calendar/compensation mismatches, or hard/precedence conflicts against external `PUBLISHED` events and confirmed unavailability.
+   - Rejects empty drafts, drafts referencing archived assignments, assignments that moved to a plan of another semester, incomplete workloads (summing `pairSpan` against `academicHours / 2`), calendar/compensation mismatches, or hard/precedence conflicts against external `PUBLISHED` events and confirmed unavailability.
    - **Per-plan archival**: Archives (`status = ARCHIVED`) only prior `PUBLISHED` versions in the same `semesterCalendarId` that belong to the same curriculum plan(s) (`events.some.teachingAssignment.curriculumPlanId`), leaving published timetables of other curriculum plans in the same semester active.
 
 ## Personal Schedule, ICS Feed & Subscription Tokens
@@ -146,9 +146,10 @@ Omit the optional subgroup to receive only group-wide and stream classes. Sendin
 
 - `ONCE` moves a single occurrence; `SERIES` moves the selected and subsequent matching occurrences while preserving intervals and occurrence counts.
 - Past or started classes (`Europe/Kyiv` bell schedule) and out-of-semester targets are rejected.
-- `POST /timetable/my/reschedule-requests` rejects a second request for an event that already has a `PENDING` one with `409`; reject the pending request first.
+- `POST /timetable/my/reschedule-requests` returns `409` when any event it would move already belongs to a `PENDING` request, including another event of a pending `SERIES`; reject the pending request first.
+- A move is rejected when it puts a practice before the first lecture of its discipline and group. A practice that was already before that lecture does not block it.
 - Timetable write transactions use a 15 s timeout that includes waiting for `lockTimetableWrites`; a timeout returns `409`.
-- `approve` acquires `lockTimetableWrites` and re-validates `sourceContext` (excluding mutable `SemesterCalendar.updatedAt`) and series membership via deep equality before applying moves and recording `TimetableRescheduleAudit` rows. `reject` locks only the request row (`FOR UPDATE`).
+- `approve` acquires `lockTimetableWrites` and re-validates `sourceContext` (excluding mutable `SemesterCalendar.updatedAt`) and series membership via deep equality before applying moves and recording `TimetableRescheduleAudit` rows. `reject` does not take the timetable lock. The loser of concurrent decisions on one request gets `409`.
 - Isolated PostgreSQL concurrency integration suite:
 
 ```bash

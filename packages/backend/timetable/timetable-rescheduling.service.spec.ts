@@ -457,6 +457,43 @@ describe('TimetableReschedulingService', () => {
     );
   });
 
+  it('allows moving a lecture that a practical already precedes', async () => {
+    const practical = {
+      ...event,
+      id: 'practical-1',
+      teachingAssignmentId: 'assignment-prac',
+      date: new Date('2027-10-01'),
+      teachingTypeSnapshot: 'PRACTICAL',
+    };
+
+    prisma.timetableEvent.findMany
+      .mockResolvedValueOnce([event])
+      .mockResolvedValueOnce([event, practical]);
+
+    await expect(
+      service.preview(input, 'teacher-1', Role.INSTRUCTOR),
+    ).resolves.toMatchObject({ changes: [{ eventId: 'event-1' }] });
+
+    // Moving the first lecture past the second one changes which lecture is the earliest.
+    const secondLecture = {
+      ...event,
+      id: 'event-2',
+      date: new Date('2027-10-11'),
+    };
+
+    prisma.timetableEvent.findMany
+      .mockResolvedValueOnce([event, secondLecture])
+      .mockResolvedValueOnce([event, secondLecture, practical]);
+
+    await expect(
+      service.preview(
+        { ...input, newDate: '2027-10-12' },
+        'teacher-1',
+        Role.INSTRUCTOR,
+      ),
+    ).resolves.toMatchObject({ changes: [{ eventId: 'event-1' }] });
+  });
+
   it('blocks rescheduling a 6th pair onto a makeup Saturday due to SATURDAY_CAPACITY_EXCEEDED', async () => {
     const saturdayEvent = {
       ...event,

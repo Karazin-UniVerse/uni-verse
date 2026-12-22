@@ -19,7 +19,6 @@ describe('TimetableRescheduleRequestsService', () => {
       findMany: jest.fn(),
       count: jest.fn(),
     },
-    $queryRaw: jest.fn(),
     $executeRaw: jest.fn(),
   };
   const prisma = {
@@ -88,7 +87,6 @@ describe('TimetableRescheduleRequestsService', () => {
 
     expect(rejected.status).toBe('REJECTED');
     expect(rejected.decisionExplanation).toBe('Room unavailable');
-    expect(tx.$queryRaw).toHaveBeenCalled();
     expect(tx.$executeRaw).not.toHaveBeenCalled();
     expect(rescheduling.apply).not.toHaveBeenCalled();
   });
@@ -157,6 +155,12 @@ describe('TimetableRescheduleRequestsService', () => {
             }),
           }),
         }),
+      }),
+    );
+    expect(rescheduling.buildProposal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorId: 'teacher-1',
+        actorRole: 'INSTRUCTOR',
       }),
     );
     expect(rescheduling.apply).toHaveBeenCalledWith(
@@ -298,7 +302,7 @@ describe('TimetableRescheduleRequestsService', () => {
       eventId: 'event-1',
       newDate: '2027-10-05',
       newPair: 2,
-      scope: 'ONCE' as const,
+      scope: 'SERIES' as const,
       reason: 'Conference',
     };
 
@@ -311,8 +315,19 @@ describe('TimetableRescheduleRequestsService', () => {
           newDate: '2027-10-05',
           newPair: 2,
         },
+        {
+          eventId: 'event-2',
+          oldDate: '2027-10-11',
+          oldPair: 1,
+          newDate: '2027-10-12',
+          newPair: 2,
+        },
       ],
     });
+    tx.timetableEvent.findMany.mockResolvedValue([
+      { id: 'event-1' },
+      { id: 'event-2' },
+    ]);
     tx.timetableRescheduleRequest.create.mockResolvedValue({
       ...baseRequest,
       id: 'req-new',
@@ -323,7 +338,12 @@ describe('TimetableRescheduleRequestsService', () => {
     expect(response.status).toBe('PENDING');
     expect(rescheduling.apply).not.toHaveBeenCalled();
     expect(tx.timetableRescheduleRequest.count).toHaveBeenCalledWith({
-      where: { eventId: 'event-1', status: 'PENDING' },
+      where: {
+        status: 'PENDING',
+        occurrences: {
+          some: { eventId: { in: ['event-1', 'event-2'] } },
+        },
+      },
     });
 
     tx.timetableRescheduleRequest.create.mockClear();
@@ -383,6 +403,11 @@ describe('TimetableRescheduleRequestsService', () => {
         status: 'PENDING',
       }),
     ).resolves.toEqual({ items: [], total: 0, page: 2, pageSize: 10 });
+    expect(tx.timetableRescheduleRequest.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { requesterId: 'teacher-1', status: 'PENDING' },
+      }),
+    );
 
     await expect(service.listForReview({})).resolves.toEqual({
       items: [],

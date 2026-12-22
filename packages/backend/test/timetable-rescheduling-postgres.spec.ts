@@ -31,10 +31,15 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
     ? new URL(testDbUrl).pathname.replace(/^\//, '')
     : '';
 
-  if (!testDbUrl || dbName === 'test') {
-    it('requires a dedicated TIMETABLE_TEST_DATABASE_URL not targeting local test DB', () => {
+  if (
+    !testDbUrl ||
+    dbName === 'test' ||
+    testDbUrl === process.env.DATABASE_URL
+  ) {
+    it('requires a dedicated TIMETABLE_TEST_DATABASE_URL not targeting the local test or application DB', () => {
       expect(testDbUrl).toBeTruthy();
       expect(dbName).not.toBe('test');
+      expect(testDbUrl).not.toBe(process.env.DATABASE_URL);
     });
 
     return;
@@ -525,9 +530,13 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
     expect(
       outcomes.filter((outcome) => outcome.status === 'fulfilled'),
     ).toHaveLength(1);
-    expect(
-      outcomes.filter((outcome) => outcome.status === 'rejected'),
-    ).toHaveLength(1);
+
+    const rejected = outcomes.filter(
+      (outcome) => outcome.status === 'rejected',
+    );
+
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(ConflictException);
 
     const saved = await client1.timetableRescheduleRequest.findUnique({
       where: { id: reqA.id },
@@ -557,9 +566,13 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
     expect(
       outcomes.filter((outcome) => outcome.status === 'fulfilled'),
     ).toHaveLength(1);
-    expect(
-      outcomes.filter((outcome) => outcome.status === 'rejected'),
-    ).toHaveLength(1);
+
+    const rejected = outcomes.filter(
+      (outcome) => outcome.status === 'rejected',
+    );
+
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(ConflictException);
 
     const saved = await client1.timetableRescheduleRequest.findUnique({
       where: { id: reqA.id },
