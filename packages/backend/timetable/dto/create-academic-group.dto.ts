@@ -8,7 +8,6 @@ import {
   IsInt,
   IsNotEmpty,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
@@ -22,9 +21,8 @@ import {
   type AcademicStudyForm,
   type DegreeLevel,
 } from '@universe/core/constants/academic-groups';
-import { ACADEMIC_YEAR_PATTERN } from '@universe/core/constants/timetable';
 import type { CreateAcademicGroupRequest } from '@universe/core/types/academic-groups';
-import { Trim } from './decorators';
+import { IsAcademicYear, Trim } from './decorators';
 
 export class CreateAcademicGroupDto implements CreateAcademicGroupRequest {
   @ApiProperty({ description: 'Group code, e.g. CS-101', maxLength: 100 })
@@ -64,7 +62,7 @@ export class CreateAcademicGroupDto implements CreateAcademicGroupRequest {
   @Trim()
   @IsString()
   @IsNotEmpty()
-  @Matches(ACADEMIC_YEAR_PATTERN)
+  @IsAcademicYear()
   academicYear: string;
 
   @ApiPropertyOptional({ description: 'Subgroup names', type: [String] })
