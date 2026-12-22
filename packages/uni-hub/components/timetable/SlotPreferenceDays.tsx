@@ -1,5 +1,10 @@
 import React, { useId, useState } from 'react';
-import { PAIR_SCHEDULE, SLOT_PREFERENCE, type SlotPreference } from '@core/constants/timetable';
+import {
+  PAIR_SCHEDULE,
+  SLOT_PREFERENCE,
+  TIMETABLE_WEEKDAY,
+  type SlotPreference,
+} from '@core/constants/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { handleRovingKeyDown } from '@uni-hub/utils/rovingFocus';
 import { PAIR_NUMBERS } from '@uni-hub/utils/timetable';
@@ -27,7 +32,7 @@ export const SlotPreferenceDays: React.FC<SlotPreferenceViewProps> = ({
 }) => {
   const { formatMessage } = useLanguage();
   const baseId = useId();
-  const [weekday, setWeekday] = useState(1);
+  const [weekday, setWeekday] = useState<number>(TIMETABLE_WEEKDAY.MONDAY);
 
   return (
     <div className={styles.days}>
