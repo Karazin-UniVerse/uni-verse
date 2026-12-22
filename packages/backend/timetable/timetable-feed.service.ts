@@ -105,15 +105,15 @@ function toSubscriptionTokenResponse(
 }
 
 function resolveGroupCodes(
-  assignment: ScheduleEventRecord['teachingAssignment'] | null | undefined,
+  assignment: ScheduleEventRecord['teachingAssignment'],
 ): string[] {
   const groupCodes: string[] = [];
 
-  if (assignment?.group?.code) {
+  if (assignment.group?.code) {
     groupCodes.push(assignment.group.code);
   }
 
-  if (assignment?.stream?.groups) {
+  if (assignment.stream?.groups) {
     for (const group of assignment.stream.groups) {
       if (!groupCodes.includes(group.code)) {
         groupCodes.push(group.code);
@@ -142,7 +142,7 @@ export class TimetableFeedService {
       ...new Set(
         events.flatMap((event) =>
           event.teacherIdSnapshot &&
-          event.teacherIdSnapshot !== event.teachingAssignment?.teacherId
+          event.teacherIdSnapshot !== event.teachingAssignment.teacherId
             ? [event.teacherIdSnapshot]
             : [],
         ),
