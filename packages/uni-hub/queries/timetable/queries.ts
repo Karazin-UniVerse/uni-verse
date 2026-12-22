@@ -45,7 +45,7 @@ async function loadRescheduleRequests({
   status,
   page,
 }: Omit<RescheduleRequestsQueryParams, 'userId'>): Promise<RescheduleRequestPage> {
-  const query = { page, pageSize: DEFAULT_RESCHEDULE_PAGE_SIZE, ...(status && { status }) };
+  const query = { page, pageSize: DEFAULT_RESCHEDULE_PAGE_SIZE, status };
   const response = isAdmin
     ? await timetableApi.listRescheduleRequests(query)
     : await timetableApi.listMyRescheduleRequests(query);

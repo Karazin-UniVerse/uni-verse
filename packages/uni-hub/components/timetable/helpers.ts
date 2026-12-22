@@ -1,4 +1,4 @@
-import { DAYS_PER_WEEK, ISO_DATE_LENGTH, MS_PER_DAY } from '@core/constants/date';
+import { ISO_DATE_LENGTH } from '@core/constants/date';
 import {
   ADJUST_SLOT_ERROR,
   GENERATE_TIMETABLE_ERROR,
@@ -15,6 +15,7 @@ import type { ScheduledEvent, TeacherSlotPreference } from '@core/types/timetabl
 import {
   formatIsoDate,
   getEventSpan,
+  getTeachingWeekIndex,
   isPairNumber,
   moveWithinTeachingWeek,
   parseIsoDate,
@@ -266,7 +267,7 @@ export function getSourceWeekParity(
     return TIMETABLE_WEEK_PARITY.NUMERATOR;
   }
 
-  const week = Math.max(0, Math.floor((sourceMs - startMs) / (DAYS_PER_WEEK * MS_PER_DAY)));
+  const week = Math.max(0, getTeachingWeekIndex(startMs, sourceMs));
 
   return week % 2 === 0 ? TIMETABLE_WEEK_PARITY.NUMERATOR : TIMETABLE_WEEK_PARITY.DENOMINATOR;
 }
