@@ -102,6 +102,7 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
 
       if (rect.bottom < 0 || rect.top > window.innerHeight) {
         setTooltipPosition(null);
+
         return;
       }
 
