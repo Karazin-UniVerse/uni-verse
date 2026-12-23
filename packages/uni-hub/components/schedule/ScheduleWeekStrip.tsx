@@ -1,8 +1,8 @@
 import React from 'react';
-import { useToday } from '@uni-hub/hooks/useToday';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { formatScheduleDate, getWeekDays, isSameDay } from './helpers';
 import { ScheduleTypeDots } from './ScheduleTypeDots';
+import { useScheduleToday } from './useScheduleToday';
 import styles from './ScheduleView.module.scss';
 
 import type { ScheduleWeekStripProps } from './ScheduleView.types';
@@ -15,7 +15,7 @@ export const ScheduleWeekStrip: React.FC<ScheduleWeekStripProps> = ({
   locale,
 }) => {
   const { formatMessage } = useLanguage();
-  const today = useToday();
+  const today = useScheduleToday();
 
   return (
     <div className={styles.weekStrip}>

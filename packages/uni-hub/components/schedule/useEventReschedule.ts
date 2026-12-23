@@ -1,27 +1,30 @@
 import { useCallback, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { RESPONSE_CODES } from '@core/constants/response-codes';
-import { RESCHEDULE_SCOPE } from '@core/constants/timetable';
+import { RESCHEDULE_REQUEST_ERROR, RESCHEDULE_SCOPE } from '@core/constants/timetable';
 import type { ReschedulePreviewResponse, RescheduleProposalInput } from '@core/types/timetable';
 import { useToast } from '@una';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import type { TranslationKey } from '@uni-hub/i18n/translations';
 import {
   invalidateMySchedule,
   invalidateRescheduleRequests,
 } from '@uni-hub/queries/timetable/cache';
 import { timetableApi } from '@uni-hub/services/api.timetable';
 import { hasHttpStatus } from '@uni-hub/utils/httpErrors';
-import { formatKyivIsoDate, getPairNumber } from './helpers';
+import { formatKyivIsoDate, getPairNumber, parseLocalDate } from './helpers';
 
 import type { RescheduleFormValues, ScheduleEvent } from './ScheduleView.types';
 
 const INVALID_PROPOSAL_PATTERN =
   /Invalid rescheduling proposal|STARTED_EVENT|OUTSIDE_CALENDAR|INVALID_TARGET|NO_CHANGE/;
 
-function getRescheduleErrorKey(
-  failure: unknown,
-): 'schedule.rescheduleConflict' | 'schedule.rescheduleInvalid' | 'schedule.rescheduleError' {
+function getRescheduleErrorKey(failure: unknown): TranslationKey {
   const message = failure instanceof Error ? failure.message : '';
+
+  if (message.includes(RESCHEDULE_REQUEST_ERROR.ALREADY_PENDING)) {
+    return 'schedule.reschedulePending';
+  }
 
   if (hasHttpStatus(failure, RESPONSE_CODES.CONFLICT)) {
     return 'schedule.rescheduleConflict';
@@ -182,9 +185,7 @@ export function useEventReschedule({
       const moved = data.changes.find((change) => change.eventId === reschedulingEvent.id);
 
       if (moved) {
-        const [year, month, day] = moved.newDate.split('-').map(Number);
-
-        onNavigateDate(new Date(year, month - 1, day));
+        onNavigateDate(parseLocalDate(moved.newDate));
       }
 
       toast.success(formatMessage('schedule.rescheduleSuccess'));

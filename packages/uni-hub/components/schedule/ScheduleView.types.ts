@@ -13,6 +13,8 @@ export interface ScheduleEvent {
   teacherName?: string;
   groupCodes?: string[];
   pairSpan?: number;
+  canEditMeetingUrl?: boolean;
+  canReschedule?: boolean;
 }
 
 export type ScheduleViewMode = 'day' | 'week' | 'month';
@@ -26,7 +28,6 @@ export interface ScheduleToolbarProps {
 
 export interface ScheduleEventActions {
   getTypeName: (type: ScheduleEventType) => string;
-  isTeacher?: boolean;
   onEditMeetingUrl?: (event: ScheduleEvent) => void;
   onReschedule?: (event: ScheduleEvent) => void;
 }

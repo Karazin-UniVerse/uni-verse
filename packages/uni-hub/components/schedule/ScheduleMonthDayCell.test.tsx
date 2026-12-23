@@ -59,6 +59,7 @@ describe('ScheduleMonthDayCell', () => {
     expect(screen.getByText('Class 2')).toBeInTheDocument();
     expect(screen.getByText('Class 3')).toBeInTheDocument();
     expect(screen.getByText('+2 ще')).toBeInTheDocument();
+    expect(screen.getByRole('button')).toHaveAccessibleName(/занять: 5\..*Class 1.*Class 5/);
   });
 
   it('should apply outMonth class when inMonth is false', () => {

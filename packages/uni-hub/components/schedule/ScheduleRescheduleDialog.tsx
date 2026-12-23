@@ -7,15 +7,11 @@ import {
   type RescheduleScope,
 } from '@core/constants/timetable';
 import type { ReschedulePreviewResponse } from '@core/types/timetable';
-import { useToday } from '@uni-hub/hooks/useToday';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { toLocalDateKey } from '@uni-hub/utils/gamification';
 import { buildPairOptions, formatDateLabel } from '@uni-hub/utils/timetable';
-import {
-  formatKyivIsoDate,
-  formatScheduleDate,
-  formatScheduleTime,
-  handleRadioGroupKeyDown,
-} from './helpers';
+import { formatScheduleDate, formatScheduleTime, handleRadioGroupKeyDown } from './helpers';
+import { useScheduleToday } from './useScheduleToday';
 import dialog from '../timetable/dialog.module.scss';
 
 import type { RescheduleFormValues, ScheduleEvent } from './ScheduleView.types';
@@ -48,7 +44,7 @@ export const ScheduleRescheduleDialog: React.FC<ScheduleRescheduleDialogProps> =
   onSubmit,
   onClose,
 }) => {
-  const today = useToday();
+  const today = useScheduleToday();
   const { formatMessage } = useLanguage();
   const formId = useId();
   const pairOptions = buildPairOptions(formatMessage);
@@ -121,7 +117,7 @@ export const ScheduleRescheduleDialog: React.FC<ScheduleRescheduleDialogProps> =
                 id={`${formId}-date`}
                 type="date"
                 required
-                min={today ? formatKyivIsoDate(today) : undefined}
+                min={today ? toLocalDateKey(today) : undefined}
                 value={values.newDate}
                 disabled={isSaving}
                 onChange={(changeEvent) => onChange({ newDate: changeEvent.target.value })}

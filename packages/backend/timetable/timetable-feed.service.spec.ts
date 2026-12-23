@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { TeachingType } from '@universe/database';
+import { Role, TeachingType } from '@universe/database';
 import type { PrismaService } from '../prisma/prisma.service';
 import { TimetableFeedService } from './timetable-feed.service';
 
@@ -87,6 +87,7 @@ describe('TimetableFeedService', () => {
           id: true,
           academicGroupId: true,
           academicSubgroupId: true,
+          roles: true,
         },
       });
       expect(mockPrisma.timetableEvent.findMany).toHaveBeenCalledWith(
@@ -129,6 +130,69 @@ describe('TimetableFeedService', () => {
         }),
       ]);
     });
+
+    it.each([
+      {
+        viewer: 'the class teacher',
+        user: { id: 'teacher-1', roles: [Role.INSTRUCTOR] },
+        permissions: { canEditMeetingUrl: true, canReschedule: true },
+      },
+      {
+        viewer: 'an instructor who only attends the class',
+        user: { id: 'teacher-2', roles: [Role.INSTRUCTOR] },
+        permissions: { canEditMeetingUrl: false, canReschedule: false },
+      },
+      {
+        viewer: 'an admin',
+        user: { id: 'admin-1', roles: [Role.ADMIN] },
+        permissions: { canEditMeetingUrl: true, canReschedule: true },
+      },
+      {
+        viewer: 'the published teacher after a reassignment',
+        user: { id: 'teacher-old', roles: [Role.INSTRUCTOR] },
+        teacherIdSnapshot: 'teacher-old',
+        permissions: { canEditMeetingUrl: false, canReschedule: true },
+      },
+    ])(
+      'tells $viewer what they may change',
+      async ({ user, permissions, teacherIdSnapshot = 'teacher-1' }) => {
+        mockPrisma.user.findUnique.mockResolvedValue({
+          ...user,
+          academicGroupId: 'group-1',
+          academicSubgroupId: null,
+        });
+        mockPrisma.semesterCalendar.findMany.mockResolvedValueOnce([
+          { id: 'cal-1', startDate: new Date(), teachingWeeks: 16 },
+        ]);
+        mockPrisma.user.findMany.mockResolvedValue([]);
+        mockPrisma.timetableEvent.findMany.mockResolvedValue([
+          {
+            id: 'evt-1',
+            teachingAssignmentId: 'assign-1',
+            stableKey: 'assign-1:2026-09-07:1',
+            date: new Date('2026-09-07'),
+            pair: 1,
+            pairSpan: 1,
+            meetingUrlOverride: null,
+            disciplineTitleSnapshot: 'Calculus',
+            teachingTypeSnapshot: TeachingType.LECTURE,
+            teacherIdSnapshot,
+            isCancelled: false,
+            teachingAssignment: {
+              teacherId: 'teacher-1',
+              meetingUrl: null,
+              teacher: { name: 'Dr. Smith' },
+              group: { code: 'CS-101' },
+              stream: null,
+            },
+          },
+        ]);
+
+        const events = await service.getMyScheduleEvents(user.id);
+
+        expect(events).toEqual([expect.objectContaining(permissions)]);
+      },
+    );
 
     it('scopes feed to the active semester over past and future published semesters', async () => {
       const now = Date.now();

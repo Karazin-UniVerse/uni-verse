@@ -19,15 +19,25 @@ export const ScheduleMonthDayCell: React.FC<ScheduleMonthDayCellProps> = ({
   const { formatMessage } = useLanguage();
   const groups = inMonth ? groupDayEvents(events) : [];
   const hiddenCount = groups.length - VISIBLE_ROWS;
+  const labelValues = {
+    date: formatScheduleDate(day, { day: 'numeric', month: 'long' }, locale),
+    count: inMonth ? events.length : 0,
+  };
 
   return (
     <button
       type="button"
       className={`${styles.monthCell} ${inMonth ? '' : styles.outMonth} ${isToday ? styles.today : ''}`}
-      aria-label={formatMessage('schedule.dayCellLabel', {
-        date: formatScheduleDate(day, { day: 'numeric', month: 'long' }, locale),
-        count: inMonth ? events.length : 0,
-      })}
+      aria-label={
+        groups.length > 0
+          ? formatMessage('schedule.dayCellEventsLabel', {
+              ...labelValues,
+              events: groups
+                .map((group) => `${formatScheduleTime(group.start, locale)} ${group.title}`)
+                .join(', '),
+            })
+          : formatMessage('schedule.dayCellLabel', labelValues)
+      }
       onClick={onSelect}
     >
       <span className={styles.monthCellHead}>

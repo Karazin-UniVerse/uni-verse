@@ -2,19 +2,27 @@
 
 import React, { useCallback, useMemo, useState } from 'react';
 import { BREAKPOINTS } from '@core/constants/breakpoints';
+import { MS_PER_MINUTE } from '@core/constants/date';
 import { ROLE } from '@core/constants/roles';
 import type { ScheduleEventType } from '@core/types';
 import { Button } from '@una';
 import { useCurrentUser } from '@uni-hub/hooks/useCurrentUser';
 import { useMediaQuery } from '@uni-hub/hooks/useMediaQuery';
 import { useMySchedule } from '@uni-hub/hooks/useMySchedule';
-import { useToday } from '@uni-hub/hooks/useToday';
+import { useNow } from '@uni-hub/hooks/useNow';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { toLocalDateKey } from '@uni-hub/utils/gamification';
 import { getTeachingTypeLabelKey } from '@uni-hub/utils/timetable';
 import { RescheduleRequests } from '../timetable/RescheduleRequests';
 import { TeacherSlotPreferences } from '../timetable/TeacherSlotPreferences';
-import { exportToICS, getMonthGridDays, getScheduleWeekdays, indexScheduleEvents } from './helpers';
+import {
+  disableStartedReschedule,
+  exportToICS,
+  getMonthGridDays,
+  getScheduleWeekdays,
+  indexScheduleEvents,
+  toTeachingDay,
+} from './helpers';
 import { ScheduleDialogs } from './ScheduleDialogs';
 import { ScheduleLegend } from './ScheduleLegend';
 import { ScheduleToolbar } from './ScheduleToolbar';
@@ -22,6 +30,7 @@ import { ScheduleViewBody } from './ScheduleViewBody';
 import { useEventReschedule } from './useEventReschedule';
 import { useMeetingUrlEditor } from './useMeetingUrlEditor';
 import { useScheduleSubscription } from './useScheduleSubscription';
+import { useScheduleToday } from './useScheduleToday';
 import styles from './ScheduleView.module.scss';
 
 import type { ScheduleEvent, ScheduleViewMode } from './ScheduleView.types';
@@ -30,15 +39,20 @@ export const ScheduleView: React.FC = () => {
   const isMobile = useMediaQuery('less', BREAKPOINTS.md);
   const { localeTag, formatMessage } = useLanguage();
   const { roles } = useCurrentUser();
-  const today = useToday();
+  const today = useScheduleToday();
   const isAdmin = roles.includes(ROLE.ADMIN);
   const isInstructor = roles.includes(ROLE.INSTRUCTOR);
   const canManageSchedule = isInstructor || isAdmin;
-  const { events, isError: hasLoadError, isLoading, refetch } = useMySchedule();
+  const { events, isError, isLoadFailed, isLoading, refetch } = useMySchedule();
   const [selectedViewMode, setSelectedViewMode] = useState<ScheduleViewMode | null>(null);
   const viewMode = selectedViewMode ?? (isMobile ? 'day' : 'month');
   const [chosenDate, setChosenDate] = useState<Date | null>(null);
-  const selectedDate = chosenDate ?? today;
+  const selectedDate = useMemo(() => {
+    const date = chosenDate ?? today;
+
+    return date && toTeachingDay(date);
+  }, [chosenDate, today]);
+  const now = useNow(MS_PER_MINUTE);
 
   const subscription = useScheduleSubscription();
   const meetingEditor = useMeetingUrlEditor();
@@ -49,7 +63,10 @@ export const ScheduleView: React.FC = () => {
     [formatMessage],
   );
   const weekdays = useMemo(() => getScheduleWeekdays(localeTag), [localeTag]);
-  const eventsByDate = useMemo(() => indexScheduleEvents(events), [events]);
+  const eventsByDate = useMemo(
+    () => indexScheduleEvents(disableStartedReschedule(events, now)),
+    [events, now],
+  );
   const getEventsForDate = useCallback(
     (date: Date): ScheduleEvent[] => eventsByDate.get(toLocalDateKey(date)) ?? [],
     [eventsByDate],
@@ -63,7 +80,7 @@ export const ScheduleView: React.FC = () => {
 
   return (
     <div className={styles.root}>
-      {hasLoadError && events.length > 0 && (
+      {isError && !isLoadFailed && (
         <div className={styles.errorBanner} role="alert">
           <span>{formatMessage('schedule.loadError')}</span>
           <Button type="button" variant="secondary" size="small" onClick={() => void refetch()}>
@@ -86,9 +103,8 @@ export const ScheduleView: React.FC = () => {
         <ScheduleViewBody
           viewMode={viewMode}
           selectedDate={selectedDate}
-          hasLoadError={hasLoadError}
+          isLoadFailed={isLoadFailed}
           isLoading={isLoading}
-          hasEvents={events.length > 0}
           isCompact={isMobile}
           locale={localeTag}
           weekdays={weekdays}
@@ -98,9 +114,8 @@ export const ScheduleView: React.FC = () => {
           onSelectDayMode={handleSelectDayMode}
           getEventsForDate={getEventsForDate}
           getTypeName={getTypeName}
-          isTeacher={canManageSchedule}
-          onEditMeetingUrl={canManageSchedule ? meetingEditor.openEditor : undefined}
-          onReschedule={canManageSchedule ? reschedule.startReschedule : undefined}
+          onEditMeetingUrl={meetingEditor.openEditor}
+          onReschedule={reschedule.startReschedule}
         />
       </div>
 

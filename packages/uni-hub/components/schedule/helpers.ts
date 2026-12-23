@@ -1,10 +1,11 @@
 import type React from 'react';
-import { DAYS_PER_WEEK } from '@core/constants/date';
+import { DAYS_PER_WEEK, SUNDAY } from '@core/constants/date';
 import {
   ICS_DEFAULT_CALENDAR_NAME,
   LAST_PAIR,
   PAIR_SCHEDULE,
   TIMETABLE_TIME_ZONE,
+  TIMETABLE_WEEKDAY,
   type PairNumber,
 } from '@core/constants/timetable';
 import type { IcsCalendarEvent } from '@core/types/timetable';
@@ -35,6 +36,13 @@ export const startOfWeek = (date: Date): Date => {
 
   return dateCopy;
 };
+
+/** The schedule has no Sundays, so a Sunday stands for the Monday after it. */
+export const toTeachingDay = (date: Date): Date =>
+  date.getDay() === SUNDAY ? addDays(date, 1) : date;
+
+export const getPreviousTeachingDay = (date: Date): Date =>
+  addDays(date, date.getDay() === TIMETABLE_WEEKDAY.MONDAY ? -2 : -1);
 
 /** Monday to Saturday of the week that contains the date; Sunday classes are forbidden (SUNDAY_CLASS_FORBIDDEN). */
 export const getWeekDays = (date: Date): Date[] => {
@@ -74,6 +82,13 @@ const kyivDateFormatter = new Intl.DateTimeFormat('en-CA', {
 
 export function formatKyivIsoDate(date: Date): string {
   return kyivDateFormatter.format(date);
+}
+
+/** Local midnight of an ISO date; `new Date(isoDate)` would read it as UTC and could shift the day. */
+export function parseLocalDate(isoDate: string): Date {
+  const [year, month, day] = isoDate.split('-').map(Number);
+
+  return new Date(year, month - 1, day);
 }
 
 /** The bell-schedule pair an event belongs to: the first pair that has not ended at its start. */
@@ -141,6 +156,12 @@ export const groupDayEvents = (events: ScheduleEvent[]): ScheduleEventGroup[] =>
 
   return [...groups.values()].sort((left, right) => left.start.getTime() - right.start.getTime());
 };
+
+/** The backend refuses to move a class that has started, so the action is not offered for it. */
+export const disableStartedReschedule = (events: ScheduleEvent[], now: number): ScheduleEvent[] =>
+  events.map((event) =>
+    event.start.getTime() <= now ? { ...event, canReschedule: false } : event,
+  );
 
 export function indexScheduleEvents(events: ScheduleEvent[]): Map<string, ScheduleEvent[]> {
   const byDate = new Map<string, ScheduleEvent[]>();

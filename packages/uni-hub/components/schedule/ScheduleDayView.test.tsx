@@ -84,6 +84,15 @@ describe('ScheduleDayView', () => {
     expect(onSelectDate).toHaveBeenCalledWith(new Date(2026, 4, 14, 10, 0));
   });
 
+  it('goes from Monday back to Saturday', async () => {
+    const onSelectDate = vi.fn();
+
+    renderComponent({ selectedDate: new Date(2026, 4, 18), onSelectDate });
+    await userEvent.click(screen.getByRole('button', { name: /попередній день/i }));
+
+    expect(onSelectDate).toHaveBeenCalledWith(new Date(2026, 4, 16));
+  });
+
   it('should call onSelectDate with next day when next button is clicked', async () => {
     const user = userEvent.setup();
     const onSelectDate = vi.fn();

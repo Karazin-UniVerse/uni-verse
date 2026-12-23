@@ -11,9 +11,8 @@ import type { ScheduleEvent, ScheduleEventActions, ScheduleViewMode } from './Sc
 type ScheduleViewBodyProps = ScheduleEventActions & {
   viewMode: ScheduleViewMode;
   selectedDate: Date | null;
-  hasLoadError: boolean;
+  isLoadFailed: boolean;
   isLoading: boolean;
-  hasEvents: boolean;
   isCompact: boolean;
   locale: string;
   weekdays: string[];
@@ -27,9 +26,8 @@ type ScheduleViewBodyProps = ScheduleEventActions & {
 export const ScheduleViewBody: React.FC<ScheduleViewBodyProps> = ({
   viewMode,
   selectedDate,
-  hasLoadError,
+  isLoadFailed,
   isLoading,
-  hasEvents,
   isCompact,
   locale,
   weekdays,
@@ -39,13 +37,12 @@ export const ScheduleViewBody: React.FC<ScheduleViewBodyProps> = ({
   onSelectDayMode,
   getEventsForDate,
   getTypeName,
-  isTeacher,
   onEditMeetingUrl,
   onReschedule,
 }) => {
   const { formatMessage } = useLanguage();
 
-  if (hasLoadError && !hasEvents) {
+  if (isLoadFailed) {
     return (
       <div className={styles.loadState} role="alert">
         <p>{formatMessage('schedule.loadError')}</p>
@@ -75,7 +72,6 @@ export const ScheduleViewBody: React.FC<ScheduleViewBodyProps> = ({
     locale,
     isCompact,
     getTypeName,
-    isTeacher,
     onEditMeetingUrl,
     onReschedule,
   };

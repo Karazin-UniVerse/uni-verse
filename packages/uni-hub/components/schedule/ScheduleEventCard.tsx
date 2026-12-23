@@ -11,15 +11,14 @@ import type { ScheduleEventCardProps } from './ScheduleView.types';
 export const ScheduleEventCard: React.FC<ScheduleEventCardProps> = ({
   event,
   getTypeName,
-  isTeacher,
   onEditMeetingUrl,
   onReschedule,
   isDense = false,
 }) => {
   const { formatMessage } = useLanguage();
   const hasSafeMeetingUrl = isSafeMeetingUrl(event.meetingUrl);
-  const canEditMeetingUrl = Boolean(isTeacher && onEditMeetingUrl && event.teachingAssignmentId);
-  const canReschedule = Boolean(onReschedule && event.teachingAssignmentId);
+  const canEditMeetingUrl = Boolean(event.canEditMeetingUrl && onEditMeetingUrl);
+  const canReschedule = Boolean(event.canReschedule && onReschedule);
   const place = event.location || (hasSafeMeetingUrl ? formatMessage('schedule.online') : '');
   const meta = (
     isDense ? [place] : [event.teacherName, event.groupCodes?.join(', '), place]

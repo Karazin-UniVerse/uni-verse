@@ -14,7 +14,6 @@ export const ScheduleWeekDayCard: React.FC<ScheduleWeekDayCardProps> = ({
   isToday,
   locale,
   getTypeName,
-  isTeacher,
   onEditMeetingUrl,
   onReschedule,
 }) => {
@@ -37,9 +36,6 @@ export const ScheduleWeekDayCard: React.FC<ScheduleWeekDayCardProps> = ({
         <ul className={styles.dayRows}>
           {events.map((event) => {
             const hasSafeMeetingUrl = isSafeMeetingUrl(event.meetingUrl);
-            const canEditMeetingUrl = Boolean(
-              isTeacher && onEditMeetingUrl && event.teachingAssignmentId,
-            );
             const place =
               event.location || (hasSafeMeetingUrl ? formatMessage('schedule.online') : '');
 
@@ -64,7 +60,7 @@ export const ScheduleWeekDayCard: React.FC<ScheduleWeekDayCardProps> = ({
                     <Video size={16} aria-hidden="true" />
                   </a>
                 )}
-                {canEditMeetingUrl && onEditMeetingUrl && (
+                {event.canEditMeetingUrl && onEditMeetingUrl && (
                   <button
                     type="button"
                     className={styles.rowAction}
@@ -74,7 +70,7 @@ export const ScheduleWeekDayCard: React.FC<ScheduleWeekDayCardProps> = ({
                     {formatMessage('schedule.editMeetingUrl')}
                   </button>
                 )}
-                {onReschedule && event.teachingAssignmentId && (
+                {event.canReschedule && onReschedule && (
                   <button
                     type="button"
                     className={styles.rowAction}

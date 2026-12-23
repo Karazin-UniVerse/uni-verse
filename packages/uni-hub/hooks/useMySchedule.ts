@@ -6,6 +6,7 @@ import type { IcsCalendarEvent } from '@core/types/timetable';
 import { getPairInstants } from '@core/utils/timetable/calendar';
 import type { ScheduleEvent } from '@uni-hub/components/schedule/ScheduleView.types';
 import { useCurrentUser } from '@uni-hub/hooks/useCurrentUser';
+import { hasLoadFailed } from '@uni-hub/queries/load-state';
 import { myScheduleEventsQueryOptions } from '@uni-hub/queries/timetable/queries';
 import { isKnownTeachingType, normalizeTeachingType } from '@uni-hub/utils/timetable';
 
@@ -13,6 +14,7 @@ export interface UseMyScheduleResult {
   events: ScheduleEvent[];
   isLoading: boolean;
   isError: boolean;
+  isLoadFailed: boolean;
   refetch: () => Promise<QueryObserverResult<ScheduleEvent[], Error>>;
 }
 
@@ -67,6 +69,8 @@ function mapScheduleEvents(rawEvents: IcsCalendarEvent[]): ScheduleEvent[] {
       teacherName: event.teacherName,
       groupCodes: event.groupCodes,
       pairSpan: span,
+      canEditMeetingUrl: event.canEditMeetingUrl,
+      canReschedule: event.canReschedule,
     });
   }
 
@@ -81,6 +85,7 @@ export function useMySchedule(): UseMyScheduleResult {
     events: query.data ?? [],
     isLoading: query.isLoading,
     isError: query.isError,
+    isLoadFailed: hasLoadFailed(query),
     refetch: query.refetch,
   };
 }

@@ -81,11 +81,15 @@ export const ScheduleMeetingDialog: React.FC<ScheduleMeetingDialogProps> = ({
               })}
             </span>
           </div>
+          <p id={`${formId}-scope`} className={dialog.hint}>
+            {formatMessage('schedule.meetingUrlScopeHint')}
+          </p>
           <label className={dialog.field} htmlFor={`${formId}-url`}>
             {formatMessage('schedule.meetingUrlLabel')}
             <TextInput
               id={`${formId}-url`}
               type="url"
+              aria-describedby={`${formId}-scope`}
               value={url}
               disabled={isSaving}
               onChange={(changeEvent) => onUrlChange(changeEvent.target.value)}

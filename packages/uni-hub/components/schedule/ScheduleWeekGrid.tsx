@@ -1,10 +1,10 @@
 import React from 'react';
 import { PAIR_SCHEDULE } from '@core/constants/timetable';
-import { useToday } from '@uni-hub/hooks/useToday';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { PAIR_NUMBERS } from '@uni-hub/utils/timetable';
 import { formatScheduleDate, getEventPairs, getPairSlotEvents, isSameDay } from './helpers';
 import { ScheduleEventCard } from './ScheduleEventCard';
+import { useScheduleToday } from './useScheduleToday';
 import styles from './ScheduleView.module.scss';
 
 import type { ScheduleWeekGridProps } from './ScheduleView.types';
@@ -20,7 +20,7 @@ export const ScheduleWeekGrid: React.FC<ScheduleWeekGridProps> = ({
   ...actions
 }) => {
   const { formatMessage } = useLanguage();
-  const today = useToday();
+  const today = useScheduleToday();
   const eventsByDay = days.map((day) => getEventsForDate(day));
   const lastPair = Math.max(
     MIN_VISIBLE_PAIRS,

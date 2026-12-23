@@ -1,7 +1,6 @@
 import React from 'react';
 import { Empty } from '@una';
 import { PAIR_SCHEDULE } from '@core/constants/timetable';
-import { useToday } from '@uni-hub/hooks/useToday';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { PAIR_NUMBERS } from '@uni-hub/utils/timetable';
 import {
@@ -10,11 +9,13 @@ import {
   formatScheduleTime,
   getDaySummary,
   getPairSlotEvents,
+  getPreviousTeachingDay,
 } from './helpers';
 import { ScheduleDotCalendar } from './ScheduleDotCalendar';
 import { ScheduleEventCard } from './ScheduleEventCard';
 import { ScheduleNav } from './ScheduleNav';
 import { ScheduleWeekStrip } from './ScheduleWeekStrip';
+import { useScheduleToday } from './useScheduleToday';
 import styles from './ScheduleView.module.scss';
 
 import type { ScheduleDayViewProps } from './ScheduleView.types';
@@ -29,7 +30,7 @@ export const ScheduleDayView: React.FC<ScheduleDayViewProps> = ({
   ...actions
 }) => {
   const { formatMessage } = useLanguage();
-  const today = useToday();
+  const today = useScheduleToday();
   const events = getEventsForDate(selectedDate);
   const { lastPair, occupiedPairs, earliestStart, latestEnd } = getDaySummary(events);
   const pairs = PAIR_NUMBERS.filter((pair) => pair <= lastPair);
@@ -105,7 +106,7 @@ export const ScheduleDayView: React.FC<ScheduleDayViewProps> = ({
         })}
         prevLabel={formatMessage('schedule.prevDay')}
         nextLabel={formatMessage('schedule.nextDay')}
-        onPrev={() => onSelectDate(addDays(selectedDate, -1))}
+        onPrev={() => onSelectDate(getPreviousTeachingDay(selectedDate))}
         onNext={() => onSelectDate(addDays(selectedDate, 1))}
         onToday={() => onSelectDate(today ?? new Date())}
       />

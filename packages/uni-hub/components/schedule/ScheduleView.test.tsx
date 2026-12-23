@@ -53,6 +53,9 @@ describe('ScheduleView component', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    // An early Wednesday: a teaching day on which no class has started yet, whenever the suite runs.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 11, 5));
     const actualSchedule = await vi.importActual<typeof import('@uni-hub/hooks/useMySchedule')>(
       '@uni-hub/hooks/useMySchedule',
     );
@@ -87,6 +90,7 @@ describe('ScheduleView component', () => {
       vi.mocked(useMySchedule).mockReturnValue({
         events,
         isError: false,
+        isLoadFailed: false,
         isLoading: false,
         refetch: vi.fn(),
       });
@@ -102,11 +106,11 @@ describe('ScheduleView component', () => {
   it('should refresh every occurrence after changing the assignment meeting link', async () => {
     vi.mocked(useCurrentUser).mockReturnValue({ userId: 'instructor', roles: ['INSTRUCTOR'] });
     vi.mocked(useMediaQuery).mockReturnValue(true);
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 10, 11, 12));
     const event = {
       id: 'one',
       teachingAssignmentId: 'assignment',
+      canEditMeetingUrl: true,
+      canReschedule: true,
       disciplineTitle: 'Algorithms',
       teachingType: 'LECTURE' as const,
       date: '2026-11-11',
@@ -164,13 +168,12 @@ describe('ScheduleView component', () => {
   ])('reschedules an admin event and reports conflicts (%o)', async ({ fails, week }) => {
     vi.mocked(useCurrentUser).mockReturnValue({ userId: 'admin', roles: ['ADMIN'] });
     vi.mocked(useMediaQuery).mockReturnValue(true);
-    // A Wednesday, so the class is in the Monday-Saturday week view whatever day the suite runs.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 10, 11, 12));
     const todayIso = toLocalIsoDate(new Date());
     const initialEvent = {
       id: 'event-1',
       teachingAssignmentId: 'assignment-1',
+      canEditMeetingUrl: true,
+      canReschedule: true,
       disciplineTitle: 'Algorithms',
       teachingType: 'LECTURE' as const,
       date: todayIso,
@@ -283,6 +286,8 @@ describe('ScheduleView component', () => {
         {
           id: 'event-1',
           teachingAssignmentId: 'assignment-1',
+          canEditMeetingUrl: true,
+          canReschedule: true,
           disciplineTitle: 'Calculus',
           teachingType: 'LECTURE' as const,
           date: todayIso,
@@ -380,6 +385,8 @@ describe('ScheduleView component', () => {
         {
           id: 'event-1',
           teachingAssignmentId: 'assignment-1',
+          canEditMeetingUrl: true,
+          canReschedule: true,
           disciplineTitle: 'Algorithms',
           teachingType: 'LECTURE' as const,
           date: todayIso,
@@ -412,15 +419,15 @@ describe('ScheduleView component', () => {
   it('offers rescheduling on the event card, not inside the meeting link dialog', async () => {
     signInAsInstructor();
     vi.mocked(useMediaQuery).mockReturnValue(true);
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 10, 11, 12));
-    const start = new Date();
+    const start = new Date(2026, 10, 11, 10, 10);
     const user = userEvent.setup();
 
     renderScheduleView([
       {
         id: 'event-1',
         teachingAssignmentId: 'assignment-1',
+        canEditMeetingUrl: true,
+        canReschedule: true,
         title: 'Algorithms',
         start,
         end: start,
@@ -438,6 +445,91 @@ describe('ScheduleView component', () => {
     expect(
       within(screen.getByRole('dialog')).queryByRole('button', { name: /Перенести/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it('does not offer rescheduling once the class has started', () => {
+    signInAsInstructor();
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    vi.setSystemTime(new Date(2026, 10, 11, 12));
+    const start = new Date(2026, 10, 11, 10, 10);
+
+    renderScheduleView([
+      {
+        id: 'event-1',
+        teachingAssignmentId: 'assignment-1',
+        canEditMeetingUrl: true,
+        canReschedule: true,
+        title: 'Algorithms',
+        start,
+        end: start,
+        type: 'lecture',
+        location: 'Online',
+      },
+    ]);
+
+    expect(screen.queryByRole('button', { name: /^Перенести заняття/ })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Редагувати посилання на пару/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('explains that a reschedule request for the class is already pending', async () => {
+    signInAsInstructor();
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    const start = new Date(2026, 10, 11, 10, 10);
+
+    vi.spyOn(timetableApi, 'previewReschedule').mockResolvedValue({ data: { changes: [] } });
+    vi.spyOn(timetableApi, 'createRescheduleRequest').mockRejectedValue(
+      new Error('A pending rescheduling request already exists for this event (HTTP 409)'),
+    );
+    const user = userEvent.setup();
+
+    renderScheduleView([
+      {
+        id: 'event-1',
+        teachingAssignmentId: 'assignment-1',
+        canReschedule: true,
+        title: 'Algorithms',
+        start,
+        end: start,
+        type: 'lecture',
+        location: 'Online',
+      },
+    ]);
+    await user.click(screen.getByRole('button', { name: /^Перенести заняття:/ }));
+
+    const dialog = screen.getByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText('Причина'), 'Makeup');
+    await user.click(within(dialog).getByRole('button', { name: 'Переглянути зміни' }));
+    await user.click(
+      await within(dialog).findByRole('button', { name: 'Підтвердити перенесення' }),
+    );
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('вже очікує погодження');
+  });
+
+  it('opens on Monday when today is a Sunday', () => {
+    vi.mocked(useMediaQuery).mockReturnValue(true);
+    vi.setSystemTime(new Date(2026, 10, 15, 12));
+
+    renderScheduleView();
+
+    expect(screen.getByRole('button', { pressed: true })).toHaveAccessibleName(/16/);
+  });
+
+  it('keeps an empty schedule on screen when a background refetch fails', () => {
+    vi.mocked(useMySchedule).mockReturnValue({
+      events: [],
+      isError: true,
+      isLoadFailed: false,
+      isLoading: false,
+      refetch: vi.fn(),
+    });
+    renderScheduleView();
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /наступний місяць/i })).toBeInTheDocument();
   });
 
   it('does not offer rescheduling or link editing to students', () => {
@@ -686,6 +778,8 @@ describe('ScheduleView component', () => {
         type: 'lecture',
         location: 'Дистанційно',
         teachingAssignmentId: 'assign-1',
+        canEditMeetingUrl: true,
+        canReschedule: true,
       },
     ];
     const user = userEvent.setup();
@@ -739,6 +833,8 @@ describe('ScheduleView component', () => {
         location: 'Дистанційно',
         meetingUrl: 'https://zoom.us/j/999999',
         teachingAssignmentId: 'assign-1',
+        canEditMeetingUrl: true,
+        canReschedule: true,
       },
     ];
     const user = userEvent.setup();
@@ -778,6 +874,8 @@ describe('ScheduleView component', () => {
         type: 'lecture',
         location: 'Дистанційно',
         teachingAssignmentId: 'assign-2',
+        canEditMeetingUrl: true,
+        canReschedule: true,
       },
     ];
     const user = userEvent.setup();
@@ -848,6 +946,8 @@ describe('ScheduleView component', () => {
         type: 'lecture',
         location: 'Дистанційно',
         teachingAssignmentId: 'assign-fail',
+        canEditMeetingUrl: true,
+        canReschedule: true,
       },
     ];
     const user = userEvent.setup();
@@ -969,8 +1069,6 @@ describe('ScheduleView component', () => {
   it('hides stale reschedule preview whenever a form field changes', async () => {
     vi.mocked(useCurrentUser).mockReturnValue({ userId: 'admin', roles: [ROLE.ADMIN] });
     vi.mocked(useMediaQuery).mockReturnValue(true);
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 10, 11, 12));
     const todayIso = toLocalIsoDate(new Date());
 
     vi.spyOn(timetableApi, 'getMyScheduleEvents').mockResolvedValue({
@@ -978,6 +1076,8 @@ describe('ScheduleView component', () => {
         {
           id: 'event-1',
           teachingAssignmentId: 'assignment-1',
+          canEditMeetingUrl: true,
+          canReschedule: true,
           disciplineTitle: 'Algorithms',
           teachingType: 'LECTURE' as const,
           date: todayIso,

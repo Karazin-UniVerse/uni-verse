@@ -1,11 +1,11 @@
 import React from 'react';
-import { useToday } from '@uni-hub/hooks/useToday';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { formatScheduleDate, isSameDay } from './helpers';
 import { ScheduleDayEvents } from './ScheduleDayEvents';
 import { ScheduleDotCalendar } from './ScheduleDotCalendar';
 import { ScheduleMonthDayCell } from './ScheduleMonthDayCell';
 import { ScheduleNav } from './ScheduleNav';
+import { useScheduleToday } from './useScheduleToday';
 import styles from './ScheduleView.module.scss';
 
 import type { ScheduleMonthViewProps } from './ScheduleView.types';
@@ -19,14 +19,13 @@ export const ScheduleMonthView: React.FC<ScheduleMonthViewProps> = ({
   weekdays,
   monthDays,
   getTypeName,
-  isTeacher,
   onEditMeetingUrl,
   onReschedule,
   isCompact = false,
 }) => {
   const { formatMessage } = useLanguage();
   const currentMonth = selectedDate.getMonth();
-  const today = useToday();
+  const today = useScheduleToday();
   const shiftMonth = (offset: number): void =>
     onSelectDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth() + offset, 1));
 
@@ -56,7 +55,6 @@ export const ScheduleMonthView: React.FC<ScheduleMonthViewProps> = ({
             events={getEventsForDate(selectedDate)}
             locale={locale}
             getTypeName={getTypeName}
-            isTeacher={isTeacher}
             onEditMeetingUrl={onEditMeetingUrl}
             onReschedule={onReschedule}
           />

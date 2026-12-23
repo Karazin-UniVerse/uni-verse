@@ -1,10 +1,10 @@
 import React from 'react';
-import { useToday } from '@uni-hub/hooks/useToday';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { addDays, formatScheduleDate, getWeekDays, isSameDay } from './helpers';
 import { ScheduleNav } from './ScheduleNav';
 import { ScheduleWeekDayCard } from './ScheduleWeekDayCard';
 import { ScheduleWeekGrid } from './ScheduleWeekGrid';
+import { useScheduleToday } from './useScheduleToday';
 import styles from './ScheduleView.module.scss';
 
 import type { ScheduleWeekViewProps } from './ScheduleView.types';
@@ -18,7 +18,7 @@ export const ScheduleWeekView: React.FC<ScheduleWeekViewProps> = ({
   ...actions
 }) => {
   const { formatMessage } = useLanguage();
-  const today = useToday();
+  const today = useScheduleToday();
   const days = getWeekDays(selectedDate);
   const title = `${formatScheduleDate(days[0], { day: 'numeric', month: 'short' }, locale)} – ${formatScheduleDate(
     days.at(-1) ?? days[0],

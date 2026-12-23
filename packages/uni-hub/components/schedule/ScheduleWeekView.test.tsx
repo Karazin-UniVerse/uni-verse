@@ -1,19 +1,19 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useToday } from '@uni-hub/hooks/useToday';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { ScheduleWeekView } from './ScheduleWeekView';
+import { useScheduleToday } from './useScheduleToday';
 import type { ScheduleEvent, ScheduleWeekViewProps } from './ScheduleView.types';
 
-vi.mock('@uni-hub/hooks/useToday', () => ({
-  useToday: vi.fn(),
+vi.mock('./useScheduleToday', () => ({
+  useScheduleToday: vi.fn(),
 }));
 
 describe('ScheduleWeekView', () => {
   beforeEach(() => {
     localStorage.setItem('universe-lang', 'en');
-    vi.mocked(useToday).mockReturnValue(new Date(2026, 4, 13));
+    vi.mocked(useScheduleToday).mockReturnValue(new Date(2026, 4, 13));
   });
 
   afterEach(() => {
@@ -116,7 +116,7 @@ describe('ScheduleWeekView', () => {
   });
 
   it('should pass events and today indicator correctly to cards', () => {
-    vi.mocked(useToday).mockReturnValue(new Date(2026, 4, 13));
+    vi.mocked(useScheduleToday).mockReturnValue(new Date(2026, 4, 13));
 
     const lectureEvent: ScheduleEvent = {
       id: 'evt-1',

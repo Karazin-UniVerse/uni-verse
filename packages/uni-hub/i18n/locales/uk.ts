@@ -251,6 +251,8 @@ export const uk = {
   'schedule.meetingUrlTitle': 'Посилання на онлайн-заняття',
   'schedule.meetingUrlLabel': 'URL відеоконференції',
   'schedule.meetingUrlPlaceholder': 'https://meet.google.com/... або https://zoom.us/...',
+  'schedule.meetingUrlScopeHint':
+    'Посилання діє для всіх занять цього навантаження, а не лише для вибраного.',
   'schedule.save': 'Зберегти',
   'schedule.cancel': 'Скасувати',
   'schedule.meetingUrlSaved': 'Посилання оновлено',
@@ -281,6 +283,7 @@ export const uk = {
   'schedule.pairNumber': '{pair} пара',
   'schedule.legend': 'Типи занять',
   'schedule.dayCellLabel': '{date}, занять: {count}',
+  'schedule.dayCellEventsLabel': '{date}, занять: {count}. {events}',
   'schedule.dayEventsCount': 'Занять: {count}',
   'schedule.moreEvents': '+{count} ще',
   'schedule.summaryPairs': 'Пар за день',
@@ -316,6 +319,7 @@ export const uk = {
   'schedule.rescheduleError': 'Не вдалося перенести заняття',
   'schedule.rescheduleConflict':
     'Перенесення створює конфлікт у розкладі. Оберіть іншу дату або пару.',
+  'schedule.reschedulePending': 'Запит на перенесення цього заняття вже очікує погодження.',
   'schedule.rescheduleInvalid':
     'Неможливо перенести заняття на цю дату чи пару. Перевірте дату та пару.',
   'schedule.requestStatus.PENDING': 'Очікує погодження деканату',
