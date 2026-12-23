@@ -91,7 +91,7 @@ A `fetch`-based client for backend communication. `services/api.ts` is a barrel 
 - **`api.request.ts`** (`request`): the shared request function.
   - _Auth:_ Automatically adds the `Authorization: Bearer <token>` header.
   - _Retry:_ Retries on transient errors (up to 2 retries) and respects `AbortSignal`.
-- **`api.storage.ts`** (`safeStorage`, `API_BASE_URL`): SSR-safe storage access and backend URL.
+- **`api.config.ts`** (`API_BASE_URL`): backend URL. SSR-safe storage access lives in `@universe/core` (`safeLocalStorage` in `utils/storage.ts`, keys in `constants/storage.ts`).
 
 ### 3. `views` (Pages)
 

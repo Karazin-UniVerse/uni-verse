@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { LinkMoodleMode } from '@uni-hub/components/auth';
 import { STORAGE_KEYS } from '@core/constants/storage';
 import { safeLocalStorage } from '@core/utils/storage';
+import { clearDashboardCache } from '@uni-hub/services/api.session';
 import { isBrowser } from '@uni-hub/utils/browser';
 
 type SortOrder = 'asc' | 'desc';
@@ -79,8 +80,7 @@ export const useMoodleStore = create<MoodleState>()((set) => ({
   },
   completeUnlink: () => {
     safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
-    safeLocalStorage.removeItem(STORAGE_KEYS.DASHBOARD_DATA);
-    safeLocalStorage.removeItem(STORAGE_KEYS.LAST_SYNC_TIME);
+    clearDashboardCache();
     set({ isUnlinkModalOpen: false, isMoodleLinked: false });
   },
 }));

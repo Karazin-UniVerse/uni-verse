@@ -47,9 +47,3 @@ Components and hooks compare against `'PAID'`, `'READY_FOR_REVIEW'`, `'ACCEPTED'
 `useCurrentUser` (`packages/uni-hub/hooks/useCurrentUser.ts`) is the single place to read the user from the token, but `AssignmentDetail` still reads `localStorage.accessToken` directly.
 
 - **Fix:** use `useCurrentUser` or a small token helper there.
-
-### Token is read in a `useState` initializer
-
-`useCurrentUser` reads `safeStorage` during the first render. There is no hydration mismatch today because the opportunities tab mounts only after client-side navigation, but it breaks if the tab ever renders on the server. A reviewer asked for `useSyncExternalStore` or an effect (PR #182).
-
-- **Fix:** read the token with `useSyncExternalStore` on `safeStorage`, or move the user into a provider.

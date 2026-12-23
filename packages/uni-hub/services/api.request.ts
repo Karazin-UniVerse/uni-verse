@@ -2,8 +2,9 @@ import { RESPONSE_CODES } from '@core/constants/response-codes';
 import { AUTH_ROUTES } from '@core/constants/routes';
 import type { AuthResponse } from '@core/types/auth';
 import { STORAGE_KEYS } from '@core/constants/storage';
+import { isLoggedIn } from '@core/utils/auth';
 import { safeLocalStorage } from '@core/utils/storage';
-import { API_BASE_URL } from './api.storage';
+import { API_BASE_URL } from './api.config';
 import {
   assertSessionBoundary,
   assertSessionGeneration,
@@ -409,9 +410,7 @@ function isRefreshCandidate(endpoint: string, options: RequestOptions): boolean 
     return false;
   }
 
-  return (
-    safeLocalStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN) === 'true' || Boolean(readSessionUser())
-  );
+  return isLoggedIn() || Boolean(readSessionUser());
 }
 
 export type RequestOptions = RequestInit & {

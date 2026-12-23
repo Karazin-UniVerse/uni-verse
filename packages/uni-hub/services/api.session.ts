@@ -197,6 +197,11 @@ export function saveSessionUser(user?: SessionUser | null): void {
   notifySessionUserListeners();
 }
 
+export function clearDashboardCache(): void {
+  safeLocalStorage.removeItem(STORAGE_KEYS.DASHBOARD_DATA);
+  safeLocalStorage.removeItem(STORAGE_KEYS.LAST_SYNC_TIME);
+}
+
 export function clearUserSessionStorage(): void {
   advanceSessionGeneration();
   useGamificationStore.getState().setActiveUser(null);

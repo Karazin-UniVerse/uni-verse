@@ -1,35 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { LinkMoodleMode } from '@uni-hub/components/auth';
 import { useMoodleStore } from './useMoodleStore';
-
-const mockStorage = vi.hoisted(() => {
-  process.env.NEXT_PUBLIC_API_URL = 'http://localhost:3001';
-
-  return {} as Record<string, string>;
-});
 
 vi.mock('@uni-hub/utils/browser', () => ({
   isBrowser: true,
 }));
 
-vi.mock('@core/utils/storage', () => ({
-  safeLocalStorage: {
-    getItem: vi.fn((key: string) => mockStorage[key] ?? null),
-    setItem: vi.fn((key: string, value: string) => {
-      mockStorage[key] = value;
-    }),
-    removeItem: vi.fn((key: string) => {
-      delete mockStorage[key];
-    }),
-  },
-}));
-
 describe('useMoodleStore', () => {
   beforeEach(() => {
-    for (const key of Object.keys(mockStorage)) {
-      delete mockStorage[key];
-    }
-
+    localStorage.clear();
     useMoodleStore.setState(useMoodleStore.getInitialState());
   });
 
@@ -95,30 +75,30 @@ describe('useMoodleStore', () => {
 
     expect(useMoodleStore.getState().isMoodleLinked).toBe(true);
     expect(useMoodleStore.getState().isLinkModalOpen).toBe(false);
-    expect(mockStorage.isMoodleLinked).toBe('true');
+    expect(localStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED)).toBe('true');
   });
 
   it('marks Moodle as unlinked, closes the unlink modal and stores the flag', () => {
-    mockStorage.universe_dashboard_data = '{"courses":[]}';
-    mockStorage.universe_last_sync_time = '1000';
+    localStorage.setItem(STORAGE_KEYS.DASHBOARD_DATA, '{"courses":[]}');
+    localStorage.setItem(STORAGE_KEYS.LAST_SYNC_TIME, '1000');
     useMoodleStore.setState({ isMoodleLinked: true, isUnlinkModalOpen: true });
 
     useMoodleStore.getState().completeUnlink();
 
     expect(useMoodleStore.getState().isMoodleLinked).toBe(false);
     expect(useMoodleStore.getState().isUnlinkModalOpen).toBe(false);
-    expect(mockStorage.isMoodleLinked).toBe('false');
-    expect(mockStorage.universe_dashboard_data).toBeUndefined();
-    expect(mockStorage.universe_last_sync_time).toBeUndefined();
+    expect(localStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED)).toBe('false');
+    expect(localStorage.getItem(STORAGE_KEYS.DASHBOARD_DATA)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.LAST_SYNC_TIME)).toBeNull();
   });
 
   it('reads the linked flag from storage and treats a missing flag as linked', () => {
-    mockStorage.isMoodleLinked = 'false';
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
     useMoodleStore.getState().syncLinkedFromStorage();
 
     expect(useMoodleStore.getState().isMoodleLinked).toBe(false);
 
-    delete mockStorage.isMoodleLinked;
+    localStorage.removeItem(STORAGE_KEYS.IS_MOODLE_LINKED);
     useMoodleStore.getState().syncLinkedFromStorage();
 
     expect(useMoodleStore.getState().isMoodleLinked).toBe(true);
@@ -128,16 +108,16 @@ describe('useMoodleStore', () => {
     useMoodleStore.getState().setLinked(false);
 
     expect(useMoodleStore.getState().isMoodleLinked).toBe(false);
-    expect(mockStorage.isMoodleLinked).toBe('false');
+    expect(localStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED)).toBe('false');
 
     useMoodleStore.getState().setLinked(true);
 
     expect(useMoodleStore.getState().isMoodleLinked).toBe(true);
-    expect(mockStorage.isMoodleLinked).toBe('true');
+    expect(localStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED)).toBe('true');
   });
 
   it('resets ephemeral filters and re-reads linked flag from storage in resetSession', () => {
-    mockStorage.isMoodleLinked = 'false';
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
     useMoodleStore.setState({
       dateFrom: '2026-01-01',
       dateTo: '2026-12-31',

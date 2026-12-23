@@ -17,6 +17,7 @@ export const STORAGE_KEYS = {
   SESSION_REVISION: 'sessionRevision',
   SESSION_REFRESH_REVISION: 'sessionRefreshRevision',
   FEATURE_OVERRIDES: 'universe_feature_overrides',
+  GAMIFICATION: 'universe-gamification',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

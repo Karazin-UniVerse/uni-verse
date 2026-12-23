@@ -5,6 +5,7 @@ import { safeLocalStorage } from '@core/utils/storage';
 import { ApiClient } from './api.request';
 import {
   assertSessionBoundary,
+  clearDashboardCache,
   clearUserSessionStorage,
   getSessionGeneration,
   saveSessionUser,
@@ -78,8 +79,7 @@ export class AuthApi extends ApiClient {
         if (data.isLinked) {
           safeLocalStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, 'true');
           safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'true');
-          safeLocalStorage.removeItem(STORAGE_KEYS.DASHBOARD_DATA);
-          safeLocalStorage.removeItem(STORAGE_KEYS.LAST_SYNC_TIME);
+          clearDashboardCache();
         }
       },
     );
@@ -100,8 +100,7 @@ export class AuthApi extends ApiClient {
         saveSessionUser(data.user);
         safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
         safeLocalStorage.removeItem(STORAGE_KEYS.MOODLE_TOKEN);
-        safeLocalStorage.removeItem(STORAGE_KEYS.DASHBOARD_DATA);
-        safeLocalStorage.removeItem(STORAGE_KEYS.LAST_SYNC_TIME);
+        clearDashboardCache();
       },
     );
   }

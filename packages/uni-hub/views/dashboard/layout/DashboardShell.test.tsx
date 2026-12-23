@@ -1,8 +1,8 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
-const mockStorage = vi.hoisted(() => ({}) as Record<string, string>);
 const mockPush = vi.fn();
 const mockReplace = vi.fn();
 const mockInvalidateQueries = vi.fn();
@@ -25,18 +25,6 @@ vi.mock('@una', async (importOriginal) => {
     }),
   };
 });
-
-vi.mock('@core/utils/storage', () => ({
-  safeLocalStorage: {
-    getItem: (key: string) => mockStorage[key] ?? null,
-    setItem: (key: string, val: string) => {
-      mockStorage[key] = val;
-    },
-    removeItem: (key: string) => {
-      delete mockStorage[key];
-    },
-  },
-}));
 
 import { useMoodleStore } from '@uni-hub/store/useMoodleStore';
 import { useOpportunitiesStore } from '@uni-hub/store/useOpportunitiesStore';
@@ -166,7 +154,7 @@ vi.mock('@uni-hub/components/auth', () => ({
 describe('DashboardShell', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    delete mockStorage.isMoodleLinked;
+    localStorage.clear();
     currentPathname = '/study';
     useMoodleStore.getState().resetSession();
     useOpportunitiesStore.getState().reset();
@@ -197,7 +185,7 @@ describe('DashboardShell', () => {
   });
 
   it('syncs isMoodleLinked flag from storage on mount', () => {
-    mockStorage.isMoodleLinked = 'false';
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
 
     render(
       <DashboardShell>
@@ -209,7 +197,7 @@ describe('DashboardShell', () => {
   });
 
   it('redirects from /connect-moodle to /wall when Moodle is already linked', () => {
-    mockStorage.isMoodleLinked = 'true';
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'true');
     currentPathname = '/connect-moodle';
     useMoodleStore.setState({ isMoodleLinked: true });
 
@@ -223,7 +211,7 @@ describe('DashboardShell', () => {
   });
 
   it('renders children when the active route matches the path', () => {
-    mockStorage.isMoodleLinked = 'true';
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'true');
     currentPathname = '/study';
     useMoodleStore.setState({ isMoodleLinked: true });
 
@@ -271,7 +259,7 @@ describe('DashboardShell', () => {
   });
 
   it('triggers opportunities invalidation and dashboard refresh on clicking refresh button', async () => {
-    mockStorage.isMoodleLinked = 'false';
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
     currentPathname = '/opportunities';
 
     render(
@@ -294,7 +282,7 @@ describe('DashboardShell', () => {
   });
 
   it('shows error toast when opportunities invalidation fails during refresh', async () => {
-    mockStorage.isMoodleLinked = 'false';
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
     currentPathname = '/opportunities';
     mockInvalidateQueries.mockRejectedValueOnce(new Error('Failed invalidation'));
 

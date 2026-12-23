@@ -3,6 +3,7 @@ import { asList } from '@uni-hub/utils/arrays';
 import { isBrowser } from '@uni-hub/utils/browser';
 import { readSessionUser } from '@uni-hub/services/api.session';
 import { STORAGE_KEYS } from '@core/constants/storage';
+import { isLoggedIn } from '@core/utils/auth';
 import { safeLocalStorage } from '@core/utils/storage';
 import type {
   Grade,
@@ -277,7 +278,7 @@ export function readSessionIdentity(): StoredSessionIdentity | null {
 
   return {
     userId,
-    isLoggedIn: safeLocalStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN) === 'true',
+    isLoggedIn: isLoggedIn(),
     username: safeLocalStorage.getItem(STORAGE_KEYS.USER_NAME),
     userEmail: safeLocalStorage.getItem(STORAGE_KEYS.USER_EMAIL) ?? sessionUser?.email ?? null,
     authProvider: safeLocalStorage.getItem(STORAGE_KEYS.AUTH_PROVIDER),
