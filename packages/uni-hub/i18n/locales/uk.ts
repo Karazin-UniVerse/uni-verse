@@ -363,7 +363,6 @@ export const uk = {
   'timetable.candidatesFound': 'Знайдено варіантів',
   'timetable.candidateNumbered': 'Варіант #{number}',
   'timetable.penaltyScoreVal': 'Штрафні бали: {score}',
-  'timetable.softPenaltiesVal': 'М’які обмеження: {score}',
   'timetable.noPenalties': 'Розклад без штрафів',
   'timetable.publishing': 'Публікація...',
   'timetable.publishError': 'Не вдалося опублікувати розклад',

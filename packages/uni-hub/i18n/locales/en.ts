@@ -365,7 +365,6 @@ export const en = {
   'timetable.candidatesFound': 'Candidates found',
   'timetable.candidateNumbered': 'Candidate #{number}',
   'timetable.penaltyScoreVal': 'Penalty score: {score}',
-  'timetable.softPenaltiesVal': 'Soft penalties: {score}',
   'timetable.noPenalties': 'Timetable without penalties',
   'timetable.publishing': 'Publishing...',
   'timetable.publishError': 'Failed to publish timetable',
