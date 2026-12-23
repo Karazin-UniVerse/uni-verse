@@ -4,24 +4,6 @@ import type { TeachingAssignmentResponse } from '@core/types/timetable';
 import { timetableApi } from '@uni-hub/services/api.timetable';
 import { createAppProvidersWrapper } from '@uni-hub/utils/test-utils';
 import { useWorkloadEditor } from './useWorkloadEditor';
-import type { WorkloadRow } from './workload';
-
-const firstRow: WorkloadRow = {
-  id: 'assignment-1',
-  groupKey: 'assignment-1',
-  disciplineTitle: 'Algorithms',
-  teachingType: 'LECTURE',
-  academicHours: 32,
-  groupId: 'group-1',
-  isSaturdayOnly: false,
-  hasLateSlotAuthorization: false,
-};
-
-const secondRow: WorkloadRow = {
-  ...firstRow,
-  id: 'assignment-2',
-  disciplineTitle: 'Databases',
-};
 
 const savedAssignment: TeachingAssignmentResponse = {
   id: 'assignment-created',
@@ -37,6 +19,11 @@ const savedAssignment: TeachingAssignmentResponse = {
   isSaturdayOnly: false,
   hasLateSlotAuthorization: false,
 };
+
+const serverRows: TeachingAssignmentResponse[] = [
+  { ...savedAssignment, id: 'assignment-1', academicHours: 32 },
+  { ...savedAssignment, id: 'assignment-2', disciplineTitle: 'Databases', academicHours: 32 },
+];
 
 describe('useWorkloadEditor', () => {
   beforeEach(() => {
@@ -62,50 +49,95 @@ describe('useWorkloadEditor', () => {
     expect(result.current.isLoadFailed).toBe(false);
   });
 
-  it('should preserve a newly created assignment ID after a later row fails to save', async () => {
+  it('should not create a saved row again after a later row fails to save', async () => {
+    vi.spyOn(timetableApi, 'listAcademicGroups').mockResolvedValue({
+      data: [{ id: 'group-1', code: 'КС11' }],
+    });
+    vi.spyOn(timetableApi, 'listTeachingAssignments').mockResolvedValue({ data: [] });
     const createAssignment = vi
       .spyOn(timetableApi, 'createTeachingAssignment')
-      .mockResolvedValue({ data: savedAssignment });
-    const updateAssignment = vi
-      .spyOn(timetableApi, 'updateTeachingAssignment')
-      .mockRejectedValueOnce(new Error('Update unavailable'))
+      .mockResolvedValueOnce({ data: savedAssignment })
+      .mockRejectedValueOnce(new Error('Create unavailable (HTTP 409)'))
       .mockResolvedValue({ data: { ...savedAssignment, id: 'assignment-2' } });
     const onError = vi.fn();
     const { result } = renderHook(
-      () =>
-        useWorkloadEditor({
-          planId: 'plan-1',
-          streams: [],
-          onError,
-          initialWorkload: [{ ...firstRow, id: 'row-new' }, secondRow],
-        }),
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError }),
       { wrapper: createAppProvidersWrapper() },
     );
 
+    await waitFor(() => expect(result.current.canAddRow).toBe(true));
     act(() => {
-      result.current.updateRow('row-new', 'academicHours', 48);
-      result.current.updateRow('assignment-2', 'academicHours', 64);
+      result.current.addRow('Algorithms');
+      result.current.addRow('Databases');
     });
 
     await act(async () => {
       await result.current.save();
     });
 
-    expect(result.current.workload[0]).toMatchObject({
-      id: 'assignment-created',
-      academicHours: 48,
-    });
+    expect(result.current.workload[0]).toMatchObject({ id: 'assignment-created' });
     expect(result.current.hasUnsavedChanges).toBe(true);
     expect(result.current.isSaving).toBe(false);
-    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('Update unavailable'));
+    expect(onError).toHaveBeenLastCalledWith(
+      'Не вдалося зберегти «Databases» (Create unavailable)',
+    );
 
     await act(async () => {
       await result.current.save();
     });
 
-    expect(createAssignment).toHaveBeenCalledTimes(1);
-    expect(updateAssignment).toHaveBeenCalledTimes(2);
+    expect(createAssignment.mock.calls.map(([payload]) => payload.disciplineTitle)).toEqual([
+      'Algorithms',
+      'Databases',
+      'Databases',
+    ]);
     expect(result.current.hasUnsavedChanges).toBe(false);
+  });
+
+  it('does not allow adding rows after the assignments failed to load', async () => {
+    vi.spyOn(timetableApi, 'listAcademicGroups').mockResolvedValue({
+      data: [{ id: 'group-1', code: 'КС11' }],
+    });
+    vi.spyOn(timetableApi, 'listTeachingAssignments')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ data: serverRows });
+    const { result } = renderHook(
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.isLoadFailed).toBe(true));
+    await waitFor(() => expect(result.current.academicGroups).toHaveLength(1));
+    expect(result.current.canAddRow).toBe(false);
+
+    await act(() => result.current.refetch());
+
+    await waitFor(() => expect(result.current.canAddRow).toBe(true));
+    expect(result.current.workload).toHaveLength(2);
+  });
+
+  it('keeps the saved rows on screen until a refetch succeeds', async () => {
+    vi.spyOn(timetableApi, 'listTeachingAssignments')
+      .mockResolvedValueOnce({ data: [serverRows[0]] })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue({ data: [{ ...serverRows[0], academicHours: 64 }] });
+    vi.spyOn(timetableApi, 'updateTeachingAssignment').mockResolvedValue({ data: savedAssignment });
+    const { result } = renderHook(
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      { wrapper: createAppProvidersWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.workload).toHaveLength(1));
+    act(() => result.current.updateRow('assignment-1', 'academicHours', 48));
+    await act(() => result.current.save());
+
+    expect(result.current.hasUnsavedChanges).toBe(false);
+    expect(result.current.isLoadFailed).toBe(true);
+    expect(result.current.workload[0].academicHours).toBe(48);
+
+    await act(() => result.current.refetch());
+
+    await waitFor(() => expect(result.current.workload[0].academicHours).toBe(64));
   });
 
   it('should clear a previous load failure after switching plans and successfully returning', async () => {
@@ -197,16 +229,15 @@ describe('useWorkloadEditor', () => {
       .mockResolvedValueOnce({ data: { ...savedAssignment, id: 'assignment-1' } })
       .mockRejectedValueOnce(new Error('Update unavailable'))
       .mockResolvedValue({ data: { ...savedAssignment, id: 'assignment-2' } });
+
+    vi.spyOn(timetableApi, 'listTeachingAssignments').mockResolvedValue({ data: serverRows });
+
     const { result } = renderHook(
-      () =>
-        useWorkloadEditor({
-          planId: 'plan-1',
-          streams: [],
-          onError: vi.fn(),
-          initialWorkload: [firstRow, secondRow],
-        }),
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
+
+    await waitFor(() => expect(result.current.workload).toHaveLength(2));
 
     act(() => {
       result.current.updateRow('assignment-1', 'academicHours', 48);
@@ -237,17 +268,16 @@ describe('useWorkloadEditor', () => {
 
   it('aborts saving and reports validation error when dirty rows have invalid hours or empty title', async () => {
     const updateAssignment = vi.spyOn(timetableApi, 'updateTeachingAssignment');
+
+    vi.spyOn(timetableApi, 'listTeachingAssignments').mockResolvedValue({ data: [serverRows[0]] });
+
     const onError = vi.fn();
     const { result } = renderHook(
-      () =>
-        useWorkloadEditor({
-          planId: 'plan-1',
-          streams: [],
-          onError,
-          initialWorkload: [firstRow],
-        }),
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError }),
       { wrapper: createAppProvidersWrapper() },
     );
+
+    await waitFor(() => expect(result.current.workload).toHaveLength(1));
 
     act(() => {
       result.current.updateRow('assignment-1', 'academicHours', 31);

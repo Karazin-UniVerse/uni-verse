@@ -12,6 +12,7 @@ type WorkloadSummaryProps = {
   semester: number;
   studySemester: number | null;
   workload: WorkloadRow[];
+  isWorkloadLoaded: boolean;
   onCalendarReadyChange: (ready: boolean) => void;
 };
 
@@ -21,6 +22,7 @@ export const WorkloadSummary: React.FC<WorkloadSummaryProps> = ({
   semester,
   studySemester,
   workload,
+  isWorkloadLoaded,
   onCalendarReadyChange,
 }) => {
   const { formatMessage } = useLanguage();
@@ -31,6 +33,8 @@ export const WorkloadSummary: React.FC<WorkloadSummaryProps> = ({
     teachingWeeks,
     preferences: preferences.data ?? [],
   });
+  const hasPreferenceStats = isWorkloadLoaded && preferences.data !== undefined;
+  const noData = <strong>{formatMessage('timetable.summaryNoData')}</strong>;
   const hasElectiveSlot = isReservedSlot({
     studySemester: studySemester ?? undefined,
     weekday: ELECTIVE_RESERVED_SLOT.WEEKDAY,
@@ -50,17 +54,23 @@ export const WorkloadSummary: React.FC<WorkloadSummaryProps> = ({
       </div>
       <div className={styles.summaryCard}>
         <span className={styles.summaryLabel}>{formatMessage('timetable.summaryWorkload')}</span>
-        <strong>
-          {formatMessage('timetable.summaryWorkloadValue', {
-            count: stats.count,
-            hours: stats.hours,
-          })}
-        </strong>
-        <span className={styles.summaryHint}>
-          {formatMessage('timetable.summaryPairsPerWeek', {
-            pairs: stats.pairsPerWeek,
-          })}
-        </span>
+        {isWorkloadLoaded ? (
+          <>
+            <strong>
+              {formatMessage('timetable.summaryWorkloadValue', {
+                count: stats.count,
+                hours: stats.hours,
+              })}
+            </strong>
+            <span className={styles.summaryHint}>
+              {formatMessage('timetable.summaryPairsPerWeek', {
+                pairs: stats.pairsPerWeek,
+              })}
+            </span>
+          </>
+        ) : (
+          noData
+        )}
         {hasElectiveSlot && (
           <span className={styles.summaryHint}>
             {formatMessage('timetable.summaryElectiveReserved')}
@@ -71,11 +81,15 @@ export const WorkloadSummary: React.FC<WorkloadSummaryProps> = ({
         className={`${styles.summaryCard} ${stats.unassignedCount > 0 ? styles.summaryWarning : ''}`}
       >
         <span className={styles.summaryLabel}>{formatMessage('timetable.summaryNoTeacher')}</span>
-        <strong>
-          {stats.unassignedCount > 0
-            ? formatMessage('timetable.summaryNoTeacherValue', { count: stats.unassignedCount })
-            : formatMessage('timetable.summaryAllAssigned')}
-        </strong>
+        {isWorkloadLoaded ? (
+          <strong>
+            {stats.unassignedCount > 0
+              ? formatMessage('timetable.summaryNoTeacherValue', { count: stats.unassignedCount })
+              : formatMessage('timetable.summaryAllAssigned')}
+          </strong>
+        ) : (
+          noData
+        )}
         {stats.unassignedCount > 0 && (
           <span className={styles.summaryHint}>
             {formatMessage('timetable.summaryNoTeacherHint')}
@@ -84,13 +98,17 @@ export const WorkloadSummary: React.FC<WorkloadSummaryProps> = ({
       </div>
       <div className={styles.summaryCard}>
         <span className={styles.summaryLabel}>{formatMessage('timetable.summarySlots')}</span>
-        <strong>
-          {formatMessage('timetable.summarySlotsValue', {
-            filled: stats.filledPreferencesCount,
-            total: stats.teacherCount,
-          })}
-        </strong>
-        {stats.filledPreferencesCount < stats.teacherCount && (
+        {hasPreferenceStats ? (
+          <strong>
+            {formatMessage('timetable.summarySlotsValue', {
+              filled: stats.filledPreferencesCount,
+              total: stats.teacherCount,
+            })}
+          </strong>
+        ) : (
+          noData
+        )}
+        {hasPreferenceStats && stats.filledPreferencesCount < stats.teacherCount && (
           <span className={styles.summaryHint}>{formatMessage('timetable.summarySlotsHint')}</span>
         )}
       </div>

@@ -89,6 +89,11 @@ describe('workload helpers', () => {
     expect(isValidWorkloadRow({ ...row, academicHours: 32 })).toBe(true);
   });
 
+  it('rejects a title the backend would refuse as too long', () => {
+    expect(isValidWorkloadRow({ ...row, disciplineTitle: 'a'.repeat(200) })).toBe(true);
+    expect(isValidWorkloadRow({ ...row, disciplineTitle: 'a'.repeat(201) })).toBe(false);
+  });
+
   it('a stream replaces the group and the subgroup', () => {
     const next = withGroupOrStream({
       row,

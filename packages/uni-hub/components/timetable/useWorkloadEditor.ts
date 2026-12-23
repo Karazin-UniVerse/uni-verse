@@ -8,6 +8,7 @@ import {
   academicGroupsQueryOptions,
   teachingAssignmentsQueryOptions,
 } from '@uni-hub/queries/timetable/queries';
+import { getErrorMessage } from '@uni-hub/services/api.request';
 import { timetableApi } from '@uni-hub/services/api.timetable';
 import {
   DEFAULT_WORKLOAD_ACADEMIC_HOURS,
@@ -22,7 +23,6 @@ type UseWorkloadEditorParams = {
   planId: string;
   streams: AcademicStreamResponse[];
   onError: (message: string | null) => void;
-  initialWorkload?: WorkloadRow[];
 };
 
 type WorkloadDraftState = {
@@ -35,16 +35,16 @@ type WorkloadDraftState = {
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
-const getInitialTempIds = (rows?: WorkloadRow[]): ReadonlySet<string> =>
-  new Set((rows ?? []).filter((row) => row.id.startsWith('row-')).map((row) => row.id));
-
-const createFreshDraft = (planId: string, initialWorkload?: WorkloadRow[]): WorkloadDraftState => ({
+const createFreshDraft = (planId: string): WorkloadDraftState => ({
   planId,
-  rows: initialWorkload ?? null,
+  rows: null,
   dirtyRowIds: EMPTY_IDS,
   deletedRowIds: EMPTY_IDS,
-  tempRowIds: getInitialTempIds(initialWorkload),
+  tempRowIds: EMPTY_IDS,
 });
+
+const hasDraftChanges = (draft: WorkloadDraftState): boolean =>
+  draft.dirtyRowIds.size > 0 || draft.deletedRowIds.size > 0 || draft.tempRowIds.size > 0;
 
 const withId = (ids: ReadonlySet<string>, id: string): Set<string> => new Set(ids).add(id);
 
@@ -55,9 +55,6 @@ const withoutId = (ids: ReadonlySet<string>, id: string): Set<string> => {
 
   return next;
 };
-
-const isTemporaryRow = (id: string, tempRowIds: ReadonlySet<string>): boolean =>
-  tempRowIds.has(id) || id.startsWith('row-');
 
 // Backend assignment updates serialize on a timetable write lock, so mutations run one at a time.
 const runSequentially = <T>(items: Iterable<T>, task: (item: T) => Promise<void>): Promise<void> =>
@@ -74,12 +71,18 @@ const replaceRowId = (rows: WorkloadRow[], previousId: string, nextId?: string):
   return rows.map((row) => (row.id === previousId ? { ...row, id: nextId } : row));
 };
 
-const formatSaveError = (failure: unknown, formatMessage: FormatMessage): string => {
-  if (failure instanceof Error && failure.message) {
-    return formatMessage('timetable.saveWorkloadErrorDetail', { message: failure.message });
-  }
+type SaveErrorParams = {
+  failure: unknown;
+  discipline: string;
+  formatMessage: FormatMessage;
+};
 
-  return formatMessage('timetable.saveWorkloadError');
+const formatSaveError = ({ failure, discipline, formatMessage }: SaveErrorParams): string => {
+  const message = getErrorMessage(failure, '');
+
+  return message
+    ? formatMessage('timetable.saveWorkloadErrorDetail', { discipline, message })
+    : formatMessage('timetable.saveWorkloadError', { discipline });
 };
 
 export interface WorkloadEditor {
@@ -87,6 +90,7 @@ export interface WorkloadEditor {
   academicGroups: AcademicGroupResponse[];
   isLoading: boolean;
   isSaving: boolean;
+  isLoaded: boolean;
   isLoadFailed: boolean;
   hasUnsavedChanges: boolean;
   canAddRow: boolean;
@@ -107,7 +111,6 @@ export function useWorkloadEditor({
   planId,
   streams,
   onError,
-  initialWorkload,
 }: UseWorkloadEditorParams): WorkloadEditor {
   const { formatMessage } = useLanguage();
   const queryClient = useQueryClient();
@@ -115,19 +118,16 @@ export function useWorkloadEditor({
   const assignmentsBaseOptions = teachingAssignmentsQueryOptions(planId);
   const assignmentsQuery = useQuery({
     ...assignmentsBaseOptions,
-    enabled: Boolean(planId.trim()) && !initialWorkload,
+    enabled: Boolean(planId.trim()),
   });
   const academicGroups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
   const loadedRows = useMemo(
     () => (assignmentsQuery.data ?? []).map(mapAssignmentToWorkloadRow),
     [assignmentsQuery.data],
   );
-  const [draftState, setDraftState] = useState<WorkloadDraftState>(() =>
-    createFreshDraft(planId, initialWorkload),
-  );
+  const [draftState, setDraftState] = useState<WorkloadDraftState>(() => createFreshDraft(planId));
 
-  const activeDraft =
-    draftState.planId === planId ? draftState : createFreshDraft(planId, initialWorkload);
+  const activeDraft = draftState.planId === planId ? draftState : createFreshDraft(planId);
   const workload = activeDraft.rows ?? loadedRows;
 
   const updateDraft = useCallback(
@@ -135,14 +135,13 @@ export function useWorkloadEditor({
       updater: (current: WorkloadDraftState, currentRows: WorkloadRow[]) => WorkloadDraftState,
     ): void => {
       setDraftState((previous) => {
-        const current =
-          previous.planId === planId ? previous : createFreshDraft(planId, initialWorkload);
+        const current = previous.planId === planId ? previous : createFreshDraft(planId);
         const currentRows = current.rows ?? loadedRows;
 
         return updater(current, currentRows);
       });
     },
-    [initialWorkload, loadedRows, planId],
+    [loadedRows, planId],
   );
 
   const editRow = useCallback(
@@ -225,7 +224,7 @@ export function useWorkloadEditor({
         rows: currentRows.filter((row) => row.id !== id),
         dirtyRowIds: withoutId(current.dirtyRowIds, id),
         tempRowIds: withoutId(current.tempRowIds, id),
-        deletedRowIds: isTemporaryRow(id, current.tempRowIds)
+        deletedRowIds: current.tempRowIds.has(id)
           ? current.deletedRowIds
           : withId(current.deletedRowIds, id),
       }));
@@ -246,9 +245,11 @@ export function useWorkloadEditor({
       }
 
       let hasMutated = false;
+      let discipline = '';
 
       try {
         await runSequentially(snapshot.deletedRowIds, async (id) => {
+          discipline = loadedRows.find((row) => row.id === id)?.disciplineTitle ?? '';
           await timetableApi.deleteTeachingAssignment(id);
           hasMutated = true;
           updateDraft((current, currentRows) => ({
@@ -261,7 +262,9 @@ export function useWorkloadEditor({
         await runSequentially(dirtyRows, async (row) => {
           const payload = toAssignmentPayload(row, targetPlanId);
 
-          if (isTemporaryRow(row.id, snapshot.tempRowIds)) {
+          discipline = payload.disciplineTitle;
+
+          if (snapshot.tempRowIds.has(row.id)) {
             const created = await timetableApi.createTeachingAssignment(payload);
             const createdId = created?.data?.id;
 
@@ -284,30 +287,33 @@ export function useWorkloadEditor({
             dirtyRowIds: withoutId(current.dirtyRowIds, row.id),
           }));
         });
+      } catch (failure) {
+        onError(formatSaveError({ failure, discipline, formatMessage }));
+
+        return false;
       } finally {
         if (hasMutated) {
           await invalidateTeachingAssignments(queryClient, targetPlanId);
         }
       }
 
-      if (!initialWorkload) {
-        setDraftState((previous) => {
-          if (
-            previous.planId !== targetPlanId ||
-            previous.dirtyRowIds.size > 0 ||
-            previous.deletedRowIds.size > 0 ||
-            previous.tempRowIds.size > 0
-          ) {
-            return previous;
-          }
-
-          return { ...previous, rows: null };
-        });
-      }
-
       return true;
     },
   });
+
+  // Saved rows give way to the server list only once it was really refreshed: after a failed or paused
+  // refetch the list still predates the save, and editing it would overwrite what was just saved.
+  const isListRefreshed = assignmentsQuery.fetchStatus === 'idle' && !assignmentsQuery.isError;
+
+  if (
+    draftState.rows &&
+    draftState.planId === planId &&
+    !hasDraftChanges(draftState) &&
+    !saveMutation.isPending &&
+    isListRefreshed
+  ) {
+    setDraftState(createFreshDraft(planId));
+  }
 
   const persist = useCallback(async (): Promise<boolean> => {
     if (saveMutation.isPending) {
@@ -316,42 +322,36 @@ export function useWorkloadEditor({
 
     onError(null);
 
-    try {
-      return await saveMutation.mutateAsync(planId);
-    } catch (error) {
-      onError(formatSaveError(error, formatMessage));
-
-      return false;
-    }
-  }, [formatMessage, onError, planId, saveMutation]);
+    return saveMutation.mutateAsync(planId);
+  }, [onError, planId, saveMutation]);
 
   const save = useCallback(async (): Promise<void> => {
     await persist();
   }, [persist]);
 
   const clear = useCallback((): void => {
-    setDraftState(createFreshDraft(planId, initialWorkload));
-  }, [initialWorkload, planId]);
+    setDraftState(createFreshDraft(planId));
+  }, [planId]);
 
   const { refetch: refetchAssignments } = assignmentsQuery;
   const refetch = useCallback(async (): Promise<void> => {
     await refetchAssignments();
   }, [refetchAssignments]);
 
-  const isLoadFailed = Boolean(planId.trim()) && !initialWorkload && assignmentsQuery.isError;
-  const isLoading =
-    groupsQuery.isLoading ||
-    (Boolean(planId.trim()) && !initialWorkload && assignmentsQuery.isLoading);
+  const isLoaded = Boolean(planId.trim()) && assignmentsQuery.data !== undefined;
+  const isLoadFailed = Boolean(planId.trim()) && assignmentsQuery.isError;
+  const isLoading = groupsQuery.isLoading || (Boolean(planId.trim()) && assignmentsQuery.isLoading);
 
   return {
     workload,
     academicGroups,
     isLoading,
     isSaving: saveMutation.isPending,
+    isLoaded,
     isLoadFailed,
     hasUnsavedChanges: activeDraft.deletedRowIds.size > 0 || activeDraft.dirtyRowIds.size > 0,
     // A row added before the assignments load would replace them with a one-row draft.
-    canAddRow: !isLoading && (academicGroups.length > 0 || streams.length > 0),
+    canAddRow: isLoaded && !isLoading && (academicGroups.length > 0 || streams.length > 0),
     groupsQuery,
     refetch,
     addRow,

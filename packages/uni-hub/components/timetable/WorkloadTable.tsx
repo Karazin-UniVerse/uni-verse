@@ -1,10 +1,14 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { Button, Tag, TextInput } from '@una';
-import { TIMETABLE_ASSIGNMENT_TEACHING_TYPE } from '@core/constants/timetable';
+import {
+  MAX_DISCIPLINE_TITLE_LENGTH,
+  TIMETABLE_ASSIGNMENT_TEACHING_TYPE,
+} from '@core/constants/timetable';
 import type { AcademicStreamResponse } from '@core/types/academic-groups';
 import type { SafeTeacherResponse } from '@core/types/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { getTeachingTypeLabelKey } from '@uni-hub/utils/timetable';
 import { groupWorkloadByTitle } from './workload';
 import { WorkloadTableRow, type WorkloadRowOptions } from './WorkloadTableRow';
 import type { WorkloadEditor } from './useWorkloadEditor';
@@ -36,24 +40,10 @@ export const WorkloadTable: React.FC<WorkloadTableProps> = ({
     }));
 
     return {
-      teachingType: [
-        {
-          value: TIMETABLE_ASSIGNMENT_TEACHING_TYPE.LECTURE,
-          label: formatMessage('timetable.typeLecture'),
-        },
-        {
-          value: TIMETABLE_ASSIGNMENT_TEACHING_TYPE.PRACTICAL,
-          label: formatMessage('timetable.typePractical'),
-        },
-        {
-          value: TIMETABLE_ASSIGNMENT_TEACHING_TYPE.SEMINAR,
-          label: formatMessage('timetable.typeSeminar'),
-        },
-        {
-          value: TIMETABLE_ASSIGNMENT_TEACHING_TYPE.LABORATORY,
-          label: formatMessage('timetable.typeLaboratory'),
-        },
-      ],
+      teachingType: Object.values(TIMETABLE_ASSIGNMENT_TEACHING_TYPE).map((type) => ({
+        value: type,
+        label: formatMessage(getTeachingTypeLabelKey(type, 'full')),
+      })),
       groupOrStream: [
         ...academicGroups.map((group) => ({ value: group.id, label: group.code })),
         ...streams.map((stream) => ({ value: stream.id, label: stream.name })),
@@ -132,6 +122,7 @@ export const WorkloadTable: React.FC<WorkloadTableProps> = ({
                       </Button>
                       <TextInput
                         value={group.title}
+                        maxLength={MAX_DISCIPLINE_TITLE_LENGTH}
                         onChange={(event) =>
                           editor.renameDiscipline(
                             group.rows.map((row) => row.id),
@@ -153,7 +144,13 @@ export const WorkloadTable: React.FC<WorkloadTableProps> = ({
                         variant="secondary"
                         size="small"
                         disabled={!editor.canAddRow}
-                        onClick={() => editor.addRow(group.title, group.key)}
+                        onClick={() => {
+                          if (isCollapsed) {
+                            toggleGroup(group.key);
+                          }
+
+                          editor.addRow(group.title, group.key);
+                        }}
                         aria-label={formatMessage('timetable.addWorkloadToDiscipline', {
                           discipline: label,
                         })}

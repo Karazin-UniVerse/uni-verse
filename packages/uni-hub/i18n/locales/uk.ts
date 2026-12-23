@@ -339,8 +339,8 @@ export const uk = {
   'timetable.addDiscipline': 'Додати дисципліну',
   'timetable.addWorkloadToDiscipline': 'Додати навантаження до дисципліни {discipline}',
   'timetable.saveWorkload': 'Зберегти навантаження',
-  'timetable.saveWorkloadError': 'Не вдалося зберегти навантаження',
-  'timetable.saveWorkloadErrorDetail': 'Не вдалося зберегти навантаження ({message})',
+  'timetable.saveWorkloadError': 'Не вдалося зберегти «{discipline}»',
+  'timetable.saveWorkloadErrorDetail': 'Не вдалося зберегти «{discipline}» ({message})',
   'timetable.invalidWorkloadRows':
     'Перевірте, що кожна дисципліна має назву та парну кількість годин (2–400)',
   'timetable.retryLoad': 'Повторити',
@@ -446,6 +446,7 @@ export const uk = {
   'timetable.summaryWorkload': 'Навантаження',
   'timetable.summaryWorkloadValue': '{count} занять · {hours} год',
   'timetable.summaryPairsPerWeek': '≈ {pairs} пар на тиждень',
+  'timetable.summaryNoData': 'Даних ще немає',
   'timetable.summaryNoTeacher': 'Без викладача',
   'timetable.summaryNoTeacherValue': '{count} занять',
   'timetable.summaryNoTeacherHint': 'Їхні слоти генерація не врахує',

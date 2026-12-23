@@ -1,6 +1,7 @@
 import {
   ACADEMIC_HOURS_PER_PAIR,
   MAX_ACADEMIC_HOURS,
+  MAX_DISCIPLINE_TITLE_LENGTH,
   TIMETABLE_ASSIGNMENT_TEACHING_TYPE,
   TIMETABLE_TEACHING_TYPE,
   type TimetableAssignmentTeachingType,
@@ -143,6 +144,7 @@ export const getSelectedGroupOrStream = (
 
 export const isValidWorkloadRow = (row: WorkloadRow): boolean =>
   row.disciplineTitle.trim().length > 0 &&
+  row.disciplineTitle.trim().length <= MAX_DISCIPLINE_TITLE_LENGTH &&
   Number.isInteger(row.academicHours) &&
   row.academicHours >= ACADEMIC_HOURS_PER_PAIR &&
   row.academicHours <= MAX_ACADEMIC_HOURS &&
