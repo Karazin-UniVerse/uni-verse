@@ -281,7 +281,7 @@ describe('UNA DropdownOption Component', () => {
         </DropdownOption>,
       );
 
-      const option = screen.getByRole('button', { name: /theme/i });
+      const option = screen.getByRole('button', { name: /jinx/i });
 
       vi.spyOn(option, 'getBoundingClientRect').mockReturnValue({
         top: 100,
