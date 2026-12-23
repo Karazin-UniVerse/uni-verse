@@ -262,4 +262,81 @@ describe('UNA DropdownOption Component', () => {
       vi.useRealTimers();
     }
   });
+  it('should clamp top tooltip left position within viewport bounds', () => {
+    const originalInnerWidth = window.innerWidth;
+
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: 320,
+    });
+
+    try {
+      render(
+        <DropdownOption
+          isSelected={false}
+          tooltip="Very long theme description"
+          onSelect={noop}
+        >
+          Jinx
+        </DropdownOption>,
+      );
+
+      const option = screen.getByRole('button', { name: /theme/i });
+
+      vi.spyOn(option, 'getBoundingClientRect').mockReturnValue({
+        top: 100,
+        left: 200,
+        right: 300,
+        bottom: 132,
+        width: 100,
+        height: 32,
+        x: 200,
+        y: 100,
+        toJSON: () => ({}),
+      });
+
+      const rectSpy = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          if (this.getAttribute('role') === 'tooltip') {
+            return {
+              top: 96,
+              left: 200,
+              right: 380,
+              bottom: 120,
+              width: 180,
+              height: 24,
+              x: 200,
+              y: 96,
+              toJSON: () => ({}),
+            };
+          }
+
+          return {
+            top: 100,
+            left: 200,
+            right: 300,
+            bottom: 132,
+            width: 100,
+            height: 32,
+            x: 200,
+            y: 100,
+            toJSON: () => ({}),
+          };
+        });
+
+      fireEvent.mouseEnter(option);
+
+      const tooltip = screen.getByRole('tooltip');
+
+      expect(tooltip.style.left).toBe('128px');
+      rectSpy.mockRestore();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: originalInnerWidth,
+      });
+    }
+  });
+
 });
