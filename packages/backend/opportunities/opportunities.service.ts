@@ -13,6 +13,7 @@ import {
   applyModerationInTransaction,
   buildOpportunityUpdateData,
   getOpportunityContentHash,
+  getOpportunityOrderBy,
   getSubscriberUpdateMeta,
   resolveModerationTargetStatus,
   unavailableOpportunity,
@@ -310,7 +311,9 @@ export class OpportunitiesService {
     const { paymentType, ownerId, search, status, tags, isRecruiting } = query;
     const where: Prisma.OpportunityWhereInput = {};
 
-    if (status && status !== OpportunityStatus.PUBLISHED) {
+    const targetStatus = status ?? OpportunityStatus.PUBLISHED;
+
+    if (targetStatus !== OpportunityStatus.PUBLISHED) {
       if (
         !userId ||
         !userRoles.includes(Role.OPPORTUNITIES_MODERATOR) ||
@@ -320,11 +323,9 @@ export class OpportunitiesService {
           'Only OPPORTUNITIES_MODERATOR can view opportunities with status other than PUBLISHED',
         );
       }
-
-      where.status = status;
-    } else {
-      where.status = OpportunityStatus.PUBLISHED;
     }
+
+    where.status = targetStatus;
 
     if (paymentType) where.paymentType = paymentType;
 
@@ -365,26 +366,9 @@ export class OpportunitiesService {
       where.lifecycleState = { in: RECRUITING_LIFECYCLE_STATES };
     }
 
-    let orderBy:
-      | Prisma.OpportunityOrderByWithRelationInput
-      | Prisma.OpportunityOrderByWithRelationInput[] = { createdAt: 'desc' };
-
-    if (where.status === OpportunityStatus.PUBLISHED) {
-      orderBy = [
-        { publishedAt: 'desc' },
-        { createdAt: 'desc' },
-        { id: 'desc' },
-      ];
-    } else if (where.status === OpportunityStatus.READY_FOR_REVIEW) {
-      orderBy = [
-        { submittedAt: { sort: 'desc', nulls: 'last' } },
-        { createdAt: 'desc' },
-      ];
-    }
-
     return this.prisma.opportunity.findMany({
       where,
-      orderBy,
+      orderBy: getOpportunityOrderBy(targetStatus),
       include: OPPORTUNITY_INCLUDE,
     });
   }

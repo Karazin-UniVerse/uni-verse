@@ -47,13 +47,10 @@ export const ApplicantsModal: React.FC<ApplicantsModalProps> = ({
   const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
   const [decisionComment, setDecisionComment] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Bumped on close/unmount so a response that arrives after the dialog was closed and reopened is ignored.
   const submissionSessionRef = useRef(0);
 
   useEffect(() => {
-    if (!open) {
-      submissionSessionRef.current += 1;
-    }
-
     return () => {
       submissionSessionRef.current += 1;
     };
