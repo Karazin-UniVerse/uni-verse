@@ -150,10 +150,9 @@ Omit the optional subgroup to receive only group-wide and stream classes. Sendin
 - A move is rejected when it puts a practice before the first lecture of its discipline and group. A practice that was already before that lecture does not block it.
 - Timetable write transactions use a 15 s timeout that includes waiting for `lockTimetableWrites`; a timeout returns `409`.
 - `approve` acquires `lockTimetableWrites` and re-validates `sourceContext` (excluding mutable `SemesterCalendar.updatedAt`) and series membership via deep equality before applying moves and recording `TimetableRescheduleAudit` rows. `reject` does not take the timetable lock. The loser of concurrent decisions on one request gets `409`.
-- Isolated PostgreSQL concurrency integration suite:
+- Isolated PostgreSQL concurrency integration suite. Requires `TIMETABLE_TEST_DATABASE_URL` pointing to a dedicated disposable PostgreSQL database whose name ends with `_test`. Apply the migrations first; the `DATABASE_URL` override covers only that command, so the migration cannot reach the application database:
 
 ```bash
+DATABASE_URL="${TIMETABLE_TEST_DATABASE_URL:?export it first}" pnpm db:migrate:deploy
 pnpm --filter @universe/backend test:timetable:postgres
 ```
-
-Requires `TIMETABLE_TEST_DATABASE_URL` pointing to a dedicated disposable PostgreSQL database (never `test`).

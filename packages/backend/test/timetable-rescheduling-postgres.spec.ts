@@ -22,6 +22,7 @@ import { TimetableGenerationService } from '../timetable/timetable-generation.se
 import { TimetableRescheduleRequestsService } from '../timetable/timetable-reschedule-requests.service';
 import { TimetableReschedulingService } from '../timetable/timetable-rescheduling.service';
 import { TimetableSolverService } from '../timetable/timetable-solver';
+import { toIsoDateString } from '../timetable/timetable.helpers';
 import { UserController } from '../user/user.controller';
 import { UserService } from '../user/user.service';
 
@@ -31,15 +32,10 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
     ? new URL(testDbUrl).pathname.replace(/^\//, '')
     : '';
 
-  if (
-    !testDbUrl ||
-    dbName === 'test' ||
-    testDbUrl === process.env.DATABASE_URL
-  ) {
-    it('requires a dedicated TIMETABLE_TEST_DATABASE_URL not targeting the local test or application DB', () => {
+  if (!testDbUrl || !dbName.endsWith('_test')) {
+    it('requires a dedicated TIMETABLE_TEST_DATABASE_URL whose database name ends with _test', () => {
       expect(testDbUrl).toBeTruthy();
-      expect(dbName).not.toBe('test');
-      expect(testDbUrl).not.toBe(process.env.DATABASE_URL);
+      expect(dbName).toMatch(/_test$/);
     });
 
     return;
@@ -581,8 +577,21 @@ describe('Timetable rescheduling concurrency (PostgreSQL integration)', () => {
       where: { requestId: reqA.id },
     });
 
-    expect(saved?.status === 'APPROVED' ? audits === 1 : audits === 0).toBe(
-      true,
+    const event = await client1.timetableEvent.findUniqueOrThrow({
+      where: { id: ids.evt1 },
+    });
+    const finalState = {
+      status: saved?.status,
+      audits,
+      date: toIsoDateString(event.date),
+      pair: event.pair,
+    };
+
+    // The fulfilled call decides which of the two terminal states must be stored.
+    expect(finalState).toEqual(
+      outcomes[0].status === 'fulfilled'
+        ? { status: 'APPROVED', audits: 1, date: '2028-09-06', pair: 3 }
+        : { status: 'REJECTED', audits: 0, date: '2028-09-04', pair: 1 },
     );
   });
 
