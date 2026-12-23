@@ -7,10 +7,7 @@ import { ConfirmModal } from '@ui';
 import type { Opportunity } from '@core/types/opportunities';
 import { OPPORTUNITY_STATUS } from '@core/constants/opportunities';
 import { ROLE } from '@core/constants/roles';
-import {
-  hasReachedApplicationReapplyLimit,
-  isReapplicableApplicationStatus,
-} from '@core/utils/opportunities';
+import { isReapplyBlocked } from '@core/utils/opportunities';
 import { useCurrentUser } from '@uni-hub/hooks/useCurrentUser';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { ROUTE } from '../../routes';
@@ -58,9 +55,7 @@ export const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> =
     (application) => application.opportunityId === opportunity.id,
   );
   const hasReachedReapplyLimit =
-    existingApplication !== undefined &&
-    isReapplicableApplicationStatus(existingApplication.status) &&
-    hasReachedApplicationReapplyLimit(existingApplication.reapplyCount);
+    existingApplication !== undefined && isReapplyBlocked(existingApplication);
   const favorites = useFavorites(canFavorite);
   const isFavorite = favorites.savedIds.has(opportunity.id);
   const favoriteDisabled =

@@ -9,6 +9,7 @@ import {
   isLastApplicationWithdrawal,
   canChangeApplicationStatus,
   isReapplicableApplicationStatus,
+  isReapplyBlocked,
   isOwnerTrackedWithdrawalStatus,
 } from '../opportunities.ts';
 
@@ -72,6 +73,17 @@ describe('opportunities utils', () => {
     assert.equal(isLastApplicationWithdrawal(1), false);
     assert.equal(isLastApplicationWithdrawal(2), true);
     assert.equal(isLastApplicationWithdrawal(3), false);
+  });
+
+  test('reapply is blocked only for reapplicable statuses at or above the reapply limit', () => {
+    for (const status of ALL_STATUSES) {
+      const expectedWhenAtLimit = status === 'WITHDRAWN' || status === 'REJECTED';
+
+      assert.equal(isReapplyBlocked({ status, reapplyCount: undefined }), false);
+      assert.equal(isReapplyBlocked({ status, reapplyCount: 2 }), false);
+      assert.equal(isReapplyBlocked({ status, reapplyCount: 3 }), expectedWhenAtLimit);
+      assert.equal(isReapplyBlocked({ status, reapplyCount: 4 }), expectedWhenAtLimit);
+    }
   });
 
   describe('isRecruitmentPhase', () => {

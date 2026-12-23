@@ -10,6 +10,7 @@ import {
   type OpportunityPaymentType,
 } from '../constants/opportunities.ts';
 import type {
+  OpportunityApplication,
   OpportunityContentFields,
   UnavailableOpportunity,
   UpdateOpportunityRequest,
@@ -40,6 +41,13 @@ export function canChangeApplicationStatus(
 
 export function isReapplicableApplicationStatus(status: OpportunityAppStatus): boolean {
   return status === OPPORTUNITY_APP_STATUS.WITHDRAWN || status === OPPORTUNITY_APP_STATUS.REJECTED;
+}
+
+export function isReapplyBlocked({
+  status,
+  reapplyCount,
+}: Pick<OpportunityApplication, 'status' | 'reapplyCount'>): boolean {
+  return isReapplicableApplicationStatus(status) && hasReachedApplicationReapplyLimit(reapplyCount);
 }
 
 export function isOwnerTrackedWithdrawalStatus(status: OpportunityAppStatus): boolean {

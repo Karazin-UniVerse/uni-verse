@@ -654,8 +654,10 @@ describe('OpportunityDetailContent reapply limit', () => {
     },
   );
 
-  it('does not fetch my applications for unauthenticated users, the owner, or unpublished opportunities', () => {
-    const getMyApplications = vi.spyOn(opportunitiesApi, 'getMyApplications');
+  it('does not fetch my applications for unauthenticated users, the owner, or unpublished opportunities', async () => {
+    const getMyApplications = vi
+      .spyOn(opportunitiesApi, 'getMyApplications')
+      .mockResolvedValue({ data: [] });
 
     userId = null;
     const unauth = renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
@@ -670,8 +672,15 @@ describe('OpportunityDetailContent reapply limit', () => {
     owner.unmount();
 
     userId = 'candidate-1';
-    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'DRAFT' });
+    const draft = renderDetail({ ...buildOpportunity('opportunity-1'), status: 'DRAFT' });
 
     expect(getMyApplications).not.toHaveBeenCalled();
+    draft.unmount();
+
+    // Positive control: prove the spy observes the fetch once enabled is true.
+    userId = 'candidate-1';
+    renderDetail({ ...buildOpportunity('opportunity-2'), status: 'PUBLISHED' });
+
+    await waitFor(() => expect(getMyApplications).toHaveBeenCalledTimes(1));
   });
 });
