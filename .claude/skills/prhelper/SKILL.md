@@ -14,7 +14,7 @@ Triggers when:
 ## Step 1: Lightweight Context & Git Inspection (DO NOT RUN TESTS YET)
 1. **Analyze Conversation & Plan:** Review the current session history, implementation plan (if stated), Notion task details, and any verification checks (`pnpm test`, `pnpm lint`, `pnpm typecheck`) that were *already* executed in this conversation. **Do NOT execute new test/lint runs during Step 1.**
 2. **Inspect Git State Automatically:**
-   - Run `git status` and `git branch --show-current` to identify the active branch.
+   - Run `git status` and `git branch --show-current` to identify the active branch. If it is `develop`, `main`, `staging` or empty (detached HEAD), **STOP**, ask the user for a branch name with one of the prefixes from `docs/ai/workflow.md`, and switch to it with `git switch -c <name>` before going on.
    - Run `git remote get-url origin` to identify the repository.
    - Run `git log origin/develop..HEAD --oneline` and `git diff --stat origin/develop...HEAD` for a first look at the changes. Read the full diff only once, in Step 3, after the base is settled.
    - Run `gh pr list --head <current_branch> --state open --json number,url` (use the GitHub MCP tool if `gh` is unavailable); closed or merged PRs do not count. If the user invoked `/prhelper update <PR link>`, work in **update mode** (same steps; Step 5 edits the existing PR instead of creating one) and require the supplied link to be one of the open PRs returned by this lookup (same repository and PR number), otherwise **STOP** and ask. If an open PR for this branch exists and the user did not ask to update, **STOP** and ask whether to update it. If `update` was requested but no open PR exists, **STOP** and ask.
@@ -140,7 +140,7 @@ Fixes the vertical optical alignment of contact text inside `ContactTags` pills 
 6. Verify the PR body with `gh pr view <PR number or link> --json body` (the PR you just created or updated), or with the same tool that created the PR if `gh` was unavailable, to confirm Markdown backticks, headers, and checkboxes rendered cleanly.
 
 ## Step 6: Output Format
-Output strictly one final line containing the created PR URL:
+Output one final line containing the created PR URL; only when the PR still needs something from the user (for example media for a `pending` section), add one more line saying what:
 `Opened PR: {Link to created PR}` (in update mode: `Updated PR: {Link to updated PR}`)
 
 **Example:**
