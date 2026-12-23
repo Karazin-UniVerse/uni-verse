@@ -86,6 +86,30 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
     }
   }, [tooltipPosition]);
 
+  const showTooltip = (target: HTMLElement): void => {
+    if (!tooltip) {
+      return;
+    }
+
+    const rect = target.getBoundingClientRect();
+
+    if (rect.left >= MIN_LEFT_SPACE_PX) {
+      setTooltipPosition({
+        top: rect.top + rect.height / 2 + TOOLTIP_VERTICAL_NUDGE_PX,
+        left: rect.left - TOOLTIP_OFFSET_PX,
+        side: 'left',
+      });
+
+      return;
+    }
+
+    setTooltipPosition({
+      top: rect.top - TOOLTIP_VERTICAL_NUDGE_PX,
+      left: Math.max(VIEWPORT_PADDING_PX, rect.left),
+      side: 'top',
+    });
+  };
+
   useEffect(() => {
     if (!tooltipPosition || typeof window === 'undefined') {
       return;
@@ -118,30 +142,6 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [Boolean(tooltipPosition)]);
-
-  const showTooltip = (target: HTMLElement): void => {
-    if (!tooltip) {
-      return;
-    }
-
-    const rect = target.getBoundingClientRect();
-
-    if (rect.left >= MIN_LEFT_SPACE_PX) {
-      setTooltipPosition({
-        top: rect.top + rect.height / 2 + TOOLTIP_VERTICAL_NUDGE_PX,
-        left: rect.left - TOOLTIP_OFFSET_PX,
-        side: 'left',
-      });
-
-      return;
-    }
-
-    setTooltipPosition({
-      top: rect.top - TOOLTIP_VERTICAL_NUDGE_PX,
-      left: Math.max(VIEWPORT_PADDING_PX, rect.left),
-      side: 'top',
-    });
-  };
 
   const hideTooltip = (): void => {
     clearHideTimer();
