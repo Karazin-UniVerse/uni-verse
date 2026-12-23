@@ -27,6 +27,7 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
 }) => {
   const [tooltipPosition, setTooltipPosition] = useState<TooltipPosition | null>(null);
   const tooltipRef = useRef<HTMLSpanElement | null>(null);
+  const anchorRef = useRef<HTMLButtonElement | null>(null);
   const isHoveredRef = useRef(false);
   const isFocusedRef = useRef(false);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -46,7 +47,8 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
       return;
     }
 
-    const tooltipWidth = tooltipRef.current.getBoundingClientRect().width;
+    const tooltipRect = tooltipRef.current.getBoundingClientRect();
+    const tooltipWidth = tooltipRect.width;
 
     if (tooltipWidth <= 0) {
       return;
@@ -66,10 +68,55 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
             Math.max(tooltipWidth + VIEWPORT_PADDING_PX, tooltipPosition.left),
           );
 
-    if (clampedLeft !== tooltipPosition.left) {
-      setTooltipPosition((prev) => (prev ? { ...prev, left: clampedLeft } : prev));
+    const clampedTop =
+      tooltipPosition.side === 'top'
+        ? Math.max(tooltipRect.height + VIEWPORT_PADDING_PX, tooltipPosition.top)
+        : Math.max(
+            tooltipRect.height / 2 + VIEWPORT_PADDING_PX,
+            Math.min(
+              tooltipPosition.top,
+              window.innerHeight - tooltipRect.height / 2 - VIEWPORT_PADDING_PX,
+            ),
+          );
+
+    if (clampedLeft !== tooltipPosition.left || clampedTop !== tooltipPosition.top) {
+      setTooltipPosition((prev) =>
+        prev ? { ...prev, left: clampedLeft, top: clampedTop } : prev,
+      );
     }
   }, [tooltipPosition]);
+
+  useEffect(() => {
+    if (!tooltipPosition || typeof window === 'undefined') {
+      return;
+    }
+
+    const updatePosition = (): void => {
+      const anchor = anchorRef.current;
+
+      if (!anchor) {
+        return;
+      }
+
+      const rect = anchor.getBoundingClientRect();
+
+      if (rect.bottom < 0 || rect.top > window.innerHeight) {
+        setTooltipPosition(null);
+        return;
+      }
+
+      showTooltip(anchor);
+    };
+
+    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', updatePosition);
+
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(tooltipPosition)]);
 
   const showTooltip = (target: HTMLElement): void => {
     if (!tooltip) {
@@ -147,6 +194,7 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
   return (
     <>
       <button
+        ref={anchorRef}
         type="button"
         tabIndex={tabIndex}
         aria-pressed={isSelected}
@@ -182,6 +230,7 @@ export const DropdownOption: React.FC<DropdownOptionProps> = ({
             style={{ top: tooltipPosition.top, left: tooltipPosition.left }}
             onMouseEnter={handleTooltipMouseEnter}
             onMouseLeave={scheduleHoverLeave}
+            onMouseDown={(event) => event.stopPropagation()}
           >
             {tooltip}
           </span>,
