@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Dropdown } from './Dropdown';
 import { DropdownOption } from './DropdownOption';
@@ -193,6 +193,75 @@ describe('UNA DropdownOption Component', () => {
     expect(option).toHaveAttribute('tabIndex', '-1');
   });
 
+  it('should keep tooltip visible while focused even after mouse leaves', () => {
+    vi.useFakeTimers();
+
+    try {
+      render(
+        <DropdownOption isSelected={false} tooltip="Synthwave neon theme" onSelect={noop}>
+          Vice City Dark
+        </DropdownOption>,
+      );
+
+      const option = screen.getByRole('button', { name: /vice city dark/i });
+
+      fireEvent.focus(option);
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Synthwave neon theme');
+      expect(option).toHaveAttribute('aria-describedby');
+
+      fireEvent.mouseEnter(option);
+      fireEvent.mouseLeave(option);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+      expect(option).toHaveAttribute('aria-describedby');
+
+      fireEvent.blur(option);
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      expect(option).not.toHaveAttribute('aria-describedby');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should keep tooltip visible when pointer moves from option to tooltip', () => {
+    vi.useFakeTimers();
+
+    try {
+      render(
+        <DropdownOption isSelected={false} tooltip="Synthwave neon theme" onSelect={noop}>
+          Vice City Dark
+        </DropdownOption>,
+      );
+
+      const option = screen.getByRole('button', { name: /vice city dark/i });
+
+      fireEvent.mouseEnter(option);
+      const tooltip = screen.getByRole('tooltip');
+
+      fireEvent.mouseLeave(option);
+      act(() => {
+        vi.advanceTimersByTime(50);
+      });
+      fireEvent.mouseEnter(tooltip);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.mouseLeave(tooltip);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('should clamp top tooltip left position within viewport bounds', () => {
     const originalInnerWidth = window.innerWidth;
 
@@ -205,14 +274,14 @@ describe('UNA DropdownOption Component', () => {
       render(
         <DropdownOption
           isSelected={false}
-          tooltip="Very long Jinx theme description"
+          tooltip="Very long theme description"
           onSelect={noop}
         >
           Jinx
         </DropdownOption>,
       );
 
-      const option = screen.getByRole('button', { name: /jinx/i });
+      const option = screen.getByRole('button', { name: /theme/i });
 
       vi.spyOn(option, 'getBoundingClientRect').mockReturnValue({
         top: 100,
@@ -269,4 +338,5 @@ describe('UNA DropdownOption Component', () => {
       });
     }
   });
+
 });
