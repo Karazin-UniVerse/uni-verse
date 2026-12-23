@@ -3,20 +3,33 @@ import { Plus } from 'lucide-react';
 import { Button, Select } from '@una';
 import type { CurriculumPlanResponse } from '@core/types/timetable';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import type { TranslationKey } from '@uni-hub/i18n/translations';
 import styles from './TimetableManagement.module.scss';
 
 type PlanSelectorBarProps = {
   planId: string;
   plans: CurriculumPlanResponse[];
+  isLoaded: boolean;
+  isLoadFailed: boolean;
   disabled: boolean;
   onSelectPlan: (id: string) => void;
   onOpenCreatePlan: () => void;
+};
+
+const getEmptyLabelKey = (isLoaded: boolean, isLoadFailed: boolean): TranslationKey => {
+  if (isLoadFailed) {
+    return 'timetable.plansLoadError';
+  }
+
+  return isLoaded ? 'timetable.noPlans' : 'timetable.plansLoading';
 };
 
 /** Plan selector dropdown paired with the action to create a new curriculum plan. */
 export const PlanSelectorBar: React.FC<PlanSelectorBarProps> = ({
   planId,
   plans,
+  isLoaded,
+  isLoadFailed,
   disabled,
   onSelectPlan,
   onOpenCreatePlan,
@@ -26,7 +39,7 @@ export const PlanSelectorBar: React.FC<PlanSelectorBarProps> = ({
 
   const planOptions = useMemo(() => {
     if (plans.length === 0) {
-      return [{ value: '', label: formatMessage('timetable.noPlans') }];
+      return [{ value: '', label: formatMessage(getEmptyLabelKey(isLoaded, isLoadFailed)) }];
     }
 
     return plans.map((plan) => ({
@@ -37,7 +50,7 @@ export const PlanSelectorBar: React.FC<PlanSelectorBarProps> = ({
         semester: plan.semester,
       }),
     }));
-  }, [formatMessage, plans]);
+  }, [formatMessage, isLoaded, isLoadFailed, plans]);
 
   return (
     <div className={styles.planRow}>
@@ -49,7 +62,12 @@ export const PlanSelectorBar: React.FC<PlanSelectorBarProps> = ({
         onChange={onSelectPlan}
         disabled={disabled}
       />
-      <Button type="button" variant="secondary" onClick={onOpenCreatePlan} disabled={disabled}>
+      <Button
+        type="button"
+        variant="secondary"
+        onClick={onOpenCreatePlan}
+        disabled={disabled || !isLoaded}
+      >
         <Plus size={16} aria-hidden="true" /> {formatMessage('timetable.addPlan')}
       </Button>
     </div>

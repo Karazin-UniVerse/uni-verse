@@ -44,6 +44,12 @@ describe('SchedulePreview', () => {
     expect(screen.getByText('Бази даних')).toBeInTheDocument();
   });
 
+  it('keeps the week grid reachable for keyboard scrolling', () => {
+    renderPreview();
+
+    expect(screen.getByRole('tabpanel', { name: 'Тиждень' })).toHaveAttribute('tabindex', '0');
+  });
+
   it('switches to the day view and shows one day at a time', async () => {
     const user = userEvent.setup();
 
@@ -102,7 +108,7 @@ describe('SchedulePreview', () => {
       ),
     );
 
-    const links = screen.getAllByRole('link', { name: /Онлайн/i });
+    const links = screen.getAllByRole('link', { name: 'Онлайн : Бази даних' });
 
     expect(links).toHaveLength(1);
     expect(links[0]).toHaveAttribute('href', 'https://meet.google.com/abc-defg-hij');

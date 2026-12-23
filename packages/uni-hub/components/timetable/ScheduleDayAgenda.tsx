@@ -13,6 +13,7 @@ type PreviewDay = (typeof PREVIEW_DAYS)[number];
 export const ScheduleDayAgenda: React.FC<ScheduleViewProps> = ({
   slots,
   academicGroups,
+  streams,
   preferences,
   onAdjust,
   highlightTeacherId,
@@ -103,6 +104,7 @@ export const ScheduleDayAgenda: React.FC<ScheduleViewProps> = ({
                     event={event}
                     weekday={activeDay}
                     academicGroups={academicGroups}
+                    streams={streams}
                     onAdjust={onAdjust}
                     {...getPreviewEventFlags({
                       event,

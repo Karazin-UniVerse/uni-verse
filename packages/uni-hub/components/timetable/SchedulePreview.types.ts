@@ -1,5 +1,5 @@
 import type { SlotPreference } from '@core/constants/timetable';
-import type { AcademicGroupResponse } from '@core/types/academic-groups';
+import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import type {
   SafeTeacherResponse,
   ScheduledEvent,
@@ -23,12 +23,14 @@ export type SchedulePreviewProps = {
   academicGroups: AcademicGroupResponse[];
   onAdjust?: (event: PreviewEvent, weekday: number) => void;
   teachers?: SafeTeacherResponse[];
+  streams?: AcademicStreamResponse[];
   slotPreferences?: TeacherSlotPreference[];
 };
 
 export type ScheduleViewProps = {
   slots: Map<string, PreviewEvent[]>;
   academicGroups: AcademicGroupResponse[];
+  streams: AcademicStreamResponse[];
   preferences: PreferenceIndex;
   onAdjust?: (event: PreviewEvent, weekday: number) => void;
   highlightTeacherId?: string;

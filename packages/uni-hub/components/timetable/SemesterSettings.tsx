@@ -5,10 +5,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, TextInput } from '@una';
 import { ISO_DATE_LENGTH, MS_PER_DAY, SUNDAY } from '@core/constants/date';
 import { RESPONSE_CODES } from '@core/constants/response-codes';
-import { DEFAULT_NOMINAL_WEEKS, MAX_TEACHING_WEEKS } from '@core/constants/timetable';
+import {
+  DEFAULT_NOMINAL_WEEKS,
+  MAX_TEACHING_WEEKS,
+  SEMESTER_CALENDAR_ERROR,
+} from '@core/constants/timetable';
 import type { CreateSemesterCalendarRequest } from '@core/types/timetable';
 import { getSemesterEndMs, parseIsoDate } from '@core/utils/timetable/calendar';
 import { useLanguage, type FormatMessage } from '@uni-hub/i18n/LanguageContext';
+import type { TranslationKey } from '@uni-hub/i18n/translations';
+import { hasLoadFailed } from '@uni-hub/queries/load-state';
 import { invalidateSemesterCalendar } from '@uni-hub/queries/timetable/cache';
 import { semesterCalendarQueryOptions } from '@uni-hub/queries/timetable/queries';
 import { timetableKeys } from '@uni-hub/queries/timetable/queryKeys';
@@ -19,6 +25,7 @@ import styles from './SemesterSettings.module.scss';
 type SemesterDraft = { key: string; startDate?: string; weeks?: string };
 
 type SemesterStatusParams = {
+  isLoading: boolean;
   ready: boolean;
   isMissing: boolean;
   startMs: number | null;
@@ -35,6 +42,7 @@ const getLastTeachingDay = (startMs: number, weeks: number): Date => {
 };
 
 const getSemesterStatusMessage = ({
+  isLoading,
   ready,
   isMissing,
   startMs,
@@ -42,6 +50,10 @@ const getSemesterStatusMessage = ({
   localeTag,
   formatMessage,
 }: SemesterStatusParams): string => {
+  if (isLoading) {
+    return formatMessage('timetable.semesterLoading');
+  }
+
   if (ready && startMs !== null) {
     return formatMessage('timetable.semesterSavedUntil', {
       end: new Intl.DateTimeFormat(localeTag, {
@@ -57,6 +69,16 @@ const getSemesterStatusMessage = ({
   }
 
   return formatMessage('timetable.semesterUnsaved');
+};
+
+const getSaveErrorKey = (failure: Error): TranslationKey => {
+  if (failure.message.includes(SEMESTER_CALENDAR_ERROR.CHANGED_CONCURRENTLY)) {
+    return 'timetable.calendarChangedConcurrently';
+  }
+
+  return hasHttpStatus(failure, RESPONSE_CODES.CONFLICT)
+    ? 'timetable.calendarPublishedConflict'
+    : 'timetable.calendarError';
 };
 
 type SemesterSettingsProps = {
@@ -81,7 +103,7 @@ export function SemesterSettings({
     retry: false,
   });
   const isMissing = calendar.isError && hasHttpStatus(calendar.error, RESPONSE_CODES.NOT_FOUND);
-  const isLoadError = calendar.isError && !isMissing;
+  const isLoadError = hasLoadFailed(calendar) && !isMissing;
   const savedStart = calendar.data?.startDate.slice(0, ISO_DATE_LENGTH) ?? '';
   const startDate = activeDraft.startDate ?? savedStart;
   const weeks = activeDraft.weeks ?? String(calendar.data?.teachingWeeks ?? DEFAULT_NOMINAL_WEEKS);
@@ -113,8 +135,8 @@ export function SemesterSettings({
     (!save.variables ||
       `${save.variables.academicYear}-${save.variables.semester}` === semesterKey);
 
-  const ready = calendar.isSuccess && !dirty && valid && !save.isPending;
-  const isBusy = calendar.isLoading || save.isPending || isLoadError;
+  const ready = !dirty && valid && !save.isPending;
+  const isBusy = calendar.isPending || save.isPending || isLoadError;
 
   useEffect(() => {
     onReadyChange(ready);
@@ -123,6 +145,7 @@ export function SemesterSettings({
   }, [onReadyChange, ready]);
 
   const status = getSemesterStatusMessage({
+    isLoading: calendar.isPending,
     ready,
     isMissing,
     startMs,
@@ -198,7 +221,7 @@ export function SemesterSettings({
           <output className={ready ? styles.ready : styles.status}>{status}</output>
         </>
       )}
-      {!isLoadError && dirty && (
+      {!isLoadError && calendar.isFetched && dirty && (
         <Button
           type="button"
           size="small"
@@ -219,11 +242,7 @@ export function SemesterSettings({
       )}
       {isSaveErrorForSemester && (
         <p className={styles.loadError} role="alert">
-          {formatMessage(
-            hasHttpStatus(save.error, RESPONSE_CODES.CONFLICT)
-              ? 'timetable.calendarPublishedConflict'
-              : 'timetable.calendarError',
-          )}
+          {formatMessage(getSaveErrorKey(save.error))}
         </p>
       )}
     </section>

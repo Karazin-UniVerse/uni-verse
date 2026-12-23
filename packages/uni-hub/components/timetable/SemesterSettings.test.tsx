@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MAX_TEACHING_WEEKS } from '@core/constants/timetable';
@@ -14,6 +14,7 @@ vi.mock('@uni-hub/services/api.timetable', () => ({ timetableApi: api }));
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.clearAllMocks();
   localStorage.clear();
 });
 
@@ -147,6 +148,93 @@ it('explains that published classes block a change of semester dates', async () 
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'This semester already has a published timetable with classes outside the new dates.',
   );
+});
+
+it('asks to save again when another save won the race', async () => {
+  const user = userEvent.setup();
+
+  api.configureSemesterCalendar.mockRejectedValue(
+    new Error('Calendar changed concurrently; retry saving (HTTP 409)'),
+  );
+
+  render(
+    withQueryClient(
+      withLanguage(
+        <SemesterSettings academicYear="2026/2027" semester={1} onReadyChange={vi.fn()} />,
+      ),
+    ),
+  );
+
+  const input = screen.getByLabelText('Teaching weeks');
+
+  await waitFor(() => expect(input).toHaveValue(14));
+  await user.clear(input);
+  await user.type(input, '15');
+  await user.click(screen.getByRole('button', { name: 'Save semester settings' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Save again');
+});
+
+it('shows a loading status without Save until the calendar arrives', async () => {
+  render(
+    withQueryClient(
+      withLanguage(
+        <SemesterSettings academicYear="2026/2027" semester={1} onReadyChange={vi.fn()} />,
+      ),
+    ),
+  );
+
+  expect(screen.getByText('Loading semester settings…')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Save semester settings' })).not.toBeInTheDocument();
+  expect(await screen.findByText(/^Saved/)).toBeInTheDocument();
+});
+
+it('keeps Save in place while a missing calendar is requested again', async () => {
+  const queryClient = createTestQueryClient();
+
+  api.getSemesterCalendar.mockRejectedValueOnce(
+    new Error('Semester calendar not found (HTTP 404)'),
+  );
+  render(
+    withQueryClient(
+      withLanguage(
+        <SemesterSettings academicYear="2026/2027" semester={2} onReadyChange={vi.fn()} />,
+      ),
+      queryClient,
+    ),
+  );
+
+  const saveButton = await screen.findByRole('button', { name: 'Save semester settings' });
+
+  api.getSemesterCalendar.mockReturnValueOnce(new Promise(() => {}));
+  act(() => void queryClient.invalidateQueries());
+
+  await waitFor(() => expect(api.getSemesterCalendar).toHaveBeenCalledTimes(2));
+  expect(saveButton).toBeInTheDocument();
+  expect(saveButton).toBeDisabled();
+});
+
+it('stays ready when a background refetch fails after a successful load', async () => {
+  const onReadyChange = vi.fn();
+  const queryClient = createTestQueryClient();
+
+  render(
+    withQueryClient(
+      withLanguage(
+        <SemesterSettings academicYear="2026/2027" semester={1} onReadyChange={onReadyChange} />,
+      ),
+      queryClient,
+    ),
+  );
+  await waitFor(() => expect(onReadyChange).toHaveBeenLastCalledWith(true));
+
+  api.getSemesterCalendar.mockRejectedValueOnce(new Error('Server error (HTTP 500)'));
+  await act(() => queryClient.invalidateQueries());
+
+  expect(api.getSemesterCalendar).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Teaching weeks')).toBeEnabled();
+  expect(onReadyChange).toHaveBeenLastCalledWith(true);
 });
 
 it('counts the last class day from a midweek start', async () => {

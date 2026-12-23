@@ -1,9 +1,8 @@
 import React, { useId, useMemo, useState } from 'react';
-import { SegmentedControl, type SegmentedControlItem } from '@ui';
+import { SegmentedControl, TopicChips, type SegmentedControlItem, type TopicChipOption } from '@ui';
 import { BREAKPOINTS } from '@core/constants/breakpoints';
 import { useMediaQuery } from '@uni-hub/hooks/useMediaQuery';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { handleRovingKeyDown } from '@uni-hub/utils/rovingFocus';
 import { buildPreferenceIndex, buildPreviewSlots } from './helpers';
 import { ScheduleDayAgenda } from './ScheduleDayAgenda';
 import type { SchedulePreviewProps, ScheduleViewMode } from './SchedulePreview.types';
@@ -29,6 +28,7 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
   academicGroups,
   onAdjust,
   teachers = [],
+  streams = [],
   slotPreferences = [],
 }) => {
   const { formatMessage } = useLanguage();
@@ -44,11 +44,11 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
     ...new Set(namedEvents.flatMap((event) => (event.teacherId ? [event.teacherId] : []))),
   ];
   const activeTeacherId = teacherIds.includes(highlightTeacherId) ? highlightTeacherId : '';
-  const teacherChips = [
-    { id: '', name: formatMessage('timetable.allTeachers') },
+  const teacherChips: TopicChipOption[] = [
+    { id: '', label: formatMessage('timetable.allTeachers') },
     ...teacherIds.map((teacherId) => ({
       id: teacherId,
-      name:
+      label:
         namedEvents.find((event) => event.teacherId === teacherId)?.teacherName ??
         formatMessage('timetable.teacher'),
     })),
@@ -58,7 +58,14 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
     { id: 'week', label: formatMessage('timetable.viewWeek') },
     { id: 'day', label: formatMessage('timetable.viewDay') },
   ];
-  const viewProps = { academicGroups, preferences, onAdjust, highlightTeacherId: activeTeacherId };
+  const viewProps = {
+    slots,
+    academicGroups,
+    streams,
+    preferences,
+    onAdjust,
+    highlightTeacherId: activeTeacherId,
+  };
 
   return (
     <div className={styles.root}>
@@ -73,37 +80,12 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
 
       {teacherIds.length > 0 && (
         <div className={styles.teacherFilter}>
-          <div
-            className={styles.teacherChips}
-            role="radiogroup"
-            aria-label={formatMessage('timetable.showTeacherSlots')}
-          >
-            {teacherChips.map((chip, index) => {
-              const isChecked = activeTeacherId === chip.id;
-
-              return (
-                <button
-                  key={chip.id || 'all'}
-                  type="button"
-                  role="radio"
-                  aria-checked={isChecked}
-                  tabIndex={isChecked ? 0 : -1}
-                  className={styles.teacherChip}
-                  onClick={() => setHighlightTeacherId(chip.id)}
-                  onKeyDown={(event) =>
-                    handleRovingKeyDown({
-                      event,
-                      currentIndex: index,
-                      count: teacherChips.length,
-                      onMove: (targetIndex) => setHighlightTeacherId(teacherChips[targetIndex].id),
-                    })
-                  }
-                >
-                  {chip.name}
-                </button>
-              );
-            })}
-          </div>
+          <TopicChips
+            ariaLabel={formatMessage('timetable.showTeacherSlots')}
+            options={teacherChips}
+            selectedId={activeTeacherId}
+            onSelect={setHighlightTeacherId}
+          />
           {activeTeacherId && (
             <ul className={styles.slotLegend}>
               <li>
@@ -119,13 +101,26 @@ export const SchedulePreview: React.FC<SchedulePreviewProps> = ({
         </div>
       )}
 
-      <div role="tabpanel" id={`${panelIdPrefix}-${mode}`}>
-        {mode === 'week' ? (
-          <ScheduleWeekGrid {...viewProps} slots={slots} />
-        ) : (
-          <ScheduleDayAgenda {...viewProps} slots={slots} />
-        )}
-      </div>
+      {mode === 'week' ? (
+        // The grid scrolls both ways and may hold nothing focusable, so the panel is the tab stop.
+        <div
+          role="tabpanel"
+          id={`${panelIdPrefix}-week`}
+          aria-label={formatMessage('timetable.viewWeek')}
+          tabIndex={0}
+          className={styles.weekGrid}
+        >
+          <ScheduleWeekGrid {...viewProps} />
+        </div>
+      ) : (
+        <div
+          role="tabpanel"
+          id={`${panelIdPrefix}-day`}
+          aria-label={formatMessage('timetable.viewDay')}
+        >
+          <ScheduleDayAgenda {...viewProps} />
+        </div>
+      )}
     </div>
   );
 };

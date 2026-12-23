@@ -359,6 +359,8 @@ export const uk = {
   'timetable.selectTeacher': 'Не призначено',
   'timetable.planOption': '{title} ({academicYear}, семестр {semester})',
   'timetable.noPlans': 'Навчальних планів не знайдено',
+  'timetable.plansLoading': 'Завантаження навчальних планів…',
+  'timetable.plansLoadError': 'Не вдалося завантажити навчальні плани',
   'timetable.noTeachers': 'Викладачів не знайдено',
   'timetable.saturdayOnly': 'Лише субота',
   'timetable.lateSlotAuth': 'Пізні пари',
@@ -426,6 +428,7 @@ export const uk = {
   'timetable.semesterSettings': 'Налаштування семестру',
   'timetable.semesterStart': 'Початок семестру',
   'timetable.semesterSavedUntil': 'Збережено · заняття до {end}',
+  'timetable.semesterLoading': 'Завантаження налаштувань семестру…',
   'timetable.semesterMissing': 'Календар семестру ще не налаштовано',
   'timetable.semesterUnsaved': 'Збережіть, щоб генерувати розклад',
   'timetable.semesterLoadError': 'Не вдалося завантажити налаштування семестру',
@@ -435,6 +438,7 @@ export const uk = {
   'timetable.saveSemesterSettings': 'Зберегти налаштування семестру',
   'timetable.calendarPublishedConflict':
     'Семестр уже має опублікований розклад із заняттями поза новими датами. Залиште дати, що охоплюють усі опубліковані заняття.',
+  'timetable.calendarChangedConcurrently': 'Календар щойно змінив хтось інший. Збережіть ще раз.',
   'timetable.calendarError':
     'Не вдалося завантажити або зберегти календар семестру. Незбережені зміни блокують генерацію.',
   'timetable.summaryWorkload': 'Навантаження',

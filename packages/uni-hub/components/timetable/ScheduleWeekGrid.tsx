@@ -11,6 +11,7 @@ import styles from './SchedulePreview.module.scss';
 export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
   slots,
   academicGroups,
+  streams,
   preferences,
   onAdjust,
   highlightTeacherId,
@@ -18,7 +19,7 @@ export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
   const { formatMessage } = useLanguage();
 
   return (
-    <section className={styles.weekGrid} aria-label={formatMessage('timetable.previewTitle')}>
+    <section aria-label={formatMessage('timetable.previewTitle')}>
       <table>
         <caption className={styles.visuallyHidden}>
           {formatMessage('timetable.previewTitle')}
@@ -69,6 +70,7 @@ export const ScheduleWeekGrid: React.FC<ScheduleViewProps> = ({
                               event={event}
                               weekday={day}
                               academicGroups={academicGroups}
+                              streams={streams}
                               onAdjust={onAdjust}
                               {...getPreviewEventFlags({
                                 event,

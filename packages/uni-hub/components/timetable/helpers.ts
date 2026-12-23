@@ -10,7 +10,7 @@ import {
   type TimetableTeachingType,
   type TimetableWeekParity,
 } from '@core/constants/timetable';
-import type { AcademicGroupResponse } from '@core/types/academic-groups';
+import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import type { ScheduledEvent, TeacherSlotPreference } from '@core/types/timetable';
 import {
   formatIsoDate,
@@ -178,17 +178,25 @@ const resolveSubgroupName = (
   return subgroupId;
 };
 
-export const getTargetBadges = (
-  event: PreviewEvent,
-  academicGroups: AcademicGroupResponse[],
-  formatMessage: FormatMessage,
-): string[] => {
+type TargetBadgesParams = {
+  event: PreviewEvent;
+  academicGroups: AcademicGroupResponse[];
+  streams: AcademicStreamResponse[];
+  formatMessage: FormatMessage;
+};
+
+export const getTargetBadges = ({
+  event,
+  academicGroups,
+  streams,
+  formatMessage,
+}: TargetBadgesParams): string[] => {
   const badges: string[] = [];
 
   if (event.streamId) {
     badges.push(
       formatMessage('timetable.streamBadge', {
-        stream: event.streamId,
+        stream: streams.find((stream) => stream.id === event.streamId)?.name ?? event.streamId,
       }),
     );
   }

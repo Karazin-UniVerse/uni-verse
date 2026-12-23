@@ -13,6 +13,8 @@ export interface TimetableReferences {
   plans: CurriculumPlanResponse[];
   teachers: SafeTeacherResponse[];
   streams: AcademicStreamResponse[];
+  arePlansLoaded: boolean;
+  arePlansFailed: boolean;
   isLoading: boolean;
   isError: boolean;
   refetch: () => Promise<void>;
@@ -39,6 +41,8 @@ export function useTimetableReferences(): TimetableReferences {
     plans: plansQuery.data ?? EMPTY_PLANS,
     teachers: teachersQuery.data ?? EMPTY_TEACHERS,
     streams: streamsQuery.data ?? EMPTY_STREAMS,
+    arePlansLoaded: plansQuery.data !== undefined,
+    arePlansFailed: hasLoadFailed(plansQuery),
     isLoading: plansQuery.isLoading || teachersQuery.isLoading || streamsQuery.isLoading,
     isError:
       hasLoadFailed(plansQuery) || hasLoadFailed(teachersQuery) || hasLoadFailed(streamsQuery),

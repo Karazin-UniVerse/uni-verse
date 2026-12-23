@@ -25,39 +25,6 @@
   gap: var(--space-8) var(--space-16);
 }
 
-.teacherChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.teacherChip {
-  min-height: var(--space-32);
-  padding: 0 var(--space-12);
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-full);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--font-sm);
-  font-weight: var(--font-weight-medium);
-  cursor: pointer;
-  transition:
-    border-color var(--transition-fast),
-    background-color var(--transition-fast);
-
-  &[aria-checked='true'] {
-    border-color: var(--accent-primary);
-    background: var(--accent-primary);
-    color: var(--accent-text-on-primary);
-  }
-
-  &:focus-visible {
-    outline: var(--focus-ring-width) solid var(--focus-ring-color);
-    outline-offset: var(--focus-ring-offset);
-  }
-}
-
 .slotLegend {
   display: flex;
   gap: var(--space-16);

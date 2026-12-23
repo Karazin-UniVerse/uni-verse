@@ -1,7 +1,7 @@
 import React from 'react';
 import { ExternalLink, SlidersHorizontal } from 'lucide-react';
 import { Button, Tag } from '@una';
-import type { AcademicGroupResponse } from '@core/types/academic-groups';
+import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import { isSafeMeetingUrl } from '@core/utils/timetable/ics';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
 import { getTargetBadges, getTeachingTypeKey, getTeachingTypeLabel } from './helpers';
@@ -12,6 +12,7 @@ type ScheduleEventCardProps = {
   event: PreviewEvent;
   weekday: number;
   academicGroups: AcademicGroupResponse[];
+  streams: AcademicStreamResponse[];
   onAdjust?: (event: PreviewEvent, weekday: number) => void;
   isDimmed?: boolean;
   isUndesirable?: boolean;
@@ -21,13 +22,14 @@ export const ScheduleEventCard: React.FC<ScheduleEventCardProps> = ({
   event,
   weekday,
   academicGroups,
+  streams,
   onAdjust,
   isDimmed = false,
   isUndesirable = false,
 }) => {
   const { formatMessage } = useLanguage();
   const typeKey = getTeachingTypeKey(event.teachingType);
-  const targetBadges = getTargetBadges(event, academicGroups, formatMessage);
+  const targetBadges = getTargetBadges({ event, academicGroups, streams, formatMessage });
   const meetingUrl = isSafeMeetingUrl(event.meetingUrl) ? event.meetingUrl : null;
 
   return (
@@ -87,6 +89,7 @@ export const ScheduleEventCard: React.FC<ScheduleEventCardProps> = ({
           className={styles.onlineLink}
         >
           <ExternalLink size={12} aria-hidden="true" /> {formatMessage('timetable.onlineLink')}
+          <span className={styles.visuallyHidden}>: {event.disciplineTitle}</span>
         </a>
       )}
     </div>
