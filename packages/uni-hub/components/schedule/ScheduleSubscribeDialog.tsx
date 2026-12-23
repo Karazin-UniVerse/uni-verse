@@ -74,6 +74,9 @@ export const ScheduleSubscribeDialog: React.FC<ScheduleSubscribeDialogProps> = (
           <Copy size={16} aria-hidden="true" />{' '}
           {formatMessage(isCopied ? 'schedule.feedUrlCopied' : 'schedule.copyFeedUrl')}
         </Button>
+        <output className={dialog.visuallyHidden}>
+          {isCopied && formatMessage('schedule.feedUrlCopied')}
+        </output>
       </div>
     );
   }
@@ -81,13 +84,16 @@ export const ScheduleSubscribeDialog: React.FC<ScheduleSubscribeDialogProps> = (
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        // The server revokes the old link at once, so closing now would lose the new one.
+        if (!isRotatingToken) onClose();
+      }}
       title={formatMessage('schedule.subscribeTitle')}
       description={formatMessage('schedule.subscribeDescription')}
       closeLabel={formatMessage('common.close')}
       width={560}
       footer={
-        <Button type="button" variant="secondary" onClick={onClose}>
+        <Button type="button" variant="secondary" onClick={onClose} disabled={isRotatingToken}>
           {formatMessage('common.close')}
         </Button>
       }

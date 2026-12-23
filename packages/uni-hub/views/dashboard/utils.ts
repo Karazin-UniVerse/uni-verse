@@ -308,6 +308,17 @@ export interface NavKeyContext {
   roles?: readonly string[];
 }
 
+export function isNavItemAllowed(
+  { featureFlag, roles: allowedRoles }: { featureFlag?: FeatureFlagKey; roles?: readonly string[] },
+  features: FeatureFlags,
+  roles: readonly string[],
+): boolean {
+  return (
+    (!featureFlag || features[featureFlag]) &&
+    (!allowedRoles || allowedRoles.some((role) => roles.includes(role)))
+  );
+}
+
 export function resolveNavKey(
   key: NavKey,
   { navItems, features, isMoodleLinked, roles = [] }: NavKeyContext,
@@ -317,13 +328,8 @@ export function resolveNavKey(
   }
 
   const navItem = navItems.find((item) => item.key === key);
-  const featureFlag = navItem?.featureFlag;
 
-  if (featureFlag && !features[featureFlag]) {
-    return NAV_KEY.Overview;
-  }
-
-  if (navItem?.roles && !navItem.roles.some((role) => roles.includes(role))) {
+  if (navItem && !isNavItemAllowed(navItem, features, roles)) {
     return NAV_KEY.Overview;
   }
 

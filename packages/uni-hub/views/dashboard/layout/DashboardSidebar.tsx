@@ -24,6 +24,7 @@ import { playClick } from '@uni-hub/utils/soundEffects';
 import type { TranslationKey } from '@uni-hub/i18n/translations';
 import { NAV_KEY, type NavKey } from '../constants';
 import type { DashboardSidebarProps } from '../types';
+import { isNavItemAllowed } from '../utils';
 import styles from '@uni-hub/views/dashboard/layout/DashboardShell.module.scss';
 
 export interface NavItemConfig {
@@ -78,17 +79,7 @@ export const getVisibleNavItems = (
   isMoodleLinked: boolean,
   roles: readonly string[] = [],
 ): NavItemConfig[] => {
-  const baseItems = NAV_ITEMS.filter((item) => {
-    if (item.featureFlag && !flags[item.featureFlag]) {
-      return false;
-    }
-
-    if (item.roles && !item.roles.some((role) => roles.includes(role))) {
-      return false;
-    }
-
-    return true;
-  });
+  const baseItems = NAV_ITEMS.filter((item) => isNavItemAllowed(item, flags, roles));
 
   if (!isMoodleLinked && flags.isMoodleIntegrationEnabled) {
     return [

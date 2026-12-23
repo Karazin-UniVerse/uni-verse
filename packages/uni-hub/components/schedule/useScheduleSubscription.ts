@@ -25,121 +25,83 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
   const { formatMessage } = useLanguage();
   const toast = useToast();
   const [isOpen, setIsOpen] = useState(false);
-  const [feedUrl, setFeedUrl] = useState('');
-  const [hasExistingToken, setHasExistingToken] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const activeRequestIdRef = useRef(0);
-  const isOpenRef = useRef(false);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const {
-    mutateAsync: createSubscriptionToken,
-    reset: resetTokenMutation,
-    isPending: isLoadingToken,
-  } = useMutation({
+  // gcTime 0: the response holds the plain token, so it must not outlive the dialog.
+  const createMutation = useMutation({
     mutationFn: () => timetableApi.createSubscriptionToken(),
+    gcTime: 0,
   });
-  const {
-    mutateAsync: rotateSubscriptionToken,
-    reset: resetRotateMutation,
-    isPending: isRotatingToken,
-  } = useMutation({
+  const rotateMutation = useMutation({
     mutationFn: () => timetableApi.rotateSubscriptionToken(),
+    gcTime: 0,
   });
+  const { mutate: createToken, reset: resetCreate } = createMutation;
+  const { mutate: rotateToken, reset: resetRotate } = rotateMutation;
+
+  const createdToken = createMutation.data?.data?.token;
+  const rotatedToken = rotateMutation.data?.data?.token;
+  const token = rotatedToken || createdToken;
+  const feedUrl = token ? timetableApi.getIcsFeedUrl(token) : '';
+  // A null token means a subscription already exists; an empty response is a failure.
+  const isCreateFailed =
+    createMutation.isError || (createMutation.isSuccess && !createdToken && createdToken !== null);
+  const isRotateFailed = rotateMutation.isError || (rotateMutation.isSuccess && !rotatedToken);
+
+  let errorKey: TranslationKey | null = null;
+
+  if (isRotateFailed) {
+    errorKey = 'schedule.rotateFeedError';
+  } else if (isCreateFailed) {
+    errorKey = 'schedule.subscribeError';
+  }
 
   const clearCopied = useCallback((): void => {
     clearTimeout(copiedTimerRef.current);
     setIsCopied(false);
   }, []);
 
-  useEffect(
-    () => () => {
-      activeRequestIdRef.current += 1;
-      isOpenRef.current = false;
-      clearTimeout(copiedTimerRef.current);
-    },
-    [],
-  );
+  useEffect(() => () => clearTimeout(copiedTimerRef.current), []);
 
-  const failWith = useCallback(
-    (key: TranslationKey): void => {
-      const message = formatMessage(key);
-
-      setError(message);
-      toast.error(message);
-    },
-    [formatMessage, toast],
-  );
-
-  const startRequest = useCallback((): number => {
-    const requestId = activeRequestIdRef.current + 1;
-
-    activeRequestIdRef.current = requestId;
+  const resetRequests = useCallback((): void => {
     clearCopied();
-    setError(null);
-
-    return requestId;
-  }, [clearCopied]);
-
-  const isCurrent = useCallback(
-    (requestId: number): boolean => isOpenRef.current && activeRequestIdRef.current === requestId,
-    [],
-  );
+    resetCreate();
+    resetRotate();
+  }, [clearCopied, resetCreate, resetRotate]);
 
   const openSubscribe = useCallback((): void => {
-    const requestId = startRequest();
+    const notifyFailure = (): void => {
+      toast.error(formatMessage('schedule.subscribeError'));
+    };
 
-    isOpenRef.current = true;
+    resetRequests();
     setIsOpen(true);
-    setFeedUrl('');
-    setHasExistingToken(false);
-
-    createSubscriptionToken()
-      .then((response) => {
-        if (!isCurrent(requestId)) {
-          return;
+    createToken(undefined, {
+      onSuccess: ({ data }) => {
+        if (!data?.token && data?.token !== null) {
+          notifyFailure();
         }
-
-        const token = response.data?.token;
-
-        if (token) {
-          setFeedUrl(timetableApi.getIcsFeedUrl(token));
-        } else if (token === null) {
-          setHasExistingToken(true);
-        } else {
-          failWith('schedule.subscribeError');
-        }
-      })
-      .catch(() => {
-        if (isCurrent(requestId)) {
-          failWith('schedule.subscribeError');
-        }
-      });
-  }, [createSubscriptionToken, failWith, isCurrent, startRequest]);
+      },
+      onError: notifyFailure,
+    });
+  }, [createToken, formatMessage, resetRequests, toast]);
 
   const rotateFeedUrl = useCallback((): void => {
-    const requestId = startRequest();
+    const notifyFailure = (): void => {
+      toast.error(formatMessage('schedule.rotateFeedError'));
+    };
 
-    rotateSubscriptionToken()
-      .then((response) => {
-        if (!isCurrent(requestId)) {
-          return;
+    clearCopied();
+    rotateToken(undefined, {
+      onSuccess: ({ data }) => {
+        if (!data?.token) {
+          notifyFailure();
         }
-
-        if (response.data?.token) {
-          setFeedUrl(timetableApi.getIcsFeedUrl(response.data.token));
-          setHasExistingToken(false);
-        } else {
-          failWith('schedule.rotateFeedError');
-        }
-      })
-      .catch(() => {
-        if (isCurrent(requestId)) {
-          failWith('schedule.rotateFeedError');
-        }
-      });
-  }, [failWith, isCurrent, rotateSubscriptionToken, startRequest]);
+      },
+      onError: notifyFailure,
+    });
+  }, [clearCopied, formatMessage, rotateToken, toast]);
 
   const copyFeedUrl = useCallback(async (): Promise<void> => {
     if (!feedUrl) {
@@ -163,25 +125,18 @@ export function useScheduleSubscription(): UseScheduleSubscriptionResult {
   }, [feedUrl, formatMessage, toast]);
 
   const closeSubscribe = useCallback((): void => {
-    activeRequestIdRef.current += 1;
-    isOpenRef.current = false;
     setIsOpen(false);
-    setError(null);
-    setFeedUrl('');
-    setHasExistingToken(false);
-    clearCopied();
-    resetTokenMutation();
-    resetRotateMutation();
-  }, [clearCopied, resetRotateMutation, resetTokenMutation]);
+    resetRequests();
+  }, [resetRequests]);
 
   return {
     isOpen,
     feedUrl,
-    hasExistingToken,
+    hasExistingToken: createdToken === null && !rotatedToken,
     isCopied,
-    isLoadingToken,
-    isRotatingToken,
-    error,
+    isLoadingToken: createMutation.isPending,
+    isRotatingToken: rotateMutation.isPending,
+    error: errorKey && formatMessage(errorKey),
     openSubscribe,
     rotateFeedUrl,
     copyFeedUrl,
