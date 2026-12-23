@@ -61,6 +61,7 @@ describe('useTimetableDraft publication status', () => {
           compactSaturdays: false,
           saveWorkload: async (): Promise<void> => {},
           onError: vi.fn(),
+          onGenerated: vi.fn(),
         }),
       { wrapper: createAppProvidersWrapper() },
     );
@@ -91,6 +92,7 @@ describe('useTimetableDraft publication status', () => {
           compactSaturdays: false,
           saveWorkload: async (): Promise<void> => {},
           onError: vi.fn(),
+          onGenerated: vi.fn(),
         }),
       { wrapper: createAppProvidersWrapper() },
     );
@@ -143,6 +145,7 @@ describe('useTimetableDraft publication status', () => {
           compactSaturdays: false,
           saveWorkload: async (): Promise<void> => {},
           onError,
+          onGenerated: vi.fn(),
         }),
       { wrapper: createAppProvidersWrapper() },
     );
@@ -164,7 +167,7 @@ describe('useTimetableDraft publication status', () => {
     });
 
     expect(result.current.isPublished).toBe(false);
-    expect(onError).toHaveBeenLastCalledWith(expect.any(String));
+    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining('Publish conflict'));
 
     act(() => {
       result.current.selectCandidate(0);
@@ -184,6 +187,7 @@ describe('useTimetableDraft publication status', () => {
           compactSaturdays: false,
           saveWorkload,
           onError: vi.fn(),
+          onGenerated: vi.fn(),
         }),
       { wrapper: createAppProvidersWrapper() },
     );
@@ -227,6 +231,7 @@ describe('useTimetableDraft publication status', () => {
           compactSaturdays: false,
           saveWorkload: async (): Promise<void> => {},
           onError: vi.fn(),
+          onGenerated: vi.fn(),
         }),
       { wrapper: createAppProvidersWrapper() },
     );
@@ -278,6 +283,7 @@ describe('useTimetableDraft adjustment context', () => {
           compactSaturdays: false,
           saveWorkload: async (): Promise<void> => {},
           onError: vi.fn(),
+          onGenerated: vi.fn(),
           slotPreferences: NO_PREFERENCES,
         }),
       { wrapper: createAppProvidersWrapper() },
@@ -329,6 +335,7 @@ describe('useTimetableDraft adjustment context', () => {
           compactSaturdays: false,
           saveWorkload: async (): Promise<void> => {},
           onError: vi.fn(),
+          onGenerated: vi.fn(),
         }),
       { wrapper: createAppProvidersWrapper() },
     );
@@ -464,6 +471,7 @@ describe('useTimetableDraft adjustment context', () => {
           compactSaturdays: false,
           saveWorkload: async (): Promise<void> => {},
           onError: vi.fn(),
+          onGenerated: vi.fn(),
           slotPreferences: [
             {
               teacherId: 'teacher-1',
@@ -546,6 +554,7 @@ describe('useTimetableDraft adjustment context', () => {
           compactSaturdays: false,
           saveWorkload: async (): Promise<void> => {},
           onError: vi.fn(),
+          onGenerated: vi.fn(),
         }),
       { wrapper: createAppProvidersWrapper() },
     );

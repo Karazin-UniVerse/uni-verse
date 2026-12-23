@@ -1,1 +1,0 @@
-export { TimetableManagementView } from './TimetableManagementView';

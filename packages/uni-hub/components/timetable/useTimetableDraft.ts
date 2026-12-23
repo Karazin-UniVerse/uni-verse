@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useToast } from '@una';
 import {
   DEFAULT_TIMEOUT_MS,
   FIRST_PAIR,
@@ -19,6 +20,7 @@ import { getWeekdayNames } from '@uni-hub/utils/timetable';
 import {
   describeAdjustError,
   describeGenerationError,
+  describePublishError,
   getEventWeekday,
   hasAdjustmentConflict,
   PREVIEW_DAYS,
@@ -32,6 +34,7 @@ type UseTimetableDraftParams = {
   compactSaturdays: boolean;
   saveWorkload: () => Promise<boolean | void>;
   onError: (message: string | null) => void;
+  onGenerated: () => void;
   excludedDates?: string[];
   slotPreferences?: TeacherSlotPreference[];
 };
@@ -44,8 +47,6 @@ type AdjustingState = {
 type AdjustSlotVariables = {
   versionId: string;
   payload: AdjustDraftSlotRequest;
-  candidateIndex: number;
-  requestToken: number;
 };
 
 export type TimetableDraftController = {
@@ -66,7 +67,8 @@ export type TimetableDraftController = {
   executionTimeMs: number;
   scheduledEventsCount: number;
   generate: () => Promise<void>;
-  publish: () => Promise<void>;
+  /** Resolves to whether the version went live. */
+  publish: () => Promise<boolean>;
   startAdjust: (event: PreviewEvent, weekday: number) => void;
   adjustSlot: () => Promise<void>;
   closeAdjust: () => void;
@@ -84,11 +86,13 @@ export function useTimetableDraft({
   compactSaturdays,
   saveWorkload,
   onError,
+  onGenerated,
   excludedDates,
   slotPreferences,
 }: UseTimetableDraftParams): TimetableDraftController {
   const { formatMessage, localeTag } = useLanguage();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [draftResult, setDraftResult] = useState<GenerateTimetableDraftResult | null>(null);
   const [selectedCandidateIndex, setSelectedCandidateIndex] = useState(0);
   // Every version published in this session: publishing another archives it, so it stays read-only.
@@ -164,31 +168,45 @@ export function useTimetableDraft({
       setPublishedVersionIds([]);
       setDraftResult(result);
       setSelectedCandidateIndex(0);
+      onGenerated();
     } catch (error) {
       onError(describeGenerationError(error, formatMessage));
     }
-  }, [canGenerate, formatMessage, onError, runGenerate, isGenerating]);
+  }, [canGenerate, formatMessage, onError, onGenerated, runGenerate, isGenerating]);
 
-  const publish = useCallback(async (): Promise<void> => {
+  const publish = useCallback(async (): Promise<boolean> => {
     if (!draftResult || isPublishing) {
-      return;
+      return false;
     }
 
     const targetVersionId =
       draftResult.candidates[selectedCandidateIndex]?.versionId || draftResult.versionId;
 
     if (!targetVersionId) {
-      return;
+      return false;
     }
 
     onError(null);
 
     try {
       await runPublish(targetVersionId);
-    } catch {
-      onError(formatMessage('timetable.publishError'));
+      toast.success(formatMessage('timetable.publishedSuccess'));
+
+      return true;
+    } catch (error) {
+      onError(describePublishError(error, formatMessage));
+
+      return false;
     }
-  }, [draftResult, formatMessage, isPublishing, onError, runPublish, selectedCandidateIndex]);
+  }, [
+    draftResult,
+    formatMessage,
+    isPublishing,
+    onError,
+    runPublish,
+    selectedCandidateIndex,
+    toast,
+  ]);
 
   const weekdayOptions = useMemo(() => {
     const names = getWeekdayNames(localeTag, 'long', PREVIEW_DAYS.length);
@@ -260,8 +278,6 @@ export function useTimetableDraft({
     try {
       const response = await runAdjust({
         versionId,
-        candidateIndex,
-        requestToken,
         payload: {
           teachingAssignmentId: adjustingState.event.teachingAssignmentId,
           fromWeekday,
@@ -285,13 +301,12 @@ export function useTimetableDraft({
                     ...candidate,
                     events: response.events,
                     penaltyScore: response.penaltyScore,
-                    ...(candidate.preferenceViolations &&
-                      slotPreferences && {
-                        preferenceViolations: getPreferenceViolations(
-                          response.events,
-                          buildPreferenceMap(slotPreferences),
-                        ),
-                      }),
+                    ...(candidate.preferenceViolations && {
+                      preferenceViolations: getPreferenceViolations(
+                        response.events,
+                        buildPreferenceMap(slotPreferences),
+                      ),
+                    }),
                   }
                 : candidate,
             ),

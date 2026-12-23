@@ -39,7 +39,8 @@ describe('useWorkloadEditor', () => {
     vi.spyOn(timetableApi, 'listTeachingAssignments').mockResolvedValue({ data: [] });
 
     const { result } = renderHook(
-      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      () =>
+        useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn(), onSaved: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
 
@@ -61,7 +62,7 @@ describe('useWorkloadEditor', () => {
       .mockResolvedValue({ data: { ...savedAssignment, id: 'assignment-2' } });
     const onError = vi.fn();
     const { result } = renderHook(
-      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError }),
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError, onSaved: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
 
@@ -102,7 +103,8 @@ describe('useWorkloadEditor', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValue({ data: serverRows });
     const { result } = renderHook(
-      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      () =>
+        useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn(), onSaved: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
 
@@ -123,7 +125,8 @@ describe('useWorkloadEditor', () => {
       .mockResolvedValue({ data: [{ ...serverRows[0], academicHours: 64 }] });
     vi.spyOn(timetableApi, 'updateTeachingAssignment').mockResolvedValue({ data: savedAssignment });
     const { result } = renderHook(
-      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      () =>
+        useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn(), onSaved: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
 
@@ -149,7 +152,8 @@ describe('useWorkloadEditor', () => {
       .mockResolvedValueOnce({ data: [savedAssignment] });
 
     const { result, rerender } = renderHook(
-      ({ planId }) => useWorkloadEditor({ planId, streams: [], onError: vi.fn() }),
+      ({ planId }) =>
+        useWorkloadEditor({ planId, streams: [], onError: vi.fn(), onSaved: vi.fn() }),
       { initialProps: { planId: 'plan-1' }, wrapper: createAppProvidersWrapper() },
     );
 
@@ -183,7 +187,8 @@ describe('useWorkloadEditor', () => {
     }));
 
     const { result, rerender } = renderHook(
-      ({ planId }) => useWorkloadEditor({ planId, streams: [], onError: vi.fn() }),
+      ({ planId }) =>
+        useWorkloadEditor({ planId, streams: [], onError: vi.fn(), onSaved: vi.fn() }),
       { initialProps: { planId: 'plan-1' }, wrapper: createAppProvidersWrapper() },
     );
 
@@ -211,7 +216,8 @@ describe('useWorkloadEditor', () => {
     );
 
     const { result } = renderHook(
-      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      () =>
+        useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn(), onSaved: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
 
@@ -233,7 +239,8 @@ describe('useWorkloadEditor', () => {
     vi.spyOn(timetableApi, 'listTeachingAssignments').mockResolvedValue({ data: serverRows });
 
     const { result } = renderHook(
-      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      () =>
+        useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn(), onSaved: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
 
@@ -273,7 +280,7 @@ describe('useWorkloadEditor', () => {
 
     const onError = vi.fn();
     const { result } = renderHook(
-      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError }),
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError, onSaved: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
 
@@ -320,7 +327,8 @@ describe('useWorkloadEditor', () => {
     });
 
     const { result } = renderHook(
-      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn() }),
+      () =>
+        useWorkloadEditor({ planId: 'plan-1', streams: [], onError: vi.fn(), onSaved: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
 
@@ -373,7 +381,7 @@ describe('useWorkloadEditor', () => {
 
     const onError = vi.fn();
     const { result } = renderHook(
-      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError }),
+      () => useWorkloadEditor({ planId: 'plan-1', streams: [], onError, onSaved: vi.fn() }),
       { wrapper: createAppProvidersWrapper() },
     );
 

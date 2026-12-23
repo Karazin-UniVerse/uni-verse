@@ -1,5 +1,5 @@
 import React from 'react';
-import type { AcademicGroupResponse } from '@core/types/academic-groups';
+import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import type { SafeTeacherResponse, TeacherSlotPreference } from '@core/types/timetable';
 import { AdjustSlotDialog } from './AdjustSlotDialog';
 import { DraftResults } from './DraftResults';
@@ -9,6 +9,8 @@ type TimetableDraftSectionProps = {
   draft: TimetableDraftController;
   teachers: SafeTeacherResponse[];
   academicGroups: AcademicGroupResponse[];
+  streams: AcademicStreamResponse[];
+  isOutdated: boolean;
   semesterStartDate?: string;
   slotPreferences?: TeacherSlotPreference[];
 };
@@ -18,6 +20,8 @@ export const TimetableDraftSection: React.FC<TimetableDraftSectionProps> = ({
   draft,
   teachers,
   academicGroups,
+  streams,
+  isOutdated,
   semesterStartDate,
   slotPreferences,
 }) => (
@@ -31,13 +35,15 @@ export const TimetableDraftSection: React.FC<TimetableDraftSectionProps> = ({
         scheduledEventsCount={draft.scheduledEventsCount}
         teachers={teachers}
         academicGroups={academicGroups}
+        streams={streams}
+        isOutdated={isOutdated}
         isPublished={draft.isPublished}
         isArchived={draft.isArchived}
         isPublishing={draft.isPublishing}
         isGenerating={draft.isGenerating}
         onSelect={draft.selectCandidate}
         onRegenerate={() => void draft.generate()}
-        onPublish={() => void draft.publish()}
+        onPublish={draft.publish}
         onAdjust={draft.canAdjust ? draft.startAdjust : undefined}
         isAdjusting={draft.isAdjusting}
         slotPreferences={slotPreferences}

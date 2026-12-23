@@ -1,7 +1,8 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Check, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Button, Spinner } from '@una';
-import type { AcademicGroupResponse } from '@core/types/academic-groups';
+import { ConfirmModal } from '@ui';
+import type { AcademicGroupResponse, AcademicStreamResponse } from '@core/types/academic-groups';
 import type {
   GenerateTimetableDraftResult,
   SafeTeacherResponse,
@@ -22,13 +23,16 @@ type DraftResultsProps = {
   scheduledEventsCount: number;
   teachers: SafeTeacherResponse[];
   academicGroups: AcademicGroupResponse[];
+  streams: AcademicStreamResponse[];
+  /** The workload changed after this draft was generated, so publishing it would put old data live. */
+  isOutdated: boolean;
   isPublished: boolean;
   isArchived: boolean;
   isPublishing: boolean;
   isGenerating: boolean;
   onSelect: (index: number) => void;
   onRegenerate: () => void;
-  onPublish: () => void;
+  onPublish: () => Promise<boolean>;
   onAdjust?: (event: PreviewEvent, weekday: number) => void;
   slotPreferences?: TeacherSlotPreference[];
   isAdjusting?: boolean;
@@ -43,6 +47,8 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
   scheduledEventsCount,
   teachers,
   academicGroups,
+  streams,
+  isOutdated,
   isPublished,
   isArchived,
   isPublishing,
@@ -56,6 +62,25 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
 }) => {
   const { formatMessage } = useLanguage();
   const titleId = useId();
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [publishCount, setPublishCount] = useState(0);
+  const publishedBannerRef = useRef<HTMLSpanElement>(null);
+
+  // The Publish button is gone after publishing, so keyboard focus moves to what replaced it.
+  useEffect(() => {
+    if (publishCount > 0) {
+      publishedBannerRef.current?.focus();
+    }
+  }, [publishCount]);
+
+  const handlePublish = async (): Promise<void> => {
+    setIsConfirmOpen(false);
+
+    if (await onPublish()) {
+      setPublishCount((count) => count + 1);
+    }
+  };
+
   const selectedCandidate = draft.candidates[selectedIndex];
   const events = selectedCandidate?.events ?? [];
   const automaticMakeupDays = selectedCandidate?.automaticMakeupDays ?? [];
@@ -89,7 +114,7 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
             <RefreshCw size={16} aria-hidden="true" /> {formatMessage('timetable.regenerate')}
           </Button>
           {isPublished || isArchived ? (
-            <span className={styles.publishedBanner}>
+            <span ref={publishedBannerRef} tabIndex={-1} className={styles.publishedBanner}>
               <CheckCircle2 size={18} aria-hidden="true" />{' '}
               {formatMessage(
                 isArchived ? 'timetable.archivedVersion' : 'timetable.publishedSuccess',
@@ -98,8 +123,10 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
           ) : (
             <Button
               type="button"
-              onClick={onPublish}
-              disabled={isPublishing || isGenerating || isAdjusting || !selectedCandidate}
+              onClick={() => setIsConfirmOpen(true)}
+              disabled={
+                isOutdated || isPublishing || isGenerating || isAdjusting || !selectedCandidate
+              }
             >
               {isPublishing ? (
                 <>
@@ -119,7 +146,23 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
             </Button>
           )}
         </div>
+        {isOutdated && !isPublished && !isArchived && (
+          <output className={styles.draftOutdated}>
+            {formatMessage('timetable.draftOutdated')}
+          </output>
+        )}
       </header>
+      <ConfirmModal
+        open={isConfirmOpen}
+        onClose={() => setIsConfirmOpen(false)}
+        onConfirm={() => void handlePublish()}
+        title={formatMessage('timetable.publishConfirmTitle', { number: selectedIndex + 1 })}
+        message={formatMessage('timetable.publishConfirmMessage')}
+        cancelLabel={formatMessage('common.cancel')}
+        confirmLabel={formatMessage('timetable.publishConfirm')}
+        closeLabel={formatMessage('modal.close')}
+        variant="warning"
+      />
 
       <div className={styles.draftBody}>
         <DraftCandidates
@@ -140,6 +183,7 @@ export const DraftResults: React.FC<DraftResultsProps> = ({
             <SchedulePreview
               events={events}
               academicGroups={academicGroups}
+              streams={streams}
               onAdjust={isPublished || isArchived ? undefined : onAdjust}
               teachers={teachers}
               slotPreferences={slotPreferences}

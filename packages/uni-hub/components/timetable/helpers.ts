@@ -22,6 +22,7 @@ import {
 } from '@core/utils/timetable/calendar';
 import { checkTimetableConflicts, getPrecedenceConflicts } from '@core/utils/timetable/conflicts';
 import type { FormatMessage } from '@uni-hub/i18n/LanguageContext';
+import { getErrorMessage } from '@uni-hub/services/api.request';
 import {
   getTeachingTypeLabelKey,
   isKnownTeachingType,
@@ -360,6 +361,14 @@ export function describeGenerationError(failure: unknown, formatMessage: FormatM
   return message
     ? formatMessage('timetable.generateErrorDetail', { message })
     : formatMessage('timetable.generateError');
+}
+
+export function describePublishError(failure: unknown, formatMessage: FormatMessage): string {
+  const message = getErrorMessage(failure, '');
+
+  return message
+    ? formatMessage('timetable.publishErrorDetail', { message })
+    : formatMessage('timetable.publishError');
 }
 
 export function describeAdjustError(failure: unknown, formatMessage: FormatMessage): string {

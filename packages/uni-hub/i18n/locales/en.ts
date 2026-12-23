@@ -359,7 +359,6 @@ export const en = {
   'timetable.teacher': 'Teacher',
   'timetable.selectTeacher': 'Unassigned',
   'timetable.planOption': '{title} ({academicYear}, semester {semester})',
-  'timetable.noAccess': 'Only administrators can manage the timetable.',
   'timetable.noPlans': 'No curriculum plans found',
   'timetable.plansLoading': 'Loading curriculum plans…',
   'timetable.plansLoadError': 'Failed to load curriculum plans',
@@ -383,6 +382,15 @@ export const en = {
   'timetable.noPenalties': 'Timetable without penalties',
   'timetable.publishing': 'Publishing...',
   'timetable.publishError': 'Failed to publish timetable',
+  'timetable.publishErrorDetail': 'Failed to publish timetable ({message})',
+  'timetable.publishConfirmTitle': 'Publish candidate #{number}?',
+  'timetable.publishConfirmMessage':
+    'It replaces the published timetable of this plan and cannot be undone. Approved reschedules of the current timetable will be lost.',
+  'timetable.publishConfirm': 'Publish',
+  'timetable.draftOutdated':
+    'The workload has changed since this draft. Save it and generate again to publish.',
+  'timetable.slotPreferencesLoadError':
+    'Failed to load teacher slot preferences. Until they load, classes in the draft cannot be moved.',
   'timetable.publishedSuccess': 'Timetable successfully published!',
   'timetable.archivedVersion': 'A newer publication replaced this version',
   'timetable.typeLecture': 'Lecture',

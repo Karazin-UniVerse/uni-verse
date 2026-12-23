@@ -1,15 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { act, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { withLanguage, withQueryClient, createTestQueryClient } from '@uni-hub/utils/test-utils';
+import {
+  withLanguage,
+  withQueryClient,
+  withToast,
+  createTestQueryClient,
+} from '@uni-hub/utils/test-utils';
 import { timetableApi } from '@uni-hub/services/api.timetable';
+import type { TeachingAssignmentResponse } from '@core/types/timetable';
 import { TimetableManagement } from './TimetableManagement';
-import type { WorkloadRow } from './workload';
 
-const createWorkloadFixture = (): WorkloadRow[] => [
+const createWorkloadFixture = (): TeachingAssignmentResponse[] => [
   {
     id: 'row-1',
-    groupKey: 'row-1',
+    curriculumPlanId: 'plan-cs-2026',
     disciplineTitle: 'Паралельні та розподілені обчислення',
     teachingType: 'LECTURE',
     academicHours: 32,
@@ -20,7 +25,7 @@ const createWorkloadFixture = (): WorkloadRow[] => [
   },
   {
     id: 'row-2',
-    groupKey: 'row-2',
+    curriculumPlanId: 'plan-cs-2026',
     disciplineTitle: 'Алгоритми та структури даних',
     teachingType: 'PRACTICAL',
     academicHours: 32,
@@ -31,7 +36,7 @@ const createWorkloadFixture = (): WorkloadRow[] => [
   },
   {
     id: 'row-3',
-    groupKey: 'row-3',
+    curriculumPlanId: 'plan-cs-2026',
     disciplineTitle: 'Організація баз даних',
     teachingType: 'LABORATORY',
     academicHours: 32,
@@ -94,6 +99,11 @@ describe('TimetableManagement component', () => {
     localStorage.clear();
   });
 
+  const confirmPublish = (): Promise<void> =>
+    userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Опублікувати' }),
+    );
+
   const renderComponent = (props = {}, teachingWeeks = 16) => {
     const client = createTestQueryClient();
 
@@ -105,7 +115,15 @@ describe('TimetableManagement component', () => {
       teachingWeeks,
     });
 
-    return render(withQueryClient(withLanguage(<TimetableManagement {...props} />), client));
+    render(withQueryClient(withToast(withLanguage(<TimetableManagement {...props} />)), client));
+
+    return client;
+  };
+
+  const renderWithWorkload = async (assignments = createWorkloadFixture()): Promise<void> => {
+    vi.mocked(timetableApi.listTeachingAssignments).mockResolvedValue({ data: assignments });
+    renderComponent({ initialPlanId: 'plan-cs-2026' });
+    await screen.findByDisplayValue(assignments[0].disciplineTitle);
   };
 
   it.each(['save', 'generate'])(
@@ -127,21 +145,18 @@ describe('TimetableManagement component', () => {
       });
       const user = userEvent.setup();
 
-      renderComponent({
-        initialPlanId: 'plan-cs-2026',
-        initialWorkload: [
-          {
-            id: 'assignment-1',
-            groupKey: 'assignment-1',
-            disciplineTitle: 'Чисельні методи',
-            teachingType: 'PRACTICAL',
-            academicHours: 32,
-            groupId: 'group-2',
-            isSaturdayOnly: false,
-            hasLateSlotAuthorization: false,
-          },
-        ],
-      });
+      await renderWithWorkload([
+        {
+          id: 'assignment-1',
+          curriculumPlanId: 'plan-cs-2026',
+          disciplineTitle: 'Чисельні методи',
+          teachingType: 'PRACTICAL',
+          academicHours: 32,
+          groupId: 'group-2',
+          isSaturdayOnly: false,
+          hasLateSlotAuthorization: false,
+        },
+      ]);
       await user.click(screen.getByRole('button', { name: /видалити/i }));
       expect(remove).not.toHaveBeenCalled();
       expect(screen.getByLabelText('Навчальний план')).toBeDisabled();
@@ -152,6 +167,7 @@ describe('TimetableManagement component', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('Archive failed');
       expect(generate).not.toHaveBeenCalled();
       expect(screen.getByLabelText('Навчальний план')).toBeDisabled();
+      vi.mocked(timetableApi.listTeachingAssignments).mockResolvedValue({ data: [] });
       await user.click(screen.getByRole('button', { name: buttonName }));
       expect(remove).toHaveBeenCalledTimes(2);
       expect(remove).toHaveBeenLastCalledWith('assignment-1');
@@ -160,26 +176,19 @@ describe('TimetableManagement component', () => {
     },
   );
 
-  it('does not send a deletion for a temporary row', async () => {
+  it('does not send a deletion for a row that was never saved', async () => {
     const remove = vi.spyOn(timetableApi, 'deleteTeachingAssignment');
     const user = userEvent.setup();
 
-    renderComponent({
-      initialPlanId: 'plan-cs-2026',
-      initialWorkload: [
-        {
-          id: 'row-new',
-          groupKey: 'row-new',
-          disciplineTitle: 'Temporary',
-          teachingType: 'LECTURE',
-          academicHours: 32,
-          isSaturdayOnly: false,
-          hasLateSlotAuthorization: false,
-        },
-      ],
-    });
+    renderComponent({ initialPlanId: 'plan-cs-2026' });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Додати дисципліну' })).toBeEnabled(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Додати дисципліну' }));
     await user.click(screen.getByRole('button', { name: /видалити/i }));
-    await user.click(screen.getByRole('button', { name: /зберегти навантаження/i }));
+
+    expect(screen.queryByRole('button', { name: /видалити/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /зберегти навантаження/i })).toBeDisabled();
     expect(remove).not.toHaveBeenCalled();
   });
 
@@ -445,7 +454,7 @@ describe('TimetableManagement component', () => {
   });
 
   it('offers existing plans and teachers as choices instead of free text ids', async () => {
-    renderComponent({ initialWorkload: createWorkloadFixture() });
+    await renderWithWorkload();
 
     expect(
       screen.getByRole('heading', { level: 3, name: /керування розкладом/i }),
@@ -472,7 +481,7 @@ describe('TimetableManagement component', () => {
   });
 
   it('renders workload table headers and initial workload rows', async () => {
-    renderComponent({ initialWorkload: createWorkloadFixture() });
+    await renderWithWorkload();
 
     expect(screen.getAllByLabelText(/^Назва дисципліни: /)).toHaveLength(3);
 
@@ -498,7 +507,7 @@ describe('TimetableManagement component', () => {
   it('adds a workload row inside an existing discipline group', async () => {
     const user = userEvent.setup();
 
-    renderComponent({ initialWorkload: createWorkloadFixture() });
+    await renderWithWorkload();
 
     await user.click(
       screen.getByRole('button', {
@@ -510,10 +519,39 @@ describe('TimetableManagement component', () => {
     expect(screen.getAllByRole('button', { name: /видалити/i })).toHaveLength(4);
   });
 
+  it('expands a collapsed discipline when a row is added to it', async () => {
+    const user = userEvent.setup();
+
+    await renderWithWorkload();
+    await user.click(
+      screen.getByRole('button', { name: 'Згорнути дисципліну Алгоритми та структури даних' }),
+    );
+    expect(screen.getAllByRole('button', { name: /видалити/i })).toHaveLength(2);
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Додати навантаження до дисципліни Алгоритми та структури даних',
+      }),
+    );
+
+    expect(screen.getAllByRole('button', { name: /видалити/i })).toHaveLength(4);
+  });
+
+  it('shows placeholders instead of zeros when the summary data cannot be loaded', async () => {
+    vi.spyOn(timetableApi, 'listTeachingAssignments').mockRejectedValue(new Error('offline'));
+    vi.spyOn(timetableApi, 'listSemesterSlotPreferences').mockRejectedValue(new Error('offline'));
+
+    renderComponent({ initialPlanId: 'plan-cs-2026' });
+
+    await screen.findByText(/Не вдалося завантажити навантаження/);
+    expect(screen.getAllByText('Даних ще немає')).toHaveLength(3);
+    expect(screen.queryByText('Усіх призначено')).not.toBeInTheDocument();
+  });
+
   it('allows adding and removing workload rows', async () => {
     const user = userEvent.setup();
 
-    renderComponent({ initialWorkload: createWorkloadFixture() });
+    await renderWithWorkload();
 
     await user.click(screen.getByRole('button', { name: 'Додати дисципліну' }));
 
@@ -711,9 +749,72 @@ describe('TimetableManagement component', () => {
     const publishBtn = screen.getByRole('button', { name: /опублікувати варіант/i });
 
     await user.click(publishBtn);
+    await confirmPublish();
 
     expect(publishSpy).toHaveBeenCalledWith('ver-draft-101');
-    expect(screen.getByText(/розклад успішно опубліковано/i)).toBeInTheDocument();
+    // Once in the banner that took over the button and its focus, once in the toast.
+    expect(await screen.findAllByText(/розклад успішно опубліковано/i)).toHaveLength(2);
+    expect(document.activeElement).toHaveTextContent(/розклад успішно опубліковано/i);
+  });
+
+  it('blocks publishing a draft generated from an older workload', async () => {
+    const generate = vi.spyOn(timetableApi, 'generateTimetableDraft').mockResolvedValue({
+      data: {
+        generationId: 'generation-1',
+        versionId: 'ver-1',
+        versionIds: ['ver-1'],
+        candidateSummaries: [],
+        candidates: [{ versionId: 'ver-1', events: [], penaltyScore: 0 }],
+        diagnostics: { statesExplored: 1, timeMs: 1 },
+      },
+    });
+
+    vi.spyOn(timetableApi, 'updateTeachingAssignment').mockResolvedValue({
+      data: createWorkloadFixture()[0],
+    });
+    const user = userEvent.setup();
+
+    await renderWithWorkload();
+
+    const generateButton = screen.getByRole('button', { name: /згенерувати розклад/i });
+
+    await waitFor(() => expect(generateButton).toBeEnabled());
+    await user.click(generateButton);
+
+    const publishButton = await screen.findByRole('button', { name: /опублікувати варіант/i });
+
+    expect(publishButton).toBeEnabled();
+
+    await user.click(screen.getAllByRole('checkbox', { name: /субот/i })[0]);
+    expect(publishButton).toBeDisabled();
+    expect(screen.getByText(/Навантаження змінилося після створення чернетки/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /зберегти навантаження/i }));
+    await waitFor(() => expect(generateButton).toBeEnabled());
+    expect(publishButton).toBeDisabled();
+
+    generate.mockRejectedValueOnce(new Error('TIMEOUT'));
+    await user.click(generateButton);
+    await screen.findByRole('alert');
+    expect(publishButton).toBeDisabled();
+
+    await user.click(generateButton);
+    await waitFor(() => expect(publishButton).toBeEnabled());
+  });
+
+  it('keeps the default plan when a refetch puts another plan first', async () => {
+    const [plan] = (await timetableApi.listCurriculumPlans()).data;
+    const client = renderComponent();
+    const select = screen.getByLabelText('Навчальний план');
+
+    await waitFor(() => expect(select).toHaveValue('plan-cs-2026'));
+    vi.mocked(timetableApi.listCurriculumPlans).mockResolvedValue({
+      data: [{ ...plan, id: 'plan-first', title: 'А' }, plan],
+    });
+    await act(() => client.invalidateQueries());
+
+    await waitFor(() => expect(within(select).getAllByRole('option')).toHaveLength(2));
+    expect(select).toHaveValue('plan-cs-2026');
   });
 
   it('publishes selected candidate versionId when another candidate is chosen', async () => {
@@ -750,6 +851,7 @@ describe('TimetableManagement component', () => {
     await user.click(screen.getByRole('button', { name: /згенерувати розклад/i }));
     await user.click(await screen.findByText(/варіант #2/i));
     await user.click(screen.getByRole('button', { name: /опублікувати варіант/i }));
+    await confirmPublish();
 
     expect(publishSpy).toHaveBeenCalledWith('ver-cand-2');
   });
@@ -840,7 +942,7 @@ describe('TimetableManagement component', () => {
       data: [{ id: 'stream-uuid-1', name: 'Потік Web' }],
     });
 
-    renderComponent({ initialWorkload: createWorkloadFixture() });
+    await renderWithWorkload();
 
     const firstSelect = screen.getAllByLabelText(/^Група \/ Потік: /)[0];
 
@@ -894,6 +996,7 @@ describe('TimetableManagement component', () => {
     const publishBtn = screen.getByRole('button', { name: /опублікувати варіант/i });
 
     await user.click(publishBtn);
+    await confirmPublish();
 
     expect(screen.getByRole('alert')).toHaveTextContent(/не вдалося опублікувати розклад/i);
     expect(screen.queryByText(/розклад успішно опубліковано/i)).not.toBeInTheDocument();
@@ -905,7 +1008,7 @@ describe('TimetableManagement component', () => {
       .mockResolvedValue({ data: [] });
     const user = userEvent.setup();
 
-    renderComponent({ initialWorkload: createWorkloadFixture() });
+    await renderWithWorkload();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Не вдалося завантажити групи');
     expect(screen.queryByRole('option', { name: 'КС11' })).not.toBeInTheDocument();
@@ -928,13 +1031,13 @@ describe('TimetableManagement component', () => {
       ],
     });
 
-    renderComponent({ initialWorkload: createWorkloadFixture() });
+    await renderWithWorkload();
 
     expect(listGroupsSpy).toHaveBeenCalled();
     expect(await screen.findAllByRole('option', { name: 'КС11' })).not.toHaveLength(0);
   });
 
-  it('allows selecting group and subgroup and passes them to createTeachingAssignment', async () => {
+  it('allows selecting group and subgroup and passes them to updateTeachingAssignment', async () => {
     vi.spyOn(timetableApi, 'listAcademicGroups').mockResolvedValue({
       data: [
         {
@@ -956,7 +1059,7 @@ describe('TimetableManagement component', () => {
         },
       ],
     });
-    const createSpy = vi.spyOn(timetableApi, 'createTeachingAssignment').mockResolvedValue({
+    const updateSpy = vi.spyOn(timetableApi, 'updateTeachingAssignment').mockResolvedValue({
       data: {
         id: 'assign-1',
         curriculumPlanId: 'plan-cs-2026',
@@ -972,7 +1075,7 @@ describe('TimetableManagement component', () => {
     });
     const user = userEvent.setup();
 
-    renderComponent({ initialWorkload: createWorkloadFixture() });
+    await renderWithWorkload();
 
     await waitFor(() =>
       expect(screen.getAllByRole('option', { name: 'КС12' })[0]).toHaveValue('group-cs-12'),
@@ -988,7 +1091,8 @@ describe('TimetableManagement component', () => {
 
     await user.click(screen.getByRole('button', { name: /зберегти навантаження/i }));
 
-    expect(createSpy).toHaveBeenCalledWith(
+    expect(updateSpy).toHaveBeenCalledWith(
+      'row-1',
       expect.objectContaining({
         groupId: 'group-cs-12',
         subgroupId: 'opaque-lab',
@@ -1000,7 +1104,7 @@ describe('TimetableManagement component', () => {
     vi.spyOn(timetableApi, 'listAcademicStreams').mockResolvedValue({
       data: [{ id: 'stream-uuid-1', name: 'Потік Web' }],
     });
-    const createSpy = vi.spyOn(timetableApi, 'createTeachingAssignment').mockResolvedValue({
+    const updateSpy = vi.spyOn(timetableApi, 'updateTeachingAssignment').mockResolvedValue({
       data: {
         id: 'assign-stream-1',
         curriculumPlanId: 'plan-cs-2026',
@@ -1015,7 +1119,7 @@ describe('TimetableManagement component', () => {
     });
     const user = userEvent.setup();
 
-    renderComponent({ initialWorkload: createWorkloadFixture() });
+    await renderWithWorkload();
 
     const groupSelects = screen.getAllByLabelText(/^Група \/ Потік: /);
     const subgroupSelects = screen.getAllByLabelText(/^Підгрупа: /);
@@ -1027,7 +1131,8 @@ describe('TimetableManagement component', () => {
 
     await user.click(screen.getByRole('button', { name: /зберегти навантаження/i }));
 
-    expect(createSpy).toHaveBeenCalledWith(
+    expect(updateSpy).toHaveBeenCalledWith(
+      'row-1',
       expect.objectContaining({
         streamId: 'stream-uuid-1',
         groupId: undefined,
@@ -1228,21 +1333,18 @@ describe('TimetableManagement component', () => {
   it('preserves typed spaces in discipline titles without merging separate groups', async () => {
     const user = userEvent.setup();
 
-    renderComponent({
-      initialPlanId: 'plan-cs-2026',
-      initialWorkload: [
-        {
-          id: 'row-existing',
-          groupKey: 'row-existing',
-          disciplineTitle: 'Linear Algebra',
-          teachingType: 'LECTURE',
-          academicHours: 32,
-          groupId: 'group-1',
-          isSaturdayOnly: false,
-          hasLateSlotAuthorization: false,
-        },
-      ],
-    });
+    await renderWithWorkload([
+      {
+        id: 'row-existing',
+        curriculumPlanId: 'plan-cs-2026',
+        disciplineTitle: 'Linear Algebra',
+        teachingType: 'LECTURE',
+        academicHours: 32,
+        groupId: 'group-1',
+        isSaturdayOnly: false,
+        hasLateSlotAuthorization: false,
+      },
+    ]);
 
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Додати дисципліну' })).toBeEnabled(),
@@ -1275,21 +1377,18 @@ describe('TimetableManagement component', () => {
     );
     const user = userEvent.setup();
 
-    renderComponent({
-      initialPlanId: 'plan-cs-2026',
-      initialWorkload: [
-        {
-          id: 'assignment-1',
-          groupKey: 'assignment-1',
-          disciplineTitle: 'Фізичне виховання',
-          teachingType: 'PRACTICAL',
-          academicHours: 30,
-          groupId: 'group-1',
-          isSaturdayOnly: false,
-          hasLateSlotAuthorization: false,
-        },
-      ],
-    });
+    await renderWithWorkload([
+      {
+        id: 'assignment-1',
+        curriculumPlanId: 'plan-cs-2026',
+        disciplineTitle: 'Фізичне виховання',
+        teachingType: 'PRACTICAL',
+        academicHours: 30,
+        groupId: 'group-1',
+        isSaturdayOnly: false,
+        hasLateSlotAuthorization: false,
+      },
+    ]);
 
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /згенерувати розклад/i })).toBeEnabled(),

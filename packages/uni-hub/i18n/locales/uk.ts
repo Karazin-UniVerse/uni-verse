@@ -358,7 +358,6 @@ export const uk = {
   'timetable.teacher': 'Викладач',
   'timetable.selectTeacher': 'Не призначено',
   'timetable.planOption': '{title} ({academicYear}, семестр {semester})',
-  'timetable.noAccess': 'Керувати розкладом можуть лише адміністратори.',
   'timetable.noPlans': 'Навчальних планів не знайдено',
   'timetable.plansLoading': 'Завантаження навчальних планів…',
   'timetable.plansLoadError': 'Не вдалося завантажити навчальні плани',
@@ -382,6 +381,15 @@ export const uk = {
   'timetable.noPenalties': 'Розклад без штрафів',
   'timetable.publishing': 'Публікація...',
   'timetable.publishError': 'Не вдалося опублікувати розклад',
+  'timetable.publishErrorDetail': 'Не вдалося опублікувати розклад ({message})',
+  'timetable.publishConfirmTitle': 'Опублікувати варіант #{number}?',
+  'timetable.publishConfirmMessage':
+    'Він замінить опублікований розклад цього плану, і скасувати це не можна. Погоджені перенесення в поточному розкладі буде втрачено.',
+  'timetable.publishConfirm': 'Опублікувати',
+  'timetable.draftOutdated':
+    'Навантаження змінилося після створення чернетки. Збережіть його та згенеруйте розклад ще раз, щоб опублікувати.',
+  'timetable.slotPreferencesLoadError':
+    'Не вдалося завантажити побажання викладачів. Доки вони не завантажаться, переносити заняття в чернетці не можна.',
   'timetable.publishedSuccess': 'Розклад успішно опубліковано!',
   'timetable.archivedVersion': 'Цю версію замінила новіша публікація',
   'timetable.typeLecture': 'Лекція',
