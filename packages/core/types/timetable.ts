@@ -406,6 +406,9 @@ export type IcsCalendarEvent = {
   groupCodes?: string[];
   teacherName?: string;
   isCancelled?: boolean;
+  /** What the viewer may do with this class; set only in the viewer's own schedule, not in the ICS feed. */
+  canEditMeetingUrl?: boolean;
+  canReschedule?: boolean;
   sequence?: number;
   location?: string;
   description?: string;

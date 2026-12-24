@@ -7,7 +7,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, RescheduleRequestStatus, Role } from '@universe/database';
-import { DEFAULT_RESCHEDULE_PAGE_SIZE } from '@universe/core/constants/timetable';
+import {
+  DEFAULT_RESCHEDULE_PAGE_SIZE,
+  RESCHEDULE_REQUEST_ERROR,
+} from '@universe/core/constants/timetable';
 import type {
   ListRescheduleRequestsQuery,
   RescheduleProposalInput,
@@ -205,7 +208,7 @@ export class TimetableRescheduleRequestsService {
 
           if (pendingCount > 0) {
             throw new ConflictException(
-              'A pending rescheduling request already exists for this event',
+              RESCHEDULE_REQUEST_ERROR.ALREADY_PENDING,
             );
           }
 

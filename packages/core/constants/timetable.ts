@@ -24,6 +24,10 @@ export const RESCHEDULE_ERROR = {
 
 export type RescheduleError = (typeof RESCHEDULE_ERROR)[keyof typeof RESCHEDULE_ERROR];
 
+export const RESCHEDULE_REQUEST_ERROR = {
+  ALREADY_PENDING: 'A pending rescheduling request already exists for this event',
+} as const;
+
 export const GENERATE_TIMETABLE_ERROR = {
   NO_FEASIBLE_SOLUTION: 'NO_FEASIBLE_SOLUTION',
   TIMEOUT: 'TIMEOUT',

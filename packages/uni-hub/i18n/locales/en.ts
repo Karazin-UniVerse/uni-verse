@@ -252,6 +252,8 @@ export const en = {
   'schedule.meetingUrlTitle': 'Online class link',
   'schedule.meetingUrlLabel': 'Meeting URL',
   'schedule.meetingUrlPlaceholder': 'https://meet.google.com/... or https://zoom.us/...',
+  'schedule.meetingUrlScopeHint':
+    'The link applies to every class of this teaching assignment, not only this one.',
   'schedule.save': 'Save',
   'schedule.cancel': 'Cancel',
   'schedule.meetingUrlSaved': 'Link updated',
@@ -282,6 +284,7 @@ export const en = {
   'schedule.pairNumber': 'Pair {pair}',
   'schedule.legend': 'Class types',
   'schedule.dayCellLabel': '{date}, classes: {count}',
+  'schedule.dayCellEventsLabel': '{date}, classes: {count}. {events}',
   'schedule.dayEventsCount': 'Classes: {count}',
   'schedule.moreEvents': '+{count} more',
   'schedule.summaryPairs': 'Pairs today',
@@ -293,6 +296,7 @@ export const en = {
     'The link is personal, do not share it. The calendar updates automatically.',
   'schedule.eventSlot': '{date} · {start}–{end}',
   'schedule.reasonHint': 'The dean sees the reason when approving.',
+  'schedule.rescheduleEventFor': 'Reschedule class: {title}',
   'schedule.rescheduleEvent': 'Reschedule event',
   'schedule.newDate': 'New date',
   'schedule.rescheduleReason': 'Reason',
@@ -316,6 +320,7 @@ export const en = {
   'schedule.rescheduleError': 'Could not reschedule the event',
   'schedule.rescheduleConflict':
     'The move creates a timetable conflict. Choose another date or pair.',
+  'schedule.reschedulePending': 'A request to move this class is already awaiting approval.',
   'schedule.rescheduleInvalid':
     'The event cannot be moved to this date or pair. Check the date and pair.',
   'schedule.requestStatus.PENDING': 'Awaiting dean approval',

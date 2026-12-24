@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   Prisma,
+  Role,
   TimetableStatus,
   type CalendarSubscriptionToken,
 } from '@universe/database';
@@ -26,6 +27,7 @@ type ScheduleUserTarget = {
   id: string;
   academicGroupId: string | null;
   academicSubgroupId: string | null;
+  roles?: Role[];
 };
 
 const SCHEDULE_EVENT_SELECT = {
@@ -165,6 +167,8 @@ export class TimetableFeedService {
     user: ScheduleUserTarget,
     { useStableId }: { useStableId: boolean },
   ): Promise<IcsCalendarEvent[]> {
+    const isAdmin = user.roles?.includes(Role.ADMIN) ?? false;
+    const isInstructor = user.roles?.includes(Role.INSTRUCTOR) ?? false;
     const userGroupId = user.academicGroupId;
     const userSubgroupId = user.academicSubgroupId;
     const orConditions: Prisma.TeachingAssignmentWhereInput[] = [];
@@ -234,7 +238,15 @@ export class TimetableFeedService {
         id: resolveEventId(event, useStableId),
         ...(useStableId
           ? {}
-          : { teachingAssignmentId: event.teachingAssignmentId }),
+          : {
+              teachingAssignmentId: event.teachingAssignmentId,
+              // Same rules as updateMeetingUrl (current teacher) and buildProposal (published teacher).
+              canEditMeetingUrl:
+                isAdmin || (isInstructor && assignment.teacherId === user.id),
+              canReschedule:
+                isAdmin ||
+                (isInstructor && event.teacherIdSnapshot === user.id),
+            }),
         disciplineTitle:
           event.disciplineTitleSnapshot ?? assignment.disciplineTitle,
         teachingType,
@@ -257,6 +269,7 @@ export class TimetableFeedService {
         id: true,
         academicGroupId: true,
         academicSubgroupId: true,
+        roles: true,
       },
     });
 
