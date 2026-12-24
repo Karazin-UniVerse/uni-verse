@@ -142,15 +142,20 @@ it('shows a decision error separately and clears it when the explanation changes
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('reports an already decided request and refreshes the list', async () => {
+it('does not call a request decided when a conflict leaves it pending', async () => {
   const user = userEvent.setup();
 
-  api.approveRescheduleRequest.mockRejectedValueOnce(new Error('Already decided (HTTP 409)'));
+  api.approveRescheduleRequest.mockRejectedValueOnce(
+    new Error('Source events changed; submit a new request (HTTP 409)'),
+  );
   render(withQueryClient(withLanguage(<RescheduleRequests isAdmin />)));
   await user.click(await screen.findByRole('button', { name: 'Approve transfer' }));
 
-  expect(await screen.findByRole('alert')).toHaveTextContent('already been decided');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'already decided or the timetable has changed',
+  );
   await waitFor(() => expect(api.listRescheduleRequests).toHaveBeenCalledTimes(2));
+  expect(screen.getByText('Calculus')).toBeInTheDocument();
 });
 
 it('locks pagination while a decision is pending', async () => {

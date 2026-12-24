@@ -306,7 +306,8 @@ export const en = {
   'schedule.requestsEmpty': 'No rescheduling requests',
   'schedule.requestsError': 'Could not load rescheduling requests',
   'schedule.decisionError': 'Could not save the decision. Try again.',
-  'schedule.requestAlreadyDecided': 'This request has already been decided. The list is updated.',
+  'schedule.decisionConflict':
+    'The decision could not be applied: the request was already decided or the timetable has changed. The list is updated.',
   'schedule.requestsPagination': 'Rescheduling requests pages',
   'schedule.requestsPage': 'Page {page} of {totalPages}',
   'schedule.retryRequests': 'Retry loading requests',

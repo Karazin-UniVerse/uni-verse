@@ -305,7 +305,8 @@ export const uk = {
   'schedule.requestsEmpty': 'Заявок на перенесення немає',
   'schedule.requestsError': 'Не вдалося завантажити заявки на перенесення',
   'schedule.decisionError': 'Не вдалося зберегти рішення. Спробуйте ще раз.',
-  'schedule.requestAlreadyDecided': 'Цю заявку вже розглянуто. Список оновлено.',
+  'schedule.decisionConflict':
+    'Не вдалося застосувати рішення: заявку вже розглянуто або розклад змінився. Список оновлено.',
   'schedule.requestsPagination': 'Сторінки заявок на перенесення',
   'schedule.requestsPage': 'Сторінка {page} з {totalPages}',
   'schedule.retryRequests': 'Повторити завантаження заявок',

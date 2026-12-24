@@ -101,7 +101,7 @@ export function RescheduleRequests({
       {decision.isError && (
         <p role="alert">
           {formatMessage(
-            isDecisionConflict ? 'schedule.requestAlreadyDecided' : 'schedule.decisionError',
+            isDecisionConflict ? 'schedule.decisionConflict' : 'schedule.decisionError',
           )}
         </p>
       )}
