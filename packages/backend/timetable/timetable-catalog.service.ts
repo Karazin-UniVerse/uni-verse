@@ -11,7 +11,10 @@ import {
   type CurriculumPlan,
   type SemesterCalendar,
 } from '@universe/database';
-import { TIMETABLE_WEEKDAY } from '@universe/core/constants/timetable';
+import {
+  SEMESTER_CALENDAR_ERROR,
+  TIMETABLE_WEEKDAY,
+} from '@universe/core/constants/timetable';
 import type {
   AcademicGroupResponse,
   AcademicStreamResponse,
@@ -350,14 +353,14 @@ export class TimetableCatalogService {
             getPrismaErrorCode(error) === PRISMA_ERROR_CODE.UNIQUE_CONSTRAINT
           ) {
             throw new ConflictException(
-              'Calendar changed concurrently; retry saving',
+              SEMESTER_CALENDAR_ERROR.CHANGED_CONCURRENTLY,
             );
           }
 
           throw error;
         }
       },
-      { conflictMessage: 'Calendar changed concurrently; retry saving' },
+      { conflictMessage: SEMESTER_CALENDAR_ERROR.CHANGED_CONCURRENTLY },
     );
   }
 

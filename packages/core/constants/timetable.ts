@@ -28,6 +28,10 @@ export const RESCHEDULE_REQUEST_ERROR = {
   ALREADY_PENDING: 'A pending rescheduling request already exists for this event',
 } as const;
 
+export const SEMESTER_CALENDAR_ERROR = {
+  CHANGED_CONCURRENTLY: 'Calendar changed concurrently; retry saving',
+} as const;
+
 export const GENERATE_TIMETABLE_ERROR = {
   NO_FEASIBLE_SOLUTION: 'NO_FEASIBLE_SOLUTION',
   TIMEOUT: 'TIMEOUT',

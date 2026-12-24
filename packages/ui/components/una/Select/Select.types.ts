@@ -11,4 +11,5 @@ export type SelectProps = {
   className?: string;
   disabled?: boolean;
   'aria-label'?: string;
+  'aria-describedby'?: string;
 };

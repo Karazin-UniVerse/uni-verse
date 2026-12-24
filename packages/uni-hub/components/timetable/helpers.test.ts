@@ -81,12 +81,13 @@ describe('timetable preview helpers', () => {
     ] as never;
 
     expect(
-      getTargetBadges(
-        createEvent({ streamId: 'stream-1', subgroupId: 'sub-1' }),
-        groups,
+      getTargetBadges({
+        event: createEvent({ streamId: 'stream-1', subgroupId: 'sub-1' }),
+        academicGroups: groups,
+        streams: [{ id: 'stream-1', name: 'KS-1' }],
         formatMessage,
-      ),
-    ).toEqual(['timetable.streamBadge:stream-1', 'KS-11', 'timetable.subgroupBadge:A']);
+      }),
+    ).toEqual(['timetable.streamBadge:KS-1', 'KS-11', 'timetable.subgroupBadge:A']);
   });
 
   it('indexes slot preferences by teacher and slot', () => {

@@ -360,6 +360,8 @@ export const en = {
   'timetable.selectTeacher': 'Unassigned',
   'timetable.planOption': '{title} ({academicYear}, semester {semester})',
   'timetable.noPlans': 'No curriculum plans found',
+  'timetable.plansLoading': 'Loading curriculum plans…',
+  'timetable.plansLoadError': 'Failed to load curriculum plans',
   'timetable.noTeachers': 'No teachers found',
   'timetable.saturdayOnly': 'Saturday only',
   'timetable.lateSlotAuth': 'Late slots',
@@ -426,6 +428,7 @@ export const en = {
   'timetable.semesterSettings': 'Semester settings',
   'timetable.semesterStart': 'Semester start',
   'timetable.semesterSavedUntil': 'Saved · classes until {end}',
+  'timetable.semesterLoading': 'Loading semester settings…',
   'timetable.semesterMissing': 'The semester calendar is not set up yet',
   'timetable.semesterUnsaved': 'Save to generate a timetable',
   'timetable.semesterLoadError': 'Failed to load semester settings',
@@ -435,6 +438,8 @@ export const en = {
   'timetable.saveSemesterSettings': 'Save semester settings',
   'timetable.calendarPublishedConflict':
     'This semester already has a published timetable with classes outside the new dates. Keep dates that cover every published class.',
+  'timetable.calendarChangedConcurrently':
+    'Someone else has just changed the calendar. Save again.',
   'timetable.calendarError':
     'Could not load or save the semester calendar. Unsaved changes block generation.',
   'timetable.summaryWorkload': 'Workload',
@@ -466,10 +471,12 @@ export const en = {
     'No timetable exists for this data: check the hours of lectures and practices of one discipline (a practice cannot come before the first lecture) and the restrictions.',
   'timetable.workloadLoadError':
     'The plan workload could not be loaded. Saving and generation are disabled to avoid duplicates: reload the page.',
+  'timetable.referencesLoadError':
+    'Failed to load timetable references (plans, teachers, or streams). Please try again.',
   'timetable.viewMode': 'Schedule view',
   'timetable.viewWeek': 'Week',
   'timetable.viewDay': 'By day',
-  'timetable.dayClasses': '{day}, classes: {count}',
+  'timetable.dayClasses': '{shortDay} ({day}), classes: {count}',
   'timetable.dayEmpty': 'No classes on this day',
   'timetable.makeupDaysTitle': 'Makeup Saturdays',
   'timetable.makeupDayItem': '{date} — follows {weekday} ({parity}), source date {sourceDate}',
