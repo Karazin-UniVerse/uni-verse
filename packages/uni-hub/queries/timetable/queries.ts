@@ -1,6 +1,11 @@
 import { queryOptions, type QueryKey } from '@tanstack/react-query';
+import {
+  DEFAULT_RESCHEDULE_PAGE_SIZE,
+  type RescheduleRequestStatus,
+} from '@core/constants/timetable';
 import type {
   IcsCalendarEvent,
+  RescheduleRequestPage,
   SemesterCalendarResponse,
   TeacherSlotPreference,
   TeachingAssignmentResponse,
@@ -24,6 +29,26 @@ async function loadSemesterCalendar(
   semester: number,
 ): Promise<SemesterCalendarResponse> {
   const response = await timetableApi.getSemesterCalendar(academicYear, semester);
+
+  return response.data;
+}
+
+type RescheduleRequestsQueryParams = {
+  userId: string | null;
+  isAdmin: boolean;
+  status: RescheduleRequestStatus | undefined;
+  page: number;
+};
+
+async function loadRescheduleRequests({
+  isAdmin,
+  status,
+  page,
+}: Omit<RescheduleRequestsQueryParams, 'userId'>): Promise<RescheduleRequestPage> {
+  const query = { page, pageSize: DEFAULT_RESCHEDULE_PAGE_SIZE, status };
+  const response = isAdmin
+    ? await timetableApi.listRescheduleRequests(query)
+    : await timetableApi.listMyRescheduleRequests(query);
 
   return response.data;
 }
@@ -113,5 +138,29 @@ export function myScheduleEventsQueryOptions(
     queryKey: timetableKeys.myEvents(userId),
     queryFn: () => unwrapList(timetableApi.getMyScheduleEvents()),
     enabled: Boolean(userId),
+  });
+}
+
+export function rescheduleRequestsQueryOptions({
+  userId,
+  isAdmin,
+  status,
+  page,
+}: RescheduleRequestsQueryParams): TimetableQueryOptions<
+  RescheduleRequestPage,
+  ReturnType<typeof timetableKeys.rescheduleRequests>
+> {
+  return queryOptions({
+    queryKey: timetableKeys.rescheduleRequests({
+      userId,
+      isAdmin,
+      status: status ?? null,
+      page,
+    }),
+    queryFn: () => loadRescheduleRequests({ isAdmin, status, page }),
+    enabled: Boolean(userId),
+    // Keep the old page while the next one loads, but never show another user's requests.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2]?.userId === userId ? previous : undefined,
   });
 }

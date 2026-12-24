@@ -303,7 +303,12 @@ export const uk = {
   'schedule.loading': 'Завантаження опублікованого розкладу…',
   'schedule.requestsLoading': 'Завантаження заявок…',
   'schedule.requestsEmpty': 'Заявок на перенесення немає',
-  'schedule.requestsError': 'Не вдалося завантажити або опрацювати заявку. Розклад міг змінитися.',
+  'schedule.requestsError': 'Не вдалося завантажити заявки на перенесення',
+  'schedule.decisionError': 'Не вдалося зберегти рішення. Спробуйте ще раз.',
+  'schedule.decisionConflict':
+    'Не вдалося застосувати рішення: заявку вже розглянуто або розклад змінився. Список оновлено.',
+  'schedule.requestsPagination': 'Сторінки заявок на перенесення',
+  'schedule.requestsPage': 'Сторінка {page} з {totalPages}',
   'schedule.retryRequests': 'Повторити завантаження заявок',
   'schedule.rescheduleSuccess': 'Заняття перенесено',
   'schedule.rescheduleError': 'Не вдалося перенести заняття',

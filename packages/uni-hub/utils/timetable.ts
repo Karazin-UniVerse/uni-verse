@@ -92,6 +92,11 @@ export function buildPairOptions(
   });
 }
 
+/** Whether a raw backend/UI teaching type string maps to a known teaching type. */
+export function isKnownTeachingType(rawType: string): boolean {
+  return Object.hasOwn(RAW_TEACHING_TYPE_MAP, rawType.trim().toUpperCase());
+}
+
 /** Normalizes raw backend/UI teaching type strings into canonical `TimetableTeachingType` values. */
 export function normalizeTeachingType(rawType?: string): TimetableTeachingType {
   if (!rawType) {

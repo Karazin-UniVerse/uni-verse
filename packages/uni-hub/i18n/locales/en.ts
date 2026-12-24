@@ -304,8 +304,12 @@ export const en = {
   'schedule.loading': 'Loading the published schedule…',
   'schedule.requestsLoading': 'Loading requests…',
   'schedule.requestsEmpty': 'No rescheduling requests',
-  'schedule.requestsError':
-    'Could not load or process the request. The timetable may have changed.',
+  'schedule.requestsError': 'Could not load rescheduling requests',
+  'schedule.decisionError': 'Could not save the decision. Try again.',
+  'schedule.decisionConflict':
+    'The decision could not be applied: the request was already decided or the timetable has changed. The list is updated.',
+  'schedule.requestsPagination': 'Rescheduling requests pages',
+  'schedule.requestsPage': 'Page {page} of {totalPages}',
   'schedule.retryRequests': 'Retry loading requests',
   'schedule.rescheduleSuccess': 'Event rescheduled',
   'schedule.rescheduleError': 'Could not reschedule the event',
