@@ -36,6 +36,14 @@ export const TEACHER_SAFE_SELECT = {
   roles: true,
 } as const;
 
+export const SLOT_PREFERENCE_SELECT = {
+  teacherId: true,
+  semesterCalendarId: true,
+  weekday: true,
+  pair: true,
+  preference: true,
+} as const;
+
 export const TEACHING_ASSIGNMENT_INCLUDE = {
   teacher: { select: TEACHER_SAFE_SELECT },
   group: true,
