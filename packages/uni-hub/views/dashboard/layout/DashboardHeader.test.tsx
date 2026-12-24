@@ -10,6 +10,7 @@ import type { Notification } from '@core/types/moodle';
 import { fallbackStudentProfile } from '@uni-hub/utils/test-fixtures';
 import type { DashboardHeaderProps } from '../types';
 import { DashboardHeader } from './DashboardHeader';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -193,13 +194,13 @@ describe('DashboardHeader', () => {
   it('should keep localStorage and the current page when logout API call fails', async () => {
     const user = userEvent.setup();
 
-    window.localStorage.setItem('accessToken', 'test-token');
-    window.localStorage.setItem('sessionUser', JSON.stringify({ id: 'u1' }));
-    window.localStorage.setItem('isLoggedIn', 'true');
-    window.localStorage.setItem('moodleToken', 'test-moodle');
-    window.localStorage.setItem('universe_student_profile_v2', '{"fullName":"Previous Account"}');
-    window.localStorage.setItem('universe_dashboard_data', '{"courses":[]}');
-    window.localStorage.setItem('universe_last_sync_time', '123456789');
+    window.localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, 'test-token');
+    window.localStorage.setItem(STORAGE_KEYS.SESSION_USER, JSON.stringify({ id: 'u1' }));
+    window.localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, 'true');
+    window.localStorage.setItem(STORAGE_KEYS.MOODLE_TOKEN, 'test-moodle');
+    window.localStorage.setItem(STORAGE_KEYS.STUDENT_PROFILE, '{"fullName":"Previous Account"}');
+    window.localStorage.setItem(STORAGE_KEYS.DASHBOARD_DATA, '{"courses":[]}');
+    window.localStorage.setItem(STORAGE_KEYS.LAST_SYNC_TIME, '123456789');
 
     const originalUrl = window.location.href;
     const logoutSpy = vi
@@ -224,13 +225,13 @@ describe('DashboardHeader', () => {
       await screen.findByText('Не вдалося вийти з акаунта. Спробуйте ще раз.'),
     ).toBeInTheDocument();
     expect(window.location.href).toBe(originalUrl);
-    expect(window.localStorage.getItem('accessToken')).not.toBeNull();
-    expect(window.localStorage.getItem('sessionUser')).not.toBeNull();
-    expect(window.localStorage.getItem('isLoggedIn')).not.toBeNull();
-    expect(window.localStorage.getItem('moodleToken')).not.toBeNull();
-    expect(window.localStorage.getItem('universe_student_profile_v2')).not.toBeNull();
-    expect(window.localStorage.getItem('universe_dashboard_data')).not.toBeNull();
-    expect(window.localStorage.getItem('universe_last_sync_time')).not.toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)).not.toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.SESSION_USER)).not.toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN)).not.toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.MOODLE_TOKEN)).not.toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.STUDENT_PROFILE)).not.toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.DASHBOARD_DATA)).not.toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.LAST_SYNC_TIME)).not.toBeNull();
   });
 
   it('should pass moodle link and unlink callbacks to user dropdown', async () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FEATURE_STORAGE_KEYS } from '@core/constants/features';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { withLanguage, withFeatureToggles, resetTestFeatureFlags } from '@uni-hub/utils/test-utils';
 import { DevFeaturePanel } from './DevFeaturePanel';
 
@@ -138,7 +138,7 @@ describe('DevFeaturePanel', () => {
 
   it('should display override badge count when overrides exist', async () => {
     window.localStorage.setItem(
-      FEATURE_STORAGE_KEYS.OVERRIDES,
+      STORAGE_KEYS.FEATURE_OVERRIDES,
       JSON.stringify({ isMoodleIntegrationEnabled: true, isEDeanEnabled: true }),
     );
 
@@ -190,7 +190,7 @@ describe('DevFeaturePanel', () => {
     expect(screen.queryByText('Перевизначено')).not.toBeInTheDocument();
     expect(within(trigger).queryByText('1')).not.toBeInTheDocument();
     expect(moodleSwitch).not.toBeChecked();
-    expect(window.localStorage.getItem(FEATURE_STORAGE_KEYS.OVERRIDES)).toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.FEATURE_OVERRIDES)).toBeNull();
   });
 
   it('should close popover when close button is clicked', async () => {

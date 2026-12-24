@@ -7,7 +7,8 @@ import { Button, Form, useToast } from '@una';
 import { ThemeSwitcher } from '@uni-hub/theme/ThemeSwitcher';
 import { LanguageSwitcher } from '@uni-hub/components/common/LanguageSwitcher';
 import { useLanguage } from '@uni-hub/i18n/LanguageContext';
-import { safeStorage } from '@uni-hub/services/api';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import { useGoogleLogin, useLinkMoodle, useLogout } from '@uni-hub/hooks/useAuthMutations';
 import {
   type AuthErrorState,
@@ -21,7 +22,6 @@ import {
 import { useFeatures } from '@uni-hub/features';
 import { useMoodleStore } from '@uni-hub/store/useMoodleStore';
 import { motion } from 'framer-motion';
-import { STUDENT_PROFILE_STORAGE_KEY } from './dashboard/constants';
 import styles from './LoginPage.module.scss';
 
 const LoginPage: React.FC = () => {
@@ -51,26 +51,26 @@ const LoginPage: React.FC = () => {
       }
 
       if (claims.email) {
-        safeStorage.setItem('userEmail', claims.email);
+        safeLocalStorage.setItem(STORAGE_KEYS.USER_EMAIL, claims.email);
       }
 
       const res = await googleLogin.mutateAsync(idToken);
 
-      safeStorage.removeItem(STUDENT_PROFILE_STORAGE_KEY);
-      safeStorage.setItem('authProvider', 'google');
+      safeLocalStorage.removeItem(STORAGE_KEYS.STUDENT_PROFILE);
+      safeLocalStorage.setItem(STORAGE_KEYS.AUTH_PROVIDER, 'google');
 
       if (claims.email) {
-        safeStorage.setItem('userEmail', claims.email);
+        safeLocalStorage.setItem(STORAGE_KEYS.USER_EMAIL, claims.email);
       } else {
-        safeStorage.removeItem('userEmail');
+        safeLocalStorage.removeItem(STORAGE_KEYS.USER_EMAIL);
       }
 
       if (res.data?.isLinked || !isMoodleIntegrationEnabled) {
-        safeStorage.setItem('isLoggedIn', 'true');
+        safeLocalStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, 'true');
         useMoodleStore.getState().setLinked(Boolean(res.data?.isLinked));
 
         if (displayName) {
-          safeStorage.setItem('username', displayName);
+          safeLocalStorage.setItem(STORAGE_KEYS.USER_NAME, displayName);
         }
 
         toast.success(formatMessage('login.success'));
@@ -81,8 +81,8 @@ const LoginPage: React.FC = () => {
       }
     } catch (err: unknown) {
       setGoogleUserName('');
-      safeStorage.removeItem('username');
-      safeStorage.removeItem('userEmail');
+      safeLocalStorage.removeItem(STORAGE_KEYS.USER_NAME);
+      safeLocalStorage.removeItem(STORAGE_KEYS.USER_EMAIL);
       const authError = resolveAuthError(err, 'login.googleError');
 
       setError(authError);
@@ -110,12 +110,12 @@ const LoginPage: React.FC = () => {
 
       toast.success(formatMessage('login.linkMoodleSuccess'));
       toast.success(formatMessage('login.success'));
-      safeStorage.setItem('isLoggedIn', 'true');
+      safeLocalStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, 'true');
       useMoodleStore.getState().setLinked(true);
 
       const resolvedUserName = googleUserName || linkUsername.trim();
 
-      safeStorage.setItem('username', resolvedUserName);
+      safeLocalStorage.setItem(STORAGE_KEYS.USER_NAME, resolvedUserName);
       router.push('/');
     } catch (err: unknown) {
       const authError = resolveAuthError(err, 'login.linkMoodleError');
@@ -126,11 +126,11 @@ const LoginPage: React.FC = () => {
   };
 
   const handleSkipLinkMoodle = (): void => {
-    safeStorage.setItem('isLoggedIn', 'true');
+    safeLocalStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, 'true');
     useMoodleStore.getState().setLinked(false);
 
     if (googleUserName) {
-      safeStorage.setItem('username', googleUserName);
+      safeLocalStorage.setItem(STORAGE_KEYS.USER_NAME, googleUserName);
     }
 
     toast.success(formatMessage('login.success'));

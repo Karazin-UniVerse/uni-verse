@@ -21,9 +21,9 @@ import {
   type StoredSessionIdentity,
   type MoodleApiResponseTuple,
 } from './helpers';
-import { STUDENT_PROFILE_STORAGE_KEY } from '../constants';
 import { fallbackStudentProfile } from '@uni-hub/utils/test-fixtures';
 import type { DashboardData } from '../types';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 vi.mock('@uni-hub/utils/browser', () => ({
   isBrowser: true,
@@ -176,21 +176,21 @@ describe('syncStudentProfile', () => {
 
     syncStudentProfile(profile);
 
-    expect(localStorage.getItem(STUDENT_PROFILE_STORAGE_KEY)).toBe(JSON.stringify(profile));
+    expect(localStorage.getItem(STORAGE_KEYS.STUDENT_PROFILE)).toBe(JSON.stringify(profile));
   });
 
   it('should do nothing when profile is null or undefined', () => {
     syncStudentProfile(null);
     syncStudentProfile(undefined);
 
-    expect(localStorage.getItem(STUDENT_PROFILE_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.STUDENT_PROFILE)).toBeNull();
   });
 });
 
 describe('applyStoredIdentityToProfile', () => {
   it('should overlay stored corporate username and userEmail when userEmail is set', () => {
-    localStorage.setItem('username', 'Богдан Мельник');
-    localStorage.setItem('userEmail', 'melnyk.bogdan@student.karazin.ua');
+    localStorage.setItem(STORAGE_KEYS.USER_NAME, 'Богдан Мельник');
+    localStorage.setItem(STORAGE_KEYS.USER_EMAIL, 'melnyk.bogdan@student.karazin.ua');
 
     const moodleProfile = {
       ...fallbackStudentProfile,
@@ -207,8 +207,8 @@ describe('applyStoredIdentityToProfile', () => {
   });
 
   it('should keep moodle fullName if saved username is empty, but apply userEmail', () => {
-    localStorage.setItem('userEmail', 'melnyk.bogdan@student.karazin.ua');
-    localStorage.setItem('username', '');
+    localStorage.setItem(STORAGE_KEYS.USER_EMAIL, 'melnyk.bogdan@student.karazin.ua');
+    localStorage.setItem(STORAGE_KEYS.USER_NAME, '');
 
     const moodleProfile = {
       ...fallbackStudentProfile,
@@ -222,7 +222,7 @@ describe('applyStoredIdentityToProfile', () => {
   });
 
   it('should return profile untouched when userEmail is not in localStorage', () => {
-    localStorage.setItem('username', 'moodle.user');
+    localStorage.setItem(STORAGE_KEYS.USER_NAME, 'moodle.user');
 
     const moodleProfile = {
       ...fallbackStudentProfile,
@@ -247,7 +247,7 @@ describe('applyStoredIdentityToProfile', () => {
 
     const resolved = applyStoredIdentityToProfile(moodleProfile);
 
-    expect(getItemSpy).toHaveBeenCalledWith('userEmail');
+    expect(getItemSpy).toHaveBeenCalledWith(STORAGE_KEYS.USER_EMAIL);
     expect(resolved).toEqual(moodleProfile);
   });
 
@@ -255,7 +255,7 @@ describe('applyStoredIdentityToProfile', () => {
     mockStorage.userEmail = 'melnyk.bogdan@student.karazin.ua';
 
     const getItemSpy = vi.mocked(localStorage.getItem).mockImplementation((key: string) => {
-      if (key === 'username') {
+      if (key === STORAGE_KEYS.USER_NAME) {
         throw new Error('QuotaExceededError');
       }
 
@@ -269,7 +269,7 @@ describe('applyStoredIdentityToProfile', () => {
 
     const resolved = applyStoredIdentityToProfile(moodleProfile);
 
-    expect(getItemSpy).toHaveBeenCalledWith('username');
+    expect(getItemSpy).toHaveBeenCalledWith(STORAGE_KEYS.USER_NAME);
     expect(resolved.fullName).toBe('Оригінальне Ім’я');
     expect(resolved.email).toBe('melnyk.bogdan@student.karazin.ua');
   });
@@ -337,13 +337,13 @@ describe('applyStoredIdentityToProfile', () => {
 
 describe('isMoodleUnlinked', () => {
   it('should return true when isMoodleLinked is explicitly false', () => {
-    localStorage.setItem('isMoodleLinked', 'false');
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
 
     expect(isMoodleUnlinked()).toBe(true);
   });
 
   it('should return false when isMoodleLinked is true or missing', () => {
-    localStorage.setItem('isMoodleLinked', 'true');
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'true');
     expect(isMoodleUnlinked()).toBe(false);
 
     delete mockStorage.isMoodleLinked;
@@ -385,7 +385,7 @@ describe('buildFallbackData', () => {
   });
 
   it('applies fresh platformNotifications onto cached Moodle fallback data', () => {
-    localStorage.setItem('isMoodleLinked', 'true');
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'true');
 
     const cachedData: Partial<DashboardData> = {
       notifications: [
@@ -579,7 +579,7 @@ describe('applyPlatformNotifications', () => {
   });
 
   it('clears retained Moodle notifications when isMoodleUnlinked is true', () => {
-    localStorage.setItem('isMoodleLinked', 'false');
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
 
     const previousData: DashboardData = {
       courses: [],

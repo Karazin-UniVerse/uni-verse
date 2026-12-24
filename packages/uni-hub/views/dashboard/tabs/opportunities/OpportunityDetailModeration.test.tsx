@@ -6,12 +6,13 @@ import { ROLE } from '@core/constants/roles';
 import { OPPORTUNITY_STATUS } from '@core/constants/opportunities';
 import type { Opportunity } from '@core/types/opportunities';
 import { opportunitiesApi } from '@uni-hub/services/api.opportunities';
-import { safeStorage } from '@uni-hub/services/api.storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import { createTestQueryClient, withAppProviders } from '@uni-hub/utils/test-utils';
 import { OpportunityDetailContent } from './OpportunityDetailContent';
 import { OpportunityDetailPage } from './OpportunityDetailPage';
 import { opportunityKeys } from './queryKeys';
 import { buildOpportunity } from './test-utils';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -26,9 +27,9 @@ function renderDetail(
 
 describe('opportunity detail moderation', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
-    safeStorage.setItem(
-      'sessionUser',
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
+    safeLocalStorage.setItem(
+      STORAGE_KEYS.SESSION_USER,
       JSON.stringify({
         id: 'moderator-1',
         email: 'mod@karazin.ua',
@@ -44,7 +45,7 @@ describe('opportunity detail moderation', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    safeStorage.removeItem('sessionUser');
+    safeLocalStorage.removeItem(STORAGE_KEYS.SESSION_USER);
   });
 
   it('should approve the notified opportunity directly from its details', async () => {
@@ -83,8 +84,8 @@ describe('opportunity detail moderation', () => {
   });
 
   it('should not expose moderation to a user without the moderator role', () => {
-    safeStorage.setItem(
-      'sessionUser',
+    safeLocalStorage.setItem(
+      STORAGE_KEYS.SESSION_USER,
       JSON.stringify({
         id: 'student-1',
         email: 'student@karazin.ua',

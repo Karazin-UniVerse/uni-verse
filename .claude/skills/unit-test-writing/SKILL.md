@@ -240,6 +240,7 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { ExampleCard, type ExampleCardProps } from './ExampleCard';
 
@@ -260,7 +261,7 @@ const renderExampleCard = (overrides: Partial<ExampleCardProps> = {}) => {
 describe('ExampleCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it('should render title and external link with safe rel attributes', () => {
@@ -325,6 +326,7 @@ describe('ExampleCard', () => {
 import React from 'react';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, renderHook, screen } from '@testing-library/react';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { createAppProvidersWrapper } from '@uni-hub/utils/test-utils';
 import type { OpportunityApplication } from '@core/types/opportunities';
 import { useExampleHook } from './useExampleHook';
@@ -345,7 +347,7 @@ describe('useExampleHook', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     mockSetItems = vi.fn() as unknown as Mock &
       React.Dispatch<React.SetStateAction<OpportunityApplication[]>>;
   });

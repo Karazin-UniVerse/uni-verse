@@ -6,6 +6,7 @@ import { withLanguage } from '@uni-hub/utils/test-utils';
 import { OPPORTUNITY_AVAILABILITY } from '@core/constants/opportunity-availability';
 import type { OpportunityApplication } from '@core/types/opportunities';
 import { MyApplicationsTab, type MyApplicationsTabProps } from './MyApplicationsTab';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const mockApplications: OpportunityApplication[] = [
   {
@@ -87,7 +88,7 @@ const renderMyApplicationsTab = (props: Partial<MyApplicationsTabProps> = {}) =>
 
 describe('MyApplicationsTab component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it.each(['', '   ', '@candidate'])(

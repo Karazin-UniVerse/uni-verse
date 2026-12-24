@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { useGamificationStore } from './useGamificationStore';
 
 describe('account-scoped daily streak', () => {
@@ -10,6 +11,8 @@ describe('account-scoped daily streak', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
@@ -58,11 +61,11 @@ describe('account-scoped daily streak', () => {
     store.setActiveUser('alice');
     store.checkIn();
     store.unlockBadge('NIGHT_OWL');
-    const saved = localStorage.getItem('universe-gamification');
+    const saved = localStorage.getItem(STORAGE_KEYS.GAMIFICATION);
 
     expect(saved).not.toBeNull();
     useGamificationStore.setState(useGamificationStore.getInitialState());
-    localStorage.setItem('universe-gamification', saved!);
+    localStorage.setItem(STORAGE_KEYS.GAMIFICATION, saved!);
     await useGamificationStore.persist.rehydrate();
     expect(useGamificationStore.getState().activeUserId).toBeNull();
     store.setActiveUser('alice');
@@ -72,7 +75,7 @@ describe('account-scoped daily streak', () => {
 
   it('discards unowned legacy progress but preserves sound preferences', async () => {
     localStorage.setItem(
-      'universe-gamification',
+      STORAGE_KEYS.GAMIFICATION,
       JSON.stringify({
         version: 0,
         state: {
@@ -98,7 +101,7 @@ describe('account-scoped daily streak', () => {
 
     store.setActiveUser('alice');
     store.checkIn();
-    const saved = JSON.parse(localStorage.getItem('universe-gamification')!);
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.GAMIFICATION)!);
 
     saved.state.progressByUser.bob = {
       currentStreak: 8,
@@ -107,11 +110,11 @@ describe('account-scoped daily streak', () => {
       lastCheckInWasNight: false,
     };
     saved.state.progressByUser.alice.unlockedBadges = ['SEMESTER_MASTER'];
-    localStorage.setItem('universe-gamification', JSON.stringify(saved));
+    localStorage.setItem(STORAGE_KEYS.GAMIFICATION, JSON.stringify(saved));
     store.setSoundEnabled(false);
     store.setActiveUser(null);
     expect(
-      JSON.parse(localStorage.getItem('universe-gamification')!).state.progressByUser.bob
+      JSON.parse(localStorage.getItem(STORAGE_KEYS.GAMIFICATION)!).state.progressByUser.bob
         .currentStreak,
     ).toBe(8);
     store.setActiveUser('alice');
@@ -139,5 +142,59 @@ describe('account-scoped daily streak', () => {
     vi.setSystemTime(today);
     store.checkIn();
     expect(useGamificationStore.getState().currentStreak).toBe(5);
+  });
+
+  it('keeps the progress in memory when the storage is blocked', async () => {
+    vi.resetModules();
+    vi.spyOn(globalThis, 'localStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Access is denied', 'SecurityError');
+    });
+
+    const { useGamificationStore: blockedStore } = await import('./useGamificationStore');
+
+    blockedStore.getState().setActiveUser('alice');
+    blockedStore.getState().checkIn();
+    blockedStore.getState().unlockBadge('NIGHT_OWL');
+    blockedStore.getState().unlockBadge('SEMESTER_MASTER');
+
+    expect(blockedStore.getState().currentStreak).toBe(1);
+    expect(blockedStore.getState().unlockedBadges).toEqual(['NIGHT_OWL', 'SEMESTER_MASTER']);
+  });
+
+  it('keeps unsaved progress and still ends the session when a storage write fails', async () => {
+    const savedProgress = JSON.stringify({
+      version: 1,
+      state: {
+        progressByUser: {
+          alice: {
+            currentStreak: 4,
+            lastActiveDate: '2026-10-19',
+            unlockedBadges: [],
+            lastCheckInWasNight: false,
+          },
+        },
+        soundEnabled: true,
+      },
+    });
+
+    vi.resetModules();
+    vi.stubGlobal('localStorage', {
+      getItem: () => savedProgress,
+      setItem: () => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      },
+      removeItem: () => {},
+    });
+
+    const { useGamificationStore: fullStore } = await import('./useGamificationStore');
+
+    fullStore.getState().setActiveUser('alice');
+    fullStore.getState().checkIn();
+    fullStore.getState().unlockBadge('NIGHT_OWL');
+    fullStore.getState().unlockBadge('SEMESTER_MASTER');
+    expect(fullStore.getState().currentStreak).toBe(5);
+    expect(fullStore.getState().unlockedBadges).toEqual(['NIGHT_OWL', 'SEMESTER_MASTER']);
+    fullStore.getState().setActiveUser(null);
+    expect(fullStore.getState().activeUserId).toBeNull();
   });
 });

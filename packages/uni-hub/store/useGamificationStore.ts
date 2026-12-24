@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import type { BadgeId } from '@uni-hub/constants/gamification';
 import { shiftDateKey, toLocalDateKey } from '@uni-hub/utils/gamification';
 import { fireConfetti } from '@uni-hub/utils/confetti';
@@ -28,6 +30,20 @@ type GamificationState = UserProgress & {
   unlockBadge: (id: BadgeId) => boolean;
   setSoundEnabled: (enabled: boolean) => void;
   triggerCelebration: () => void;
+};
+
+let unsavedState: string | null = null;
+
+/** Every action rehydrates first, so a state that could not be written is served from memory. */
+const gamificationStorage: StateStorage = {
+  getItem: () => unsavedState ?? safeLocalStorage.getItem(STORAGE_KEYS.GAMIFICATION),
+  setItem: (_name, value) => {
+    unsavedState = safeLocalStorage.setItem(STORAGE_KEYS.GAMIFICATION, value) ? null : value;
+  },
+  removeItem: () => {
+    unsavedState = null;
+    safeLocalStorage.removeItem(STORAGE_KEYS.GAMIFICATION);
+  },
 };
 
 export const useGamificationStore = create<GamificationState>()(
@@ -105,7 +121,8 @@ export const useGamificationStore = create<GamificationState>()(
       },
     }),
     {
-      name: 'universe-gamification',
+      name: STORAGE_KEYS.GAMIFICATION,
+      storage: createJSONStorage(() => gamificationStorage),
       version: 1,
       merge: (persisted, current) => {
         const saved = persisted as

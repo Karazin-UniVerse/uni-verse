@@ -4,10 +4,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { LoadErrorState } from './LoadErrorState';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('LoadErrorState', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it('should render error message and retry button with accessible role', () => {

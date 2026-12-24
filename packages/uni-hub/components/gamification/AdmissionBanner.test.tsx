@@ -3,18 +3,19 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { AdmissionBanner } from './AdmissionBanner';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const renderAdmissionBanner = (isAdmitted: boolean, semesterScore: number) =>
   render(withLanguage(<AdmissionBanner isAdmitted={isAdmitted} semesterScore={semesterScore} />));
 
 describe('AdmissionBanner component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     window.dispatchEvent(new Event('language-change'));
   });
 
   afterEach(() => {
-    localStorage.removeItem('universe-lang');
+    localStorage.removeItem(STORAGE_KEYS.LANG);
     window.dispatchEvent(new Event('language-change'));
   });
 
@@ -67,7 +68,7 @@ describe('AdmissionBanner component', () => {
 
     unmount();
 
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
     window.dispatchEvent(new Event('language-change'));
 
     renderAdmissionBanner(true, 35);
@@ -80,7 +81,7 @@ describe('AdmissionBanner component', () => {
   });
 
   it('should localize not admitted message correctly in english with remaining points', () => {
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
     window.dispatchEvent(new Event('language-change'));
 
     renderAdmissionBanner(false, 22);
@@ -105,7 +106,7 @@ describe('AdmissionBanner component', () => {
     );
 
     act(() => {
-      localStorage.setItem('universe-lang', 'en');
+      localStorage.setItem(STORAGE_KEYS.LANG, 'en');
       window.dispatchEvent(new Event('language-change'));
     });
 
