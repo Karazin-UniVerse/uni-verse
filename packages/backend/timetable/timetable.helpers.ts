@@ -193,7 +193,9 @@ export function parseMakeupSaturdayDates(
 export const EVENT_ASSIGNMENT_INCLUDE = {
   teachingAssignment: {
     include: {
-      curriculumPlan: { select: { studySemester: true } },
+      curriculumPlan: {
+        select: { studySemester: true, academicYear: true, semester: true },
+      },
       group: true,
       subgroup: true,
       stream: { include: { groups: true } },

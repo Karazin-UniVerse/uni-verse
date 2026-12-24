@@ -117,7 +117,8 @@
       "!main.ts",
       "!**/*.module.ts",
       "!**/*.dto.ts",
-      "!types/**"
+      "!types/**",
+      "!timetable/timetable-solver.worker.ts"
     ],
     "coverageReporters": [
       "text",
