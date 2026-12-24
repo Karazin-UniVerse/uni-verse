@@ -754,6 +754,7 @@ describe('TimetableManagement component', () => {
     expect(publishSpy).toHaveBeenCalledWith('ver-draft-101');
     // Once in the banner that took over the button and its focus, once in the toast.
     expect(await screen.findAllByText(/розклад успішно опубліковано/i)).toHaveLength(2);
+    expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement).toHaveTextContent(/розклад успішно опубліковано/i);
   });
 
