@@ -228,6 +228,7 @@ export const ACADEMIC_YEAR_PATTERN = /^\d{4}\/\d{4}$/;
 
 export const MAX_TEACHING_WEEKS = 52 as const;
 export const MAX_ACADEMIC_HOURS = 400 as const;
+export const MAX_DISCIPLINE_TITLE_LENGTH = 200 as const;
 export const MAX_MEETING_URL_LENGTH = 2048 as const;
 export const MAX_SOLVER_CANDIDATES = 5 as const;
 export const MAX_SOLVER_TIMEOUT_MS = 10_000 as const;
