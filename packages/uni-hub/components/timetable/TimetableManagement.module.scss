@@ -534,6 +534,12 @@ $candidate-column-width: 280px;
   font-size: var(--font-sm);
 }
 
+.draftOutdated {
+  flex-basis: 100%;
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+}
+
 .publishedBanner {
   padding: var(--space-8) var(--space-12);
   border: 1px solid color-mix(in srgb, var(--success-color) 30%, transparent);

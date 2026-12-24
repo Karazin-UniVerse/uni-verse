@@ -7,9 +7,11 @@ import styles from './TimetableManagement.module.scss';
 type TimetableStatusBannersProps = {
   isReferencesError: boolean;
   isWorkloadLoadError: boolean;
+  isSlotPreferencesError: boolean;
   error: string | null;
   onRetryReferences: () => void;
   onRetryWorkload: () => void;
+  onRetrySlotPreferences: () => void;
 };
 
 type StatusBanner = { key: string; message: string; onRetry?: () => void };
@@ -18,9 +20,11 @@ type StatusBanner = { key: string; message: string; onRetry?: () => void };
 export const TimetableStatusBanners: React.FC<TimetableStatusBannersProps> = ({
   isReferencesError,
   isWorkloadLoadError,
+  isSlotPreferencesError,
   error,
   onRetryReferences,
   onRetryWorkload,
+  onRetrySlotPreferences,
 }) => {
   const { formatMessage } = useLanguage();
   const banners: StatusBanner[] = [
@@ -33,6 +37,11 @@ export const TimetableStatusBanners: React.FC<TimetableStatusBannersProps> = ({
       key: 'workload',
       message: formatMessage('timetable.workloadLoadError'),
       onRetry: onRetryWorkload,
+    },
+    isSlotPreferencesError && {
+      key: 'slotPreferences',
+      message: formatMessage('timetable.slotPreferencesLoadError'),
+      onRetry: onRetrySlotPreferences,
     },
     error !== null && { key: 'action', message: error },
   ].filter((banner): banner is StatusBanner => Boolean(banner));

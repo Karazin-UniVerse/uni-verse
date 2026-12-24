@@ -23,6 +23,8 @@ type UseWorkloadEditorParams = {
   planId: string;
   streams: AcademicStreamResponse[];
   onError: (message: string | null) => void;
+  /** Something was written to the server, even if a later row then failed. */
+  onSaved: () => void;
 };
 
 type WorkloadDraftState = {
@@ -111,6 +113,7 @@ export function useWorkloadEditor({
   planId,
   streams,
   onError,
+  onSaved,
 }: UseWorkloadEditorParams): WorkloadEditor {
   const { formatMessage } = useLanguage();
   const queryClient = useQueryClient();
@@ -245,13 +248,17 @@ export function useWorkloadEditor({
       }
 
       let hasMutated = false;
+      const markSaved = (): void => {
+        hasMutated = true;
+        onSaved();
+      };
       let discipline = '';
 
       try {
         await runSequentially(snapshot.deletedRowIds, async (id) => {
           discipline = loadedRows.find((row) => row.id === id)?.disciplineTitle ?? '';
           await timetableApi.deleteTeachingAssignment(id);
-          hasMutated = true;
+          markSaved();
           updateDraft((current, currentRows) => ({
             ...current,
             rows: currentRows,
@@ -268,7 +275,7 @@ export function useWorkloadEditor({
             const created = await timetableApi.createTeachingAssignment(payload);
             const createdId = created?.data?.id;
 
-            hasMutated = true;
+            markSaved();
             updateDraft((current, currentRows) => ({
               ...current,
               rows: replaceRowId(currentRows, row.id, createdId),
@@ -280,7 +287,7 @@ export function useWorkloadEditor({
           }
 
           await timetableApi.updateTeachingAssignment(row.id, payload);
-          hasMutated = true;
+          markSaved();
           updateDraft((current, currentRows) => ({
             ...current,
             rows: currentRows,
