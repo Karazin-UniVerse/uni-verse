@@ -627,6 +627,7 @@ export const uk = {
   'opportunities.detailModal.applicationsClosed': 'Прийом заявок призупинено автором',
   'opportunities.detail.back': 'Назад до можливостей',
   'opportunities.detailModal.apply': 'Відгукнутися на можливість',
+  'opportunities.detailModal.eligibilityCheckError': 'Не вдалося перевірити статус ваших відгуків.',
 
   // Modals - Apply
   'opportunities.applyModal.title': 'Відгук: {title}',

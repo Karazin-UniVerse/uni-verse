@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '@una';
@@ -682,5 +682,79 @@ describe('OpportunityDetailContent reapply limit', () => {
     renderDetail({ ...buildOpportunity('opportunity-2'), status: 'PUBLISHED' });
 
     await waitFor(() => expect(getMyApplications).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps apply disabled while the initial applications check is pending', async () => {
+    const pendingCheck =
+      Promise.withResolvers<Awaited<ReturnType<typeof opportunitiesApi.getMyApplications>>>();
+
+    vi.spyOn(opportunitiesApi, 'getMyApplications').mockReturnValue(pendingCheck.promise);
+
+    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeDisabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    pendingCheck.resolve({ data: [{ ...application, status: 'WITHDRAWN', reapplyCount: 3 }] });
+
+    expect(
+      await screen.findByRole('button', { name: 'opportunities.errors.reapplyLimitReached' }),
+    ).toBeDisabled();
+  });
+
+  it('disables apply with a retry banner when the initial applications check fails and recovers on retry', async () => {
+    const user = userEvent.setup();
+    const getMyApplications = vi
+      .spyOn(opportunitiesApi, 'getMyApplications')
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ data: [] });
+
+    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    const banner = await screen.findByRole('status');
+
+    expect(banner).toHaveTextContent('opportunities.detailModal.eligibilityCheckError');
+    expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeDisabled();
+
+    await user.click(within(banner).getByRole('button', { name: 'common.error.retry' }));
+
+    await waitFor(() => {
+      expect(getMyApplications).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+    });
+  });
+
+  it('keeps cached eligibility usable when a background refetch fails', async () => {
+    const getMyApplications = vi
+      .spyOn(opportunitiesApi, 'getMyApplications')
+      .mockResolvedValueOnce({ data: [] })
+      .mockRejectedValueOnce(new Error('Background failure'));
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' }, queryClient);
+
+    await waitFor(() => {
+      expect(getMyApplications).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+    });
+
+    await queryClient.refetchQueries({ queryKey: opportunityKeys.applications() });
+
+    await waitFor(() => expect(getMyApplications).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+  });
+
+  it('does not disable apply for unauthenticated users when the applications query is disabled', () => {
+    userId = null;
+    vi.spyOn(opportunitiesApi, 'getMyApplications').mockResolvedValue({ data: [] });
+
+    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

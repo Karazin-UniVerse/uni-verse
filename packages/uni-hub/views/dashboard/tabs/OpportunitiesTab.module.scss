@@ -939,7 +939,8 @@
   margin-bottom: var(--space-16);
 }
 
-.favoritesErrorContent {
+.favoritesErrorContent,
+.applyCheckErrorContent {
   display: flex;
   align-items: center;
   justify-content: space-between;

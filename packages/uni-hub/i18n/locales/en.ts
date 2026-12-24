@@ -625,6 +625,7 @@ export const en = {
   'opportunities.detailModal.applicationsClosed': 'Applications closed by author',
   'opportunities.detail.back': 'Back to opportunities',
   'opportunities.detailModal.apply': 'Apply for Opportunity',
+  'opportunities.detailModal.eligibilityCheckError': 'Could not check your application status.',
 
   // Modals - Apply
   'opportunities.applyModal.title': 'Application: {title}',

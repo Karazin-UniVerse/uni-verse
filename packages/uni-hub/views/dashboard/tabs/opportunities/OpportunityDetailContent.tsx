@@ -44,13 +44,16 @@ export const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> =
   const canFavorite =
     opportunity.status === OPPORTUNITY_STATUS.PUBLISHED &&
     canToggleFavorite(opportunity, currentUser.userId);
+  const canCheckMyApplications =
+    Boolean(currentUser.userId) &&
+    currentUser.userId !== opportunity.ownerId &&
+    opportunity.status === OPPORTUNITY_STATUS.PUBLISHED;
   const myApplicationsQuery = useQuery({
     ...myApplicationsQueryOptions,
-    enabled:
-      Boolean(currentUser.userId) &&
-      currentUser.userId !== opportunity.ownerId &&
-      opportunity.status === OPPORTUNITY_STATUS.PUBLISHED,
+    enabled: canCheckMyApplications,
   });
+  const isApplyCheckPending = canCheckMyApplications && myApplicationsQuery.isPending;
+  const isApplyCheckFailed = canCheckMyApplications && hasLoadFailed(myApplicationsQuery);
   const existingApplication = myApplicationsQuery.data?.find(
     (application) => application.opportunityId === opportunity.id,
   );
@@ -105,6 +108,9 @@ export const OpportunityDetailContent: React.FC<OpportunityDetailContentProps> =
         onOpenApply={() => apply.setIsApplyOpen(true)}
         onOpenApplicants={() => applicants.open(opportunity)}
         hasReachedReapplyLimit={hasReachedReapplyLimit}
+        isApplyCheckPending={isApplyCheckPending}
+        isApplyCheckFailed={isApplyCheckFailed}
+        onRetryApplyCheck={() => void myApplicationsQuery.refetch({ cancelRefetch: false })}
         favoriteAction={
           canFavorite ? (
             <FavoriteToggleButton

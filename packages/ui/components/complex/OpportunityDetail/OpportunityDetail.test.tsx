@@ -131,4 +131,36 @@ describe('OpportunityDetail Component', () => {
     expect(disabledBtn).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Apply now' })).not.toBeInTheDocument();
   });
+
+  it('should disable apply button when applyDisabled is true and render applyNotice only for candidates', () => {
+    const onOpenApply = vi.fn();
+    const { rerender } = render(
+      <OpportunityDetail
+        {...defaultProps}
+        isOwner={false}
+        canApply={true}
+        applyDisabled={true}
+        onOpenApply={onOpenApply}
+        applyNotice={<div role="status">Check failed</div>}
+      />,
+    );
+
+    const applyBtn = screen.getByRole('button', { name: 'Apply now' });
+
+    expect(applyBtn).toBeDisabled();
+    expect(applyBtn).toHaveAccessibleDescription('Check failed');
+    fireEvent.click(applyBtn);
+    expect(onOpenApply).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Check failed');
+
+    rerender(
+      <OpportunityDetail
+        {...defaultProps}
+        isOwner={true}
+        applyNotice={<div role="status">Check failed</div>}
+      />,
+    );
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });
