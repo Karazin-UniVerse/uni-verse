@@ -19,6 +19,15 @@ updates:
     commit-message:
       prefix: 'chore(deps)'
       prefix-development: 'chore(deps-dev)'
+    ignore:
+      # ts-jest and typescript-eslint do not support TypeScript 7 yet
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
+      # Vite and Next.js do not support Sass 2 yet
+      - dependency-name: 'sass'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'sass-embedded'
+        update-types: ['version-update:semver-major']
     groups:
       # Group NestJS dependencies (backend framework modules)
       nestjs:
