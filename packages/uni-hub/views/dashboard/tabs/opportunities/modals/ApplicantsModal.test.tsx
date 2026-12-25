@@ -499,4 +499,85 @@ describe('ApplicantsModal component', () => {
     expect(screen.getByRole('dialog', { name: 'Відхилити кандидата' })).toBeInTheDocument();
     expect(secondCommentField).toHaveValue('Новий коментар');
   });
+
+  it('closes the confirm dialog when refreshed applications change reapplyCount or status after a failed update', async () => {
+    const user = userEvent.setup();
+    const onUpdateStatus = vi.fn().mockResolvedValue(false);
+    const props: ApplicantsModalProps = {
+      open: true,
+      onClose: vi.fn(),
+      applications: mockApplications,
+      loading: false,
+      isError: false,
+      onRetry: vi.fn(),
+      onUpdateStatus,
+    };
+    const { rerender } = render(withLanguage(<ApplicantsModal {...props} />));
+
+    await user.click(screen.getAllByRole('button', { name: 'Прийняти' })[0]);
+    const dialog = screen.getByRole('dialog', { name: 'Прийняти кандидата' });
+    const commentField = within(dialog).getByLabelText('Коментар для кандидата (необовʼязково)');
+
+    await user.type(commentField, 'Коментар');
+    await user.click(within(dialog).getByRole('button', { name: 'Прийняти' }));
+    expect(screen.getByRole('dialog', { name: 'Прийняти кандидата' })).toBeInTheDocument();
+
+    rerender(
+      withLanguage(
+        <ApplicantsModal
+          {...props}
+          applications={[
+            { ...mockApplications[0], reapplyCount: (mockApplications[0].reapplyCount ?? 0) + 1 },
+            ...mockApplications.slice(1),
+          ]}
+        />,
+      ),
+    );
+
+    expect(screen.queryByRole('dialog', { name: 'Прийняти кандидата' })).not.toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: 'Відхилити' })[0]);
+    expect(screen.getByRole('dialog', { name: 'Відхилити кандидата' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Коментар для кандидата (необовʼязково)')).toHaveValue('');
+
+    rerender(
+      withLanguage(
+        <ApplicantsModal
+          {...props}
+          applications={[
+            { ...mockApplications[0], status: 'WITHDRAWN' },
+            ...mockApplications.slice(1),
+          ]}
+        />,
+      ),
+    );
+
+    expect(screen.queryByRole('dialog', { name: 'Відхилити кандидата' })).not.toBeInTheDocument();
+  });
+
+  it('closes the confirm dialog when the application is removed from the refreshed list, but keeps it during loading or error', async () => {
+    const user = userEvent.setup();
+    const props: ApplicantsModalProps = {
+      open: true,
+      onClose: vi.fn(),
+      applications: mockApplications,
+      loading: false,
+      isError: false,
+      onRetry: vi.fn(),
+      onUpdateStatus: vi.fn().mockResolvedValue(false),
+    };
+    const { rerender } = render(withLanguage(<ApplicantsModal {...props} />));
+
+    await user.click(screen.getAllByRole('button', { name: 'Прийняти' })[0]);
+    expect(screen.getByRole('dialog', { name: 'Прийняти кандидата' })).toBeInTheDocument();
+
+    rerender(withLanguage(<ApplicantsModal {...props} applications={[]} loading={true} />));
+    expect(screen.getByRole('dialog', { name: 'Прийняти кандидата' })).toBeInTheDocument();
+
+    rerender(withLanguage(<ApplicantsModal {...props} applications={[]} isError={true} />));
+    expect(screen.getByRole('dialog', { name: 'Прийняти кандидата' })).toBeInTheDocument();
+
+    rerender(withLanguage(<ApplicantsModal {...props} applications={mockApplications.slice(1)} />));
+    expect(screen.queryByRole('dialog', { name: 'Прийняти кандидата' })).not.toBeInTheDocument();
+  });
 });

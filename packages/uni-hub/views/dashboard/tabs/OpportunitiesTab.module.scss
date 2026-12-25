@@ -706,8 +706,14 @@
     color: var(--accent-primary);
   }
 
+  > div {
+    min-width: 0;
+  }
+
   .feedbackText {
     color: var(--text-primary);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
 }
 

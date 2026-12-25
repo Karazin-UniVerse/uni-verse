@@ -63,6 +63,23 @@ export const ApplicantsModal: React.FC<ApplicantsModalProps> = ({
     setIsSubmitting(false);
   }
 
+  // Close the confirmation if the refreshed list shows a different status/reapplyCount or drops the application
+  // (for example, after a 409 conflict), so the owner cannot retry against an application they have not read.
+  const latestPendingApplication = pendingDecision
+    ? applications.find((item) => item.id === pendingDecision.application.id)
+    : undefined;
+  const isPendingDecisionStale =
+    pendingDecision !== null &&
+    (!latestPendingApplication ||
+      latestPendingApplication.status !== pendingDecision.application.status ||
+      (latestPendingApplication.reapplyCount ?? 0) !==
+        (pendingDecision.application.reapplyCount ?? 0));
+
+  if (open && !isSubmitting && !loading && !isError && isPendingDecisionStale) {
+    setPendingDecision(null);
+    setDecisionComment('');
+  }
+
   const handleChangeStatus = (
     application: OpportunityApplication,
     status: OpportunityAppStatus,
