@@ -241,10 +241,12 @@ export function getTeachingWeekdayMs(startMs: number, weekIndex: number, weekday
   return startMs + (weekIndex * DAYS_PER_WEEK + daysFromStart) * MS_PER_DAY;
 }
 
-export function moveWithinTeachingWeek(startMs: number, eventMs: number, weekday: number): number {
-  const teachingWeek = Math.floor((eventMs - startMs) / (DAYS_PER_WEEK * MS_PER_DAY));
+export function getTeachingWeekIndex(startMs: number, dateMs: number): number {
+  return Math.floor((dateMs - startMs) / (DAYS_PER_WEEK * MS_PER_DAY));
+}
 
-  return getTeachingWeekdayMs(startMs, teachingWeek, weekday);
+export function moveWithinTeachingWeek(startMs: number, eventMs: number, weekday: number): number {
+  return getTeachingWeekdayMs(startMs, getTeachingWeekIndex(startMs, eventMs), weekday);
 }
 
 /** The first day after the last teaching week. */

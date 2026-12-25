@@ -24,6 +24,14 @@ export const RESCHEDULE_ERROR = {
 
 export type RescheduleError = (typeof RESCHEDULE_ERROR)[keyof typeof RESCHEDULE_ERROR];
 
+export const RESCHEDULE_REQUEST_ERROR = {
+  ALREADY_PENDING: 'A pending rescheduling request already exists for this event',
+} as const;
+
+export const SEMESTER_CALENDAR_ERROR = {
+  CHANGED_CONCURRENTLY: 'Calendar changed concurrently; retry saving',
+} as const;
+
 export const GENERATE_TIMETABLE_ERROR = {
   NO_FEASIBLE_SOLUTION: 'NO_FEASIBLE_SOLUTION',
   TIMEOUT: 'TIMEOUT',
@@ -55,6 +63,8 @@ export type RescheduleRequestStatus =
 export const MAX_RESCHEDULE_REASON_LENGTH = 1000 as const;
 export const DEFAULT_RESCHEDULE_PAGE_SIZE = 20 as const;
 export const MAX_RESCHEDULE_PAGE_SIZE = 100 as const;
+/** Keeps `(page - 1) * pageSize` a small safe integer for the Prisma offset. */
+export const MAX_RESCHEDULE_PAGE = 10_000 as const;
 
 // Local bell schedule. A pair is 80 clock minutes but always counts as ACADEMIC_HOURS_PER_PAIR.
 export const PAIR_SCHEDULE = {
@@ -218,6 +228,7 @@ export const ACADEMIC_YEAR_PATTERN = /^\d{4}\/\d{4}$/;
 
 export const MAX_TEACHING_WEEKS = 52 as const;
 export const MAX_ACADEMIC_HOURS = 400 as const;
+export const MAX_DISCIPLINE_TITLE_LENGTH = 200 as const;
 export const MAX_MEETING_URL_LENGTH = 2048 as const;
 export const MAX_SOLVER_CANDIDATES = 5 as const;
 export const MAX_SOLVER_TIMEOUT_MS = 10_000 as const;

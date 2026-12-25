@@ -1,10 +1,20 @@
+import type { RescheduleScope } from '@core/constants/timetable';
+import type { ScheduleEventType } from '@core/types';
+
 export interface ScheduleEvent {
   id: string;
   title: string;
   start: Date;
   end: Date;
-  type: 'lecture' | 'lab' | 'practice' | 'exam' | 'other';
+  type: ScheduleEventType;
   location: string;
+  meetingUrl?: string;
+  teachingAssignmentId?: string;
+  teacherName?: string;
+  groupCodes?: string[];
+  pairSpan?: number;
+  canEditMeetingUrl?: boolean;
+  canReschedule?: boolean;
 }
 
 export type ScheduleViewMode = 'day' | 'week' | 'month';
@@ -13,33 +23,83 @@ export interface ScheduleToolbarProps {
   viewMode: ScheduleViewMode;
   onViewModeChange: (mode: ScheduleViewMode) => void;
   onExportICS: () => void;
+  onSubscribeCalendar?: () => void;
 }
 
-export interface ScheduleDayViewProps {
-  selectedDate: Date;
-  onSelectDate: (date: Date) => void;
-  events: ScheduleEvent[];
-  locale: string;
-  getTypeName: (type: string) => string;
+export interface ScheduleEventActions {
+  getTypeName: (type: ScheduleEventType) => string;
+  onEditMeetingUrl?: (event: ScheduleEvent) => void;
+  onReschedule?: (event: ScheduleEvent) => void;
 }
 
-export interface ScheduleWeekViewProps {
+export interface ScheduleDayViewProps extends ScheduleEventActions {
   selectedDate: Date;
   onSelectDate: (date: Date) => void;
   getEventsForDate: (date: Date) => ScheduleEvent[];
   locale: string;
-  getTypeName: (type: string) => string;
+  weekdays: string[];
+  isCompact?: boolean;
 }
 
-export interface ScheduleWeekDayCardProps {
+export interface ScheduleWeekViewProps extends ScheduleEventActions {
+  selectedDate: Date;
+  onSelectDate: (date: Date) => void;
+  getEventsForDate: (date: Date) => ScheduleEvent[];
+  locale: string;
+  isCompact?: boolean;
+}
+
+export interface ScheduleWeekDayCardProps extends ScheduleEventActions {
   day: Date;
   events: ScheduleEvent[];
   isToday: boolean;
   locale: string;
-  getTypeName: (type: string) => string;
 }
 
-export interface ScheduleMonthViewProps {
+export interface ScheduleWeekGridProps extends ScheduleEventActions {
+  days: Date[];
+  getEventsForDate: (date: Date) => ScheduleEvent[];
+  locale: string;
+}
+
+export interface ScheduleEventCardProps extends ScheduleEventActions {
+  event: ScheduleEvent;
+  isDense?: boolean;
+}
+
+export interface ScheduleNavProps {
+  title: string;
+  prevLabel: string;
+  nextLabel: string;
+  onPrev: () => void;
+  onNext: () => void;
+  onToday: () => void;
+}
+
+export interface ScheduleDotCalendarProps {
+  monthDate: Date;
+  selectedDate: Date;
+  getEventsForDate: (date: Date) => ScheduleEvent[];
+  onSelectDate: (date: Date) => void;
+  locale: string;
+  weekdays: string[];
+}
+
+export interface ScheduleWeekStripProps {
+  selectedDate: Date;
+  getEventsForDate: (date: Date) => ScheduleEvent[];
+  onSelectDate: (date: Date) => void;
+  locale: string;
+}
+
+export interface ScheduleEventGroup {
+  key: string;
+  title: string;
+  start: Date;
+  types: ScheduleEvent['type'][];
+}
+
+export interface ScheduleMonthViewProps extends ScheduleEventActions {
   selectedDate: Date;
   onSelectDate: (date: Date) => void;
   onSelectDayMode: () => void;
@@ -47,6 +107,7 @@ export interface ScheduleMonthViewProps {
   locale: string;
   weekdays: string[];
   monthDays: Date[];
+  isCompact?: boolean;
 }
 
 export interface ScheduleMonthDayCellProps {
@@ -54,5 +115,14 @@ export interface ScheduleMonthDayCellProps {
   events: ScheduleEvent[];
   inMonth: boolean;
   isToday: boolean;
+  locale: string;
+  getTypeName: (type: ScheduleEventType) => string;
   onSelect: () => void;
+}
+
+export interface RescheduleFormValues {
+  newDate: string;
+  newPair: string;
+  reason: string;
+  scope: RescheduleScope;
 }
