@@ -24,7 +24,7 @@
     "clsx": "^2.1.1",
     "lucide-react": "^1.94.0",
     "recharts": "^3.11.3",
-    "sass": "^1.108.2",
+    "sass": "^1.109.0",
     "tabbable": "^6.5.3"
   },
   "peerDependencies": {
