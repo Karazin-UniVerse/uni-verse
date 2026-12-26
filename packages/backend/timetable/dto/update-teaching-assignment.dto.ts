@@ -1,14 +1,9 @@
 import { ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
-import {
-  IsNotEmpty,
-  IsUrl,
-  IsUUID,
-  MaxLength,
-  ValidateIf,
-} from 'class-validator';
+import { IsNotEmpty, IsUUID, ValidateIf } from 'class-validator';
 import { MAX_MEETING_URL_LENGTH } from '@universe/core/constants/timetable';
 import type { UpdateTeachingAssignmentRequest } from '@universe/core/types/timetable';
 import { CreateTeachingAssignmentDto } from './create-teaching-assignment.dto';
+import { IsMeetingUrl } from './decorators';
 
 export class UpdateTeachingAssignmentDto
   extends PartialType(
@@ -42,7 +37,6 @@ export class UpdateTeachingAssignmentDto
       dto.meetingUrl !== undefined &&
       dto.meetingUrl !== '',
   )
-  @MaxLength(MAX_MEETING_URL_LENGTH)
-  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsMeetingUrl()
   meetingUrl?: string | null;
 }

@@ -37,6 +37,7 @@ Run before committing or opening a PR. CI runs `pnpm lint`, `pnpm lint:style`, `
 ```bash
 pnpm lint            # oxlint --deny-warnings
 pnpm lint:style      # stylelint
+pnpm --filter @universe/backend db:generate  # refresh the Prisma client; a stale one breaks typecheck
 pnpm typecheck       # all workspace packages
 pnpm test            # unit and integration tests
 pnpm build
