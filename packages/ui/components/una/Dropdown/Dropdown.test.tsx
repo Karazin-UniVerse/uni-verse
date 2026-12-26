@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Dropdown } from './Dropdown';
 import { DropdownOption } from './DropdownOption';
@@ -192,4 +192,151 @@ describe('UNA DropdownOption Component', () => {
 
     expect(option).toHaveAttribute('tabIndex', '-1');
   });
+
+  it('should keep tooltip visible while focused even after mouse leaves', () => {
+    vi.useFakeTimers();
+
+    try {
+      render(
+        <DropdownOption isSelected={false} tooltip="Synthwave neon theme" onSelect={noop}>
+          Vice City Dark
+        </DropdownOption>,
+      );
+
+      const option = screen.getByRole('button', { name: /vice city dark/i });
+
+      fireEvent.focus(option);
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Synthwave neon theme');
+      expect(option).toHaveAttribute('aria-describedby');
+
+      fireEvent.mouseEnter(option);
+      fireEvent.mouseLeave(option);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+      expect(option).toHaveAttribute('aria-describedby');
+
+      fireEvent.blur(option);
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+      expect(option).not.toHaveAttribute('aria-describedby');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should keep tooltip visible when pointer moves from option to tooltip', () => {
+    vi.useFakeTimers();
+
+    try {
+      render(
+        <DropdownOption isSelected={false} tooltip="Synthwave neon theme" onSelect={noop}>
+          Vice City Dark
+        </DropdownOption>,
+      );
+
+      const option = screen.getByRole('button', { name: /vice city dark/i });
+
+      fireEvent.mouseEnter(option);
+      const tooltip = screen.getByRole('tooltip');
+
+      fireEvent.mouseLeave(option);
+      act(() => {
+        vi.advanceTimersByTime(50);
+      });
+      fireEvent.mouseEnter(tooltip);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.mouseLeave(tooltip);
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('should clamp top tooltip left position within viewport bounds', () => {
+    const originalInnerWidth = window.innerWidth;
+
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: 320,
+    });
+
+    try {
+      render(
+        <DropdownOption
+          isSelected={false}
+          tooltip="Very long theme description"
+          onSelect={noop}
+        >
+          Jinx
+        </DropdownOption>,
+      );
+
+      const option = screen.getByRole('button', { name: /jinx/i });
+
+      vi.spyOn(option, 'getBoundingClientRect').mockReturnValue({
+        top: 100,
+        left: 200,
+        right: 300,
+        bottom: 132,
+        width: 100,
+        height: 32,
+        x: 200,
+        y: 100,
+        toJSON: () => ({}),
+      });
+
+      const rectSpy = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          if (this.getAttribute('role') === 'tooltip') {
+            return {
+              top: 96,
+              left: 200,
+              right: 380,
+              bottom: 120,
+              width: 180,
+              height: 24,
+              x: 200,
+              y: 96,
+              toJSON: () => ({}),
+            };
+          }
+
+          return {
+            top: 100,
+            left: 200,
+            right: 300,
+            bottom: 132,
+            width: 100,
+            height: 32,
+            x: 200,
+            y: 100,
+            toJSON: () => ({}),
+          };
+        });
+
+      fireEvent.mouseEnter(option);
+
+      const tooltip = screen.getByRole('tooltip');
+
+      expect(tooltip.style.left).toBe('128px');
+      rectSpy.mockRestore();
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: originalInnerWidth,
+      });
+    }
+  });
+
 });

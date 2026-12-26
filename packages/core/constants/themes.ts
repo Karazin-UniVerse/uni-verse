@@ -7,6 +7,7 @@ export const APP_THEMES = [
   'karazinGold',
   'crimsonSky',
   'notionDark',
+  'jinx',
 ] as const;
 
 export type AppTheme = (typeof APP_THEMES)[number];
@@ -20,4 +21,5 @@ export const THEME_COLOR_SCHEME: Record<AppTheme, 'light' | 'dark'> = {
   karazinGold: 'dark',
   crimsonSky: 'light',
   notionDark: 'dark',
+  jinx: 'dark',
 };

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { withTheme, withLanguage } from '@uni-hub/utils/test-utils';
@@ -96,12 +96,15 @@ describe('ThemeSwitcher component', () => {
 
     const darkOption = screen.getByRole('button', { name: 'Темна' });
     const cyberpunkOption = screen.getByRole('button', { name: 'Cyberpunk' });
+    const jinxOption = screen.getByRole('button', { name: 'Jinx' });
     const crimsonSkyOption = screen.getByRole('button', { name: 'Crimson Sky' });
     const notionDarkOption = screen.getByRole('button', { name: 'Notion Dark' });
 
     expect(darkOption).toBeInTheDocument();
     expect(darkOption).toHaveAttribute('aria-pressed', 'false');
     expect(cyberpunkOption).toBeInTheDocument();
+    expect(jinxOption).toBeInTheDocument();
+    expect(jinxOption).toHaveAttribute('aria-pressed', 'false');
     expect(crimsonSkyOption).toBeInTheDocument();
     expect(crimsonSkyOption).toHaveAttribute('aria-pressed', 'false');
     expect(notionDarkOption).toBeInTheDocument();
@@ -163,6 +166,45 @@ describe('ThemeSwitcher component', () => {
     expect(localStorage.getItem('universe-theme')).toBe('notionDark');
     expect(document.documentElement.dataset.theme).toBe('notionDark');
     expect(document.documentElement.dataset.colorScheme).toBe('dark');
+  });
+
+  it('should select the Jinx theme and update dataset attributes', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(<ThemeSwitcher compact />);
+
+    await user.click(screen.getByRole('button', { name: 'Вибір теми: Світла' }));
+    await user.click(screen.getByRole('button', { name: 'Jinx' }));
+
+    const updatedTrigger = screen.getByRole('button', { name: 'Вибір теми: Jinx' });
+
+    expect(updatedTrigger).toBeInTheDocument();
+    expect(updatedTrigger).toHaveAttribute('title', 'Jinx');
+    expect(localStorage.getItem('universe-theme')).toBe('jinx');
+    expect(document.documentElement.dataset.theme).toBe('jinx');
+    expect(document.documentElement.dataset.colorScheme).toBe('dark');
+  });
+
+  it('should show inspiration tooltip on hover for Jinx in dropdown', async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(<ThemeSwitcher compact />);
+
+    await user.click(screen.getByRole('button', { name: 'Вибір теми: Світла' }));
+
+    const jinxOption = screen.getByRole('button', { name: 'Jinx' });
+
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+
+    await user.hover(jinxOption);
+
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Натхненно League of Legends');
+
+    await user.unhover(jinxOption);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
   });
 
   it('should apply custom className', () => {
