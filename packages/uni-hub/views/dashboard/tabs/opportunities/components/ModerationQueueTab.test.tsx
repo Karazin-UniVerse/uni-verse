@@ -177,4 +177,59 @@ describe('ModerationQueueTab component', () => {
 
     expect(screen.queryByText(/Попередній коментар модерації:/i)).not.toBeInTheDocument();
   });
+
+  it('should display submittedAt date instead of createdAt when submittedAt is present', () => {
+    const createdAt = '2026-01-10T12:00:00.000Z';
+    const submittedAt = '2026-11-20T12:00:00.000Z';
+    const expectedCreatedDate = new Date(createdAt).toLocaleDateString('uk-UA', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const expectedSubmittedDate = new Date(submittedAt).toLocaleDateString('uk-UA', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+
+    renderModerationQueueTab({
+      moderationQueue: [
+        {
+          ...mockOpportunity,
+          createdAt,
+          submittedAt,
+        },
+      ],
+    });
+
+    expect(
+      screen.getByText((content) => content.includes(expectedSubmittedDate)),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText((content) => content.includes(expectedCreatedDate)),
+    ).not.toBeInTheDocument();
+  });
+
+  it('should fall back to createdAt when submittedAt is null', () => {
+    const createdAt = '2026-01-10T12:00:00.000Z';
+    const expectedCreatedDate = new Date(createdAt).toLocaleDateString('uk-UA', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+
+    renderModerationQueueTab({
+      moderationQueue: [
+        {
+          ...mockOpportunity,
+          createdAt,
+          submittedAt: null,
+        },
+      ],
+    });
+
+    expect(
+      screen.getByText((content) => content.includes(expectedCreatedDate)),
+    ).toBeInTheDocument();
+  });
 });

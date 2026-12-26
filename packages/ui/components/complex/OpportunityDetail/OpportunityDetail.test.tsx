@@ -3,6 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { OpportunityDetail } from './OpportunityDetail';
 import type { OpportunityDetailProps } from './OpportunityDetail.types';
+import styles from './OpportunityDetail.module.scss';
 
 describe('OpportunityDetail Component', () => {
   const defaultProps: OpportunityDetailProps = {
@@ -113,5 +114,20 @@ describe('OpportunityDetail Component', () => {
 
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('should apply wrapping paymentTag class to long payment details', () => {
+    const longPaymentText =
+      'Оплата: 15 000 грн за повністю завершений та задеплоєний проєкт без скорочень';
+
+    render(
+      <OpportunityDetail
+        {...defaultProps}
+        paymentTagText={longPaymentText}
+        paymentTone="success"
+      />,
+    );
+
+    expect(screen.getByText(longPaymentText)).toHaveClass(styles.paymentTag);
   });
 });

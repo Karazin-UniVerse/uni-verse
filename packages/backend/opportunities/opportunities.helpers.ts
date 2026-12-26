@@ -54,6 +54,7 @@ export function buildOpportunityUpdateData(
   if (opportunity.status === OpportunityStatus.PUBLISHED && hasContentChanges) {
     data.status = OpportunityStatus.READY_FOR_REVIEW;
     data.moderationComment = null;
+    data.submittedAt = new Date();
 
     if (!opportunity.publishedTitle) {
       data.publishedTitle = opportunity.title;
@@ -187,6 +188,23 @@ export async function applyModerationInTransaction(
       }),
     },
   });
+}
+
+export function getOpportunityOrderBy(
+  status: OpportunityStatus,
+): Prisma.OpportunityOrderByWithRelationInput[] {
+  if (status === OpportunityStatus.PUBLISHED) {
+    return [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }];
+  }
+
+  if (status === OpportunityStatus.READY_FOR_REVIEW) {
+    return [
+      { submittedAt: { sort: 'desc', nulls: 'last' } },
+      { createdAt: 'desc' },
+    ];
+  }
+
+  return [{ createdAt: 'desc' }];
 }
 
 export function getOpportunityContentHash(

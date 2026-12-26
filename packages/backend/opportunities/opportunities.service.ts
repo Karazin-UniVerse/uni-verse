@@ -13,6 +13,7 @@ import {
   applyModerationInTransaction,
   buildOpportunityUpdateData,
   getOpportunityContentHash,
+  getOpportunityOrderBy,
   getSubscriberUpdateMeta,
   resolveModerationTargetStatus,
   unavailableOpportunity,
@@ -310,7 +311,9 @@ export class OpportunitiesService {
     const { paymentType, ownerId, search, status, tags, isRecruiting } = query;
     const where: Prisma.OpportunityWhereInput = {};
 
-    if (status && status !== OpportunityStatus.PUBLISHED) {
+    const targetStatus = status ?? OpportunityStatus.PUBLISHED;
+
+    if (targetStatus !== OpportunityStatus.PUBLISHED) {
       if (
         !userId ||
         !userRoles.includes(Role.OPPORTUNITIES_MODERATOR) ||
@@ -320,11 +323,9 @@ export class OpportunitiesService {
           'Only OPPORTUNITIES_MODERATOR can view opportunities with status other than PUBLISHED',
         );
       }
-
-      where.status = status;
-    } else {
-      where.status = OpportunityStatus.PUBLISHED;
     }
+
+    where.status = targetStatus;
 
     if (paymentType) where.paymentType = paymentType;
 
@@ -367,10 +368,7 @@ export class OpportunitiesService {
 
     return this.prisma.opportunity.findMany({
       where,
-      orderBy:
-        where.status === OpportunityStatus.PUBLISHED
-          ? [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }]
-          : { createdAt: 'desc' },
+      orderBy: getOpportunityOrderBy(targetStatus),
       include: OPPORTUNITY_INCLUDE,
     });
   }
@@ -612,6 +610,7 @@ export class OpportunitiesService {
         data: {
           status,
           moderationComment: null,
+          submittedAt: new Date(),
         },
       });
     } catch (error) {

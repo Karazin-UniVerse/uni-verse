@@ -751,6 +751,9 @@ export const uk = {
   'opportunities.confirm.reject':
     'Ви впевнені, що бажаєте відхилити цього кандидата? Рішення остаточне, його не можна змінити.',
   'opportunities.confirm.rejectConfirm': 'Відхилити',
+  'opportunities.confirm.commentLabel': 'Коментар для кандидата (необовʼязково)',
+  'opportunities.confirm.commentPlaceholder':
+    'Додайте пояснення або наступні кроки для кандидата...',
   'opportunities.confirm.delete':
     'Ви впевнені, що бажаєте видалити цю чернетку можливості? Цю дію неможливо скасувати.',
   'opportunities.confirm.deleteTitle': 'Видалення чернетки',
