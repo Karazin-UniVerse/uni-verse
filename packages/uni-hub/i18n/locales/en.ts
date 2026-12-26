@@ -62,6 +62,8 @@ export const en = {
   'theme.karazinGold': 'Karazin Gold',
   'theme.crimsonSky': 'Crimson Sky',
   'theme.notionDark': 'Notion Dark',
+  'theme.viceCityDark': 'Vice City Dark',
+  'theme.viceCityDarkTooltip': 'Inspired by GTA Vice City',
   'theme.select': 'Theme selection',
 
   // Navigation
