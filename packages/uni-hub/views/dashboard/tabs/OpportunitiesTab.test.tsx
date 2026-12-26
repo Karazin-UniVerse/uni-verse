@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ROLE } from '@core/constants/roles';
+import { MAX_APPLICATION_REAPPLIES } from '@core/constants/opportunities';
 import { opportunitiesApi } from '@uni-hub/services/api.opportunities';
 import { useOpportunitiesStore } from '@uni-hub/store/useOpportunitiesStore';
 import { createTestQueryClient, withAppProviders } from '@uni-hub/utils/test-utils';
@@ -401,5 +402,75 @@ describe('OpportunitiesTab component', () => {
         screen.getByRole('button', { name: /зберегти в обране/i, pressed: true }),
       ).toBeEnabled();
     });
+  });
+
+  it('shows the last-chance warning when confirming withdrawal of the final attempt', async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(opportunitiesApi.getMyApplications).mockResolvedValue({
+      data: [
+        {
+          id: 'app-last-1',
+          opportunityId: 'opportunity-1',
+          applicantId: 'user-1',
+          applicantName: 'Student User',
+          contactInfo: '@student',
+          motivation: 'Interested',
+          status: 'SUBMITTED',
+          reapplyCount: 2,
+          createdAt: '2026-10-01T10:00:00.000Z',
+          updatedAt: '2026-10-01T10:00:00.000Z',
+          opportunity: { ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' },
+        },
+      ],
+    });
+
+    renderOpportunitiesTab();
+
+    await user.click(screen.getByRole('tab', { name: /мої відгуки/i }));
+    await user.click(await screen.findByRole('button', { name: /відкликати відгук/i }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Відкликання відгуку' });
+
+    expect(
+      within(dialog).getByText(
+        'Ви впевнені, що бажаєте відкликати свій відгук? Це остання можливість відкликати його — після повторної подачі відкликати відгук більше не вдасться.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the generic limit message when confirming withdrawal before the final attempt', async () => {
+    const user = userEvent.setup();
+
+    vi.mocked(opportunitiesApi.getMyApplications).mockResolvedValue({
+      data: [
+        {
+          id: 'app-regular-1',
+          opportunityId: 'opportunity-1',
+          applicantId: 'user-1',
+          applicantName: 'Student User',
+          contactInfo: '@student',
+          motivation: 'Interested',
+          status: 'SUBMITTED',
+          reapplyCount: 1,
+          createdAt: '2026-10-01T10:00:00.000Z',
+          updatedAt: '2026-10-01T10:00:00.000Z',
+          opportunity: { ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' },
+        },
+      ],
+    });
+
+    renderOpportunitiesTab();
+
+    await user.click(screen.getByRole('tab', { name: /мої відгуки/i }));
+    await user.click(await screen.findByRole('button', { name: /відкликати відгук/i }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Відкликання відгуку' });
+
+    expect(
+      within(dialog).getByText(
+        `Ви впевнені, що бажаєте відкликати свій відгук? Відкликати та подати відгук наново на одну можливість можна не більше ${MAX_APPLICATION_REAPPLIES} разів.`,
+      ),
+    ).toBeInTheDocument();
   });
 });

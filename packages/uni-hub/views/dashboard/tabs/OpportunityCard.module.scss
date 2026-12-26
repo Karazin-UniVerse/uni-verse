@@ -174,7 +174,6 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  flex: 1;
 }
 
 .cardMetaRow {
@@ -289,5 +288,5 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4);
-  margin-top: var(--space-8);
+  margin-top: auto;
 }

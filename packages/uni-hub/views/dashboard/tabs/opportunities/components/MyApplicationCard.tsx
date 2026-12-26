@@ -13,7 +13,7 @@ import {
 
 import {
   hasReachedApplicationReapplyLimit,
-  isReapplicableApplicationStatus,
+  isReapplyBlocked,
   isUnavailableOpportunity,
   isWithdrawableApplicationStatus,
 } from '@core/utils/opportunities';
@@ -35,15 +35,11 @@ function getLimitNoticeKey(
   status: OpportunityApplication['status'],
   reapplyCount?: number,
 ): TranslationKey | null {
-  if (!hasReachedApplicationReapplyLimit(reapplyCount)) {
-    return null;
-  }
-
-  if (isWithdrawableApplicationStatus(status)) {
+  if (isWithdrawableApplicationStatus(status) && hasReachedApplicationReapplyLimit(reapplyCount)) {
     return OPPORTUNITY_ERROR.WITHDRAWAL_LIMIT_REACHED;
   }
 
-  if (isReapplicableApplicationStatus(status)) {
+  if (isReapplyBlocked({ status, reapplyCount })) {
     return OPPORTUNITY_ERROR.REAPPLY_LIMIT_REACHED;
   }
 
@@ -175,7 +171,7 @@ export function MyApplicationCard({
             </span>
           )}
 
-          {application.status === OPPORTUNITY_APP_STATUS.WITHDRAWN && (
+          {application.status === OPPORTUNITY_APP_STATUS.WITHDRAWN && limitNoticeKey === null && (
             <span className={styles.statusNoticeNeutral}>
               {formatMessage('opportunities.myApplications.statusWithdrawn')}
             </span>

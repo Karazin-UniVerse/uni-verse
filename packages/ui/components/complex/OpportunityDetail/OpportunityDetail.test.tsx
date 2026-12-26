@@ -114,4 +114,53 @@ describe('OpportunityDetail Component', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
+
+  it('should render disabled button with applyDisabledText when candidate cannot reapply', () => {
+    render(
+      <OpportunityDetail
+        {...defaultProps}
+        isOwner={false}
+        canApply={false}
+        applyDisabledText="Reapply limit reached"
+      />,
+    );
+
+    const disabledBtn = screen.getByRole('button', { name: 'Reapply limit reached' });
+
+    expect(disabledBtn).toBeInTheDocument();
+    expect(disabledBtn).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Apply now' })).not.toBeInTheDocument();
+  });
+
+  it('should disable apply button when applyDisabled is true and render applyNotice only for candidates', () => {
+    const onOpenApply = vi.fn();
+    const { rerender } = render(
+      <OpportunityDetail
+        {...defaultProps}
+        isOwner={false}
+        canApply={true}
+        applyDisabled={true}
+        onOpenApply={onOpenApply}
+        applyNotice={<div role="status">Check failed</div>}
+      />,
+    );
+
+    const applyBtn = screen.getByRole('button', { name: 'Apply now' });
+
+    expect(applyBtn).toBeDisabled();
+    expect(applyBtn).toHaveAccessibleDescription('Check failed');
+    fireEvent.click(applyBtn);
+    expect(onOpenApply).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Check failed');
+
+    rerender(
+      <OpportunityDetail
+        {...defaultProps}
+        isOwner={true}
+        applyNotice={<div role="status">Check failed</div>}
+      />,
+    );
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });

@@ -268,6 +268,26 @@ describe('MyApplicationsTab component', () => {
     },
   );
 
+  it('hides the redundant withdrawn notice when a withdrawn application reached the reapply limit', () => {
+    renderMyApplicationsTab({
+      myApplications: [
+        {
+          ...mockApplications[0],
+          id: 'app-max-withdrawn',
+          status: 'WITHDRAWN',
+          reapplyCount: 3,
+        },
+      ],
+    });
+
+    expect(
+      screen.getByText(
+        'Ви вже подавали відгук на цю можливість повторно максимальну кількість разів (3).',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Ви відкликали цей відгук')).not.toBeInTheDocument();
+  });
+
   it.each(['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED'] as const)(
     'hides the withdraw button and explains the withdrawal limit for %s applications at the limit',
     (status) => {
