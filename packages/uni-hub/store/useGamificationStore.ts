@@ -34,11 +34,68 @@ type GamificationState = UserProgress & {
 
 let unsavedState: string | null = null;
 
+type PersistedGamificationState = {
+  state?: {
+    progressByUser?: Record<string, UserProgress>;
+    soundEnabled?: boolean;
+  };
+};
+
+function parsePersistedGamificationState(value: string | null): PersistedGamificationState | null {
+  if (!value) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(value) as PersistedGamificationState;
+  } catch {
+    return null;
+  }
+}
+
+function reconcileGamificationState(diskValue: string | null, pendingValue: string): string {
+  const diskState = parsePersistedGamificationState(diskValue);
+  const pendingState = parsePersistedGamificationState(pendingValue);
+
+  if (!diskState || !pendingState) {
+    return pendingValue;
+  }
+
+  const diskProgress = diskState.state?.progressByUser ?? {};
+  const pendingProgress = pendingState.state?.progressByUser ?? {};
+
+  return JSON.stringify({
+    ...diskState,
+    ...pendingState,
+    state: {
+      ...diskState.state,
+      ...pendingState.state,
+      progressByUser: {
+        ...diskProgress,
+        ...pendingProgress,
+      },
+    },
+  });
+}
+
 /** Every action rehydrates first, so a state that could not be written is served from memory. */
 const gamificationStorage: StateStorage = {
-  getItem: () => unsavedState ?? safeLocalStorage.getItem(STORAGE_KEYS.GAMIFICATION),
+  getItem: () => {
+    const diskValue = safeLocalStorage.getItem(STORAGE_KEYS.GAMIFICATION);
+
+    if (!unsavedState) {
+      return diskValue;
+    }
+
+    return reconcileGamificationState(diskValue, unsavedState);
+  },
   setItem: (_name, value) => {
-    unsavedState = safeLocalStorage.setItem(STORAGE_KEYS.GAMIFICATION, value) ? null : value;
+    const diskValue = safeLocalStorage.getItem(STORAGE_KEYS.GAMIFICATION);
+    const reconciledValue = reconcileGamificationState(diskValue, value);
+
+    unsavedState = safeLocalStorage.setItem(STORAGE_KEYS.GAMIFICATION, reconciledValue)
+      ? null
+      : reconciledValue;
   },
   removeItem: () => {
     unsavedState = null;
@@ -127,7 +184,7 @@ export const useGamificationStore = create<GamificationState>()(
       merge: (persisted, current) => {
         const saved = persisted as
           Pick<GamificationState, 'progressByUser' | 'soundEnabled'> | undefined;
-        const progressByUser = saved?.progressByUser ?? {};
+        const progressByUser = saved?.progressByUser ?? current.progressByUser;
 
         return {
           ...current,

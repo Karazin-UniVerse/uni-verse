@@ -304,3 +304,49 @@ it('should follow OS preference changes only while no theme is saved', () => {
 
   expect(screen.getByTestId('theme-value')).toHaveTextContent('karazinClassic');
 });
+
+it('should keep a selected theme in memory when storage write fails', async () => {
+  const localStorageSpy = vi.spyOn(globalThis, 'localStorage', 'get').mockImplementation(() => {
+    throw new DOMException('Quota exceeded', 'QuotaExceededError');
+  });
+  const user = userEvent.setup();
+
+  render(
+    <ThemeProvider>
+      <ThemeConsumer />
+    </ThemeProvider>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Set Cyberpunk' }));
+
+  expect(screen.getByTestId('theme-value')).toHaveTextContent('cyberpunk');
+  localStorageSpy.mockRestore();
+});
+
+it('should accept an external theme update after an earlier write failed', async () => {
+  const localStorageSpy = vi.spyOn(globalThis, 'localStorage', 'get').mockImplementation(() => {
+    throw new DOMException('Quota exceeded', 'QuotaExceededError');
+  });
+  const user = userEvent.setup();
+
+  render(
+    <ThemeProvider>
+      <ThemeConsumer />
+    </ThemeProvider>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Set Cyberpunk' }));
+  localStorageSpy.mockRestore();
+  window.localStorage.setItem(STORAGE_KEYS.THEME, 'light');
+
+  act(() => {
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: STORAGE_KEYS.THEME,
+        newValue: 'light',
+      }),
+    );
+  });
+
+  expect(screen.getByTestId('theme-value')).toHaveTextContent('light');
+});

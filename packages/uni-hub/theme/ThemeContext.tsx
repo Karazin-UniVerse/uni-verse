@@ -92,10 +92,21 @@ const subscribeToTheme = (callback: () => void) => {
  * otherwise fall back to the OS colour-scheme default.
  * The OS fallback is only used when the user has never explicitly chosen a theme.
  */
+let unsavedTheme: AppTheme | null = null;
+
 const getThemeSnapshot = (): AppTheme => {
   const stored = safeLocalStorage.getItem(STORAGE_KEYS.THEME);
-
   const storedTheme = APP_THEMES.find((appTheme: AppTheme) => appTheme === stored);
+
+  if (unsavedTheme) {
+    if (storedTheme && storedTheme !== unsavedTheme) {
+      unsavedTheme = null;
+
+      return storedTheme;
+    }
+
+    return unsavedTheme;
+  }
 
   if (storedTheme) {
     return storedTheme;
@@ -124,7 +135,7 @@ export const ThemeProvider: React.FC<Readonly<{ children: React.ReactNode }>> = 
   }, [theme]);
 
   const setTheme = useCallback((next: AppTheme) => {
-    safeLocalStorage.setItem(STORAGE_KEYS.THEME, next);
+    unsavedTheme = safeLocalStorage.setItem(STORAGE_KEYS.THEME, next) ? null : next;
     applyTheme(next);
     window.dispatchEvent(new Event('theme-change'));
   }, []);

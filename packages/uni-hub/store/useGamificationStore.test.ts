@@ -197,4 +197,83 @@ describe('account-scoped daily streak', () => {
     fullStore.getState().setActiveUser(null);
     expect(fullStore.getState().activeUserId).toBeNull();
   });
+
+  it('should retain loaded progress when rehydration has no persisted progress map', async () => {
+    useGamificationStore.setState({
+      activeUserId: null,
+      progressByUser: {
+        alice: {
+          currentStreak: 4,
+          lastActiveDate: '2026-10-19',
+          unlockedBadges: ['NIGHT_OWL'],
+          lastCheckInWasNight: false,
+        },
+      },
+    });
+    localStorage.setItem(
+      STORAGE_KEYS.GAMIFICATION,
+      JSON.stringify({
+        version: 1,
+        state: {
+          soundEnabled: false,
+        },
+      }),
+    );
+
+    await useGamificationStore.persist.rehydrate();
+
+    expect(useGamificationStore.getState().progressByUser.alice).toEqual({
+      currentStreak: 4,
+      lastActiveDate: '2026-10-19',
+      unlockedBadges: ['NIGHT_OWL'],
+      lastCheckInWasNight: false,
+    });
+  });
+
+  it('should preserve another tab progress when a pending snapshot replaces a later disk snapshot', async () => {
+    let stored = JSON.stringify({
+      version: 1,
+      state: {
+        progressByUser: {},
+        soundEnabled: true,
+      },
+    });
+    let writeFails = false;
+
+    vi.resetModules();
+    vi.stubGlobal('localStorage', {
+      getItem: () => stored,
+      setItem: (_key: string, value: string) => {
+        if (writeFails) {
+          throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        }
+
+        stored = value;
+      },
+      removeItem: () => {
+        stored = '';
+      },
+    });
+
+    const { useGamificationStore: pendingStore } = await import('./useGamificationStore');
+
+    pendingStore.getState().setActiveUser('alice');
+    pendingStore.getState().checkIn();
+    writeFails = true;
+    pendingStore.getState().unlockBadge('NIGHT_OWL');
+
+    const diskSnapshot = JSON.parse(stored);
+
+    diskSnapshot.state.progressByUser.bob = {
+      currentStreak: 8,
+      lastActiveDate: '2026-10-20',
+      unlockedBadges: ['NIGHT_OWL'],
+      lastCheckInWasNight: false,
+    };
+    stored = JSON.stringify(diskSnapshot);
+    writeFails = false;
+    pendingStore.getState().setSoundEnabled(false);
+
+    expect(JSON.parse(stored).state.progressByUser.bob.currentStreak).toBe(8);
+  });
 });
