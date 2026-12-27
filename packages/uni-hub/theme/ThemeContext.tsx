@@ -72,16 +72,25 @@ const subscribeToMediaQuery = (
  *   - in-tab theme changes dispatched by setTheme ('theme-change')
  *   - OS colour-scheme changes (matchMedia 'change')
  */
+let unsavedTheme: AppTheme | null = null;
+
 const subscribeToTheme = (callback: () => void) => {
   const unsubscribeMedia = canUseMatchMedia()
     ? subscribeToMediaQuery(window.matchMedia(DARK_SCHEME_QUERY), callback)
     : undefined;
 
-  window.addEventListener('storage', callback);
+  const handleStorage = (event: StorageEvent): void => {
+    if (event.key === null || event.key === STORAGE_KEYS.THEME) {
+      unsavedTheme = null;
+      callback();
+    }
+  };
+
+  window.addEventListener('storage', handleStorage);
   window.addEventListener('theme-change', callback);
 
   return () => {
-    window.removeEventListener('storage', callback);
+    window.removeEventListener('storage', handleStorage);
     window.removeEventListener('theme-change', callback);
     unsubscribeMedia?.();
   };
@@ -92,21 +101,13 @@ const subscribeToTheme = (callback: () => void) => {
  * otherwise fall back to the OS colour-scheme default.
  * The OS fallback is only used when the user has never explicitly chosen a theme.
  */
-let unsavedTheme: AppTheme | null = null;
-
 const getThemeSnapshot = (): AppTheme => {
-  const stored = safeLocalStorage.getItem(STORAGE_KEYS.THEME);
-  const storedTheme = APP_THEMES.find((appTheme: AppTheme) => appTheme === stored);
-
   if (unsavedTheme) {
-    if (storedTheme && storedTheme !== unsavedTheme) {
-      unsavedTheme = null;
-
-      return storedTheme;
-    }
-
     return unsavedTheme;
   }
+
+  const stored = safeLocalStorage.getItem(STORAGE_KEYS.THEME);
+  const storedTheme = APP_THEMES.find((appTheme: AppTheme) => appTheme === stored);
 
   if (storedTheme) {
     return storedTheme;

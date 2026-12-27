@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { ThemeProvider, useTheme } from './ThemeContext';
 import { THEME_COLOR_SCHEME } from '@core/constants/themes';
 import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 
 const ThemeConsumer = () => {
   const { theme, setTheme } = useTheme();
@@ -349,4 +350,46 @@ it('should accept an external theme update after an earlier write failed', async
   });
 
   expect(screen.getByTestId('theme-value')).toHaveTextContent('light');
+});
+
+it('should keep the unsaved theme when storage is readable but writes fail', async () => {
+  window.localStorage.setItem(STORAGE_KEYS.THEME, 'light');
+  vi.spyOn(safeLocalStorage, 'setItem').mockReturnValue(false);
+  const user = userEvent.setup();
+
+  render(
+    <ThemeProvider>
+      <ThemeConsumer />
+    </ThemeProvider>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Set Cyberpunk' }));
+
+  expect(screen.getByTestId('theme-value')).toHaveTextContent('cyberpunk');
+});
+
+it('should clear the unsaved theme when another tab clears localStorage', async () => {
+  vi.spyOn(safeLocalStorage, 'setItem').mockReturnValue(false);
+  const user = userEvent.setup();
+
+  render(
+    <ThemeProvider>
+      <ThemeConsumer />
+    </ThemeProvider>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Set Cyberpunk' }));
+  window.localStorage.clear();
+
+  act(() => {
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: null,
+        newValue: null,
+      }),
+    );
+  });
+
+  expect(window.localStorage.getItem(STORAGE_KEYS.THEME)).toBeNull();
+  expect(screen.getByTestId('theme-value')).not.toHaveTextContent('cyberpunk');
 });

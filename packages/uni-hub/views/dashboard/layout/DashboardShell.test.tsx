@@ -26,18 +26,6 @@ vi.mock('@una', async (importOriginal) => {
   };
 });
 
-vi.mock('@uni-hub/services/api', () => ({
-  safeStorage: {
-    getItem: (key: string) => mockStorage[key] ?? null,
-    setItem: (key: string, val: string) => {
-      mockStorage[key] = val;
-    },
-    removeItem: (key: string) => {
-      delete mockStorage[key];
-    },
-  },
-}));
-
 import { ROLE } from '@core/constants/roles';
 import { NAV_KEY } from '../constants';
 import { useMoodleStore } from '@uni-hub/store/useMoodleStore';
@@ -294,10 +282,8 @@ describe('DashboardShell', () => {
     expect(useMoodleStore.getState().isMoodleLinked).toBe(false);
   });
 
-  it('triggers opportunities invalidation and dashboard refresh on clicking refresh button', async () => {
-    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
   it('triggers opportunities and timetable invalidation and dashboard refresh on clicking refresh button', async () => {
-    mockStorage.isMoodleLinked = 'false';
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
     currentPathname = '/opportunities';
 
     render(

@@ -14,7 +14,6 @@ vi.mock('./useScheduleToday', () => ({
 describe('ScheduleWeekView', () => {
   beforeEach(() => {
     localStorage.setItem(STORAGE_KEYS.LANG, 'en');
-    vi.mocked(useToday).mockReturnValue(new Date(2026, 4, 13));
     localStorage.setItem('universe-lang', 'en');
     vi.mocked(useScheduleToday).mockReturnValue(new Date(2026, 4, 13));
   });
