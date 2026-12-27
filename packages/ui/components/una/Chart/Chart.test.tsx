@@ -17,6 +17,12 @@ describe('UNA Chart Component', () => {
     ): DOMRect {
       return new DOMRect(0, 0, 500, Number.parseFloat(this.style.height) || 300);
     });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(500);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ): number {
+      return Number.parseFloat(this.style.height) || 300;
+    });
   });
 
   afterEach(() => {

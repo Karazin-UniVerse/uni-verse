@@ -18,6 +18,7 @@ describe('Tier 2 - Feature 10 & 11: Boundary Cases in UniHub Navigation & Sider'
       'schedule',
       'connectMoodle',
       'opportunities',
+      'timetable',
     ]);
 
     for (const key of Object.values(NAV_KEY)) {

@@ -15,8 +15,9 @@ export const Modal: React.FC<ModalProps> = ({
   ariaLabel,
   className,
   closeLabel,
-  footer,
   title,
+  description,
+  footer,
   closeButton = true,
   closeOnClickOutside = true,
   closeOnEscape = true,
@@ -26,7 +27,8 @@ export const Modal: React.FC<ModalProps> = ({
   width = 700,
 }) => {
   const titleId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const descriptionId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   useClickOutside(dialogRef, onClose, {
     enabled: open && closeOnClickOutside,
@@ -52,7 +54,7 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <div className={styles.overlay}>
       <div className={styles.backdrop} aria-hidden="true" />
-      <div
+      <dialog
         ref={dialogRef}
         className={`${styles.dialog} ${className ?? ''}`}
         style={
@@ -60,18 +62,28 @@ export const Modal: React.FC<ModalProps> = ({
             '--modal-dialog-width': typeof width === 'number' ? `${width}px` : width,
           } as React.CSSProperties
         }
-        role="dialog"
+        open
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
+        aria-describedby={description ? descriptionId : undefined}
         aria-label={dialogAriaLabel}
         tabIndex={-1}
       >
-        {(title || closeButton) && (
+        {(title || description || closeButton) && (
           <div className={styles.header}>
-            {title && (
-              <h3 id={titleId} className={styles.title}>
-                {title}
-              </h3>
+            {(title || description) && (
+              <div className={styles.heading}>
+                {title && (
+                  <h3 id={titleId} className={styles.title}>
+                    {title}
+                  </h3>
+                )}
+                {description && (
+                  <div id={descriptionId} className={styles.description}>
+                    {description}
+                  </div>
+                )}
+              </div>
             )}
             {closeButton && (
               <button
@@ -88,7 +100,7 @@ export const Modal: React.FC<ModalProps> = ({
         )}
         <div className={clsx(styles.body, footer && styles.bodyWithFooter)}>{children}</div>
         {footer && <div className={styles.footer}>{footer}</div>}
-      </div>
+      </dialog>
     </div>
   );
 };

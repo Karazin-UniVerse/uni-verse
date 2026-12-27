@@ -25,3 +25,9 @@ api.universemvp.tech {
 		header_up X-Forwarded-For {client_ip}
 	}
 }
+
+# Prototype from Karazin-UniVerse/uni-prototype, a separate compose project in /opt/prototype on the uni-verse network.
+prototype.universemvp.tech {
+	tls /certs/origin.pem /certs/origin.key
+	reverse_proxy prototype:80
+}

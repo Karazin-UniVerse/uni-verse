@@ -26,10 +26,34 @@ vi.mock('@una', async (importOriginal) => {
   };
 });
 
+vi.mock('@uni-hub/services/api', () => ({
+  safeStorage: {
+    getItem: (key: string) => mockStorage[key] ?? null,
+    setItem: (key: string, val: string) => {
+      mockStorage[key] = val;
+    },
+    removeItem: (key: string) => {
+      delete mockStorage[key];
+    },
+  },
+}));
+
+import { ROLE } from '@core/constants/roles';
+import { NAV_KEY } from '../constants';
 import { useMoodleStore } from '@uni-hub/store/useMoodleStore';
 import { useOpportunitiesStore } from '@uni-hub/store/useOpportunitiesStore';
 import { OPPORTUNITY_SUB_TAB } from '../tabs/opportunities/constants';
 import { DashboardShell } from './DashboardShell';
+
+let currentUserRoles: string[] = [];
+let capturedMobileNavProps: { roles?: readonly string[] } | null = null;
+
+vi.mock('@uni-hub/hooks/useCurrentUser', () => ({
+  useCurrentUser: () => ({
+    userId: 'user-1',
+    roles: currentUserRoles,
+  }),
+}));
 
 vi.mock('framer-motion', () => ({
   motion: {
@@ -121,6 +145,12 @@ vi.mock('./DashboardSidebar', () => ({
     { key: 'study', labelKey: 'nav.study', featureFlag: 'isMoodleIntegrationEnabled' },
     { key: 'schedule', labelKey: 'nav.schedule', featureFlag: 'isEDeanEnabled' },
     {
+      key: NAV_KEY.Timetable,
+      labelKey: 'nav.timetable',
+      featureFlag: 'isEDeanEnabled',
+      roles: [ROLE.ADMIN],
+    },
+    {
       key: 'opportunities',
       labelKey: 'nav.opportunities',
       featureFlag: 'isOpportunitiesPlatformEnabled',
@@ -130,7 +160,11 @@ vi.mock('./DashboardSidebar', () => ({
 
 vi.mock('@uni-hub/components/dashboard', () => ({
   DashboardSkeleton: () => null,
-  MobileBottomNav: () => null,
+  MobileBottomNav: (props: { roles?: readonly string[] }) => {
+    capturedMobileNavProps = props;
+
+    return null;
+  },
 }));
 
 vi.mock('@uni-hub/components/gamification', () => ({
@@ -156,6 +190,8 @@ describe('DashboardShell', () => {
     vi.clearAllMocks();
     localStorage.clear();
     currentPathname = '/study';
+    currentUserRoles = [];
+    capturedMobileNavProps = null;
     useMoodleStore.getState().resetSession();
     useOpportunitiesStore.getState().reset();
   });
@@ -260,6 +296,8 @@ describe('DashboardShell', () => {
 
   it('triggers opportunities invalidation and dashboard refresh on clicking refresh button', async () => {
     localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
+  it('triggers opportunities and timetable invalidation and dashboard refresh on clicking refresh button', async () => {
+    mockStorage.isMoodleLinked = 'false';
     currentPathname = '/opportunities';
 
     render(
@@ -278,7 +316,36 @@ describe('DashboardShell', () => {
       { queryKey: ['opportunities'] },
       { throwOnError: true },
     );
+    expect(mockInvalidateQueries).toHaveBeenCalledWith({ queryKey: ['timetable'] });
     expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  it('guards /timetable by role and forwards roles to MobileBottomNav', () => {
+    currentPathname = '/timetable';
+    currentUserRoles = [ROLE.MOODLE_STUDENT];
+
+    const { rerender } = render(
+      <DashboardShell>
+        <div>Timetable Admin Content</div>
+      </DashboardShell>,
+    );
+
+    expect(mockReplace).toHaveBeenCalledWith('/wall');
+    expect(screen.queryByText('Timetable Admin Content')).not.toBeInTheDocument();
+    expect(capturedMobileNavProps?.roles).toEqual([ROLE.MOODLE_STUDENT]);
+
+    mockReplace.mockClear();
+    currentUserRoles = [ROLE.ADMIN];
+
+    rerender(
+      <DashboardShell>
+        <div>Timetable Admin Content</div>
+      </DashboardShell>,
+    );
+
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.getByText('Timetable Admin Content')).toBeInTheDocument();
+    expect(capturedMobileNavProps?.roles).toEqual([ROLE.ADMIN]);
   });
 
   it('shows error toast when opportunities invalidation fails during refresh', async () => {

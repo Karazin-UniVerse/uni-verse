@@ -1,0 +1,124 @@
+import React, { useId, useMemo, useState } from 'react';
+import { PAIR_SCHEDULE } from '@core/constants/timetable';
+import { useLanguage } from '@uni-hub/i18n/LanguageContext';
+import { handleRovingKeyDown } from '@uni-hub/utils/rovingFocus';
+import { getWeekdayNames, PAIR_NUMBERS } from '@uni-hub/utils/timetable';
+import { countDayEvents, DAY_LABEL_KEYS, getPreviewEventFlags, PREVIEW_DAYS } from './helpers';
+import { ScheduleEventCard } from './ScheduleEventCard';
+import type { ScheduleViewProps } from './SchedulePreview.types';
+import styles from './SchedulePreview.module.scss';
+
+type PreviewDay = (typeof PREVIEW_DAYS)[number];
+
+export const ScheduleDayAgenda: React.FC<ScheduleViewProps> = ({
+  slots,
+  academicGroups,
+  streams,
+  preferences,
+  onAdjust,
+  highlightTeacherId,
+}) => {
+  const { formatMessage, localeTag } = useLanguage();
+  const baseId = useId();
+  const [chosenDay, setChosenDay] = useState<PreviewDay | null>(null);
+  const firstBusyDay =
+    PREVIEW_DAYS.find((day) => countDayEvents(slots, day) > 0) ?? PREVIEW_DAYS[0];
+  const activeDay = chosenDay ?? firstBusyDay;
+  const dayPairs = PAIR_NUMBERS.filter(
+    (pair) => (slots.get(`${activeDay}-${pair}`)?.length ?? 0) > 0,
+  );
+  const fullDayNames = useMemo(
+    () => getWeekdayNames(localeTag, 'long', PREVIEW_DAYS.length),
+    [localeTag],
+  );
+
+  return (
+    <div className={styles.agenda}>
+      <div
+        className={styles.dayTabs}
+        role="tablist"
+        aria-label={formatMessage('timetable.previewTitle')}
+      >
+        {PREVIEW_DAYS.map((day, index) => {
+          const count = countDayEvents(slots, day);
+          const shortName = formatMessage(DAY_LABEL_KEYS[day - 1]);
+          const fullName = fullDayNames[day - 1] ?? '';
+          const isSelected = day === activeDay;
+
+          return (
+            <button
+              key={day}
+              type="button"
+              role="tab"
+              id={`${baseId}-tab-${day}`}
+              aria-selected={isSelected}
+              aria-controls={`${baseId}-panel`}
+              tabIndex={isSelected ? 0 : -1}
+              aria-label={formatMessage('timetable.dayClasses', {
+                shortDay: shortName,
+                day: fullName,
+                count,
+              })}
+              className={styles.dayTab}
+              onClick={() => setChosenDay(day)}
+              onKeyDown={(event) =>
+                handleRovingKeyDown({
+                  event,
+                  currentIndex: index,
+                  count: PREVIEW_DAYS.length,
+                  onMove: (targetIndex) => setChosenDay(PREVIEW_DAYS[targetIndex]),
+                })
+              }
+            >
+              <span>{shortName}</span>
+              <span className={styles.dayTabCount}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div
+        className={styles.dayPanel}
+        role="tabpanel"
+        id={`${baseId}-panel`}
+        aria-labelledby={`${baseId}-tab-${activeDay}`}
+      >
+        {dayPairs.length === 0 && (
+          <p className={styles.dayEmpty}>{formatMessage('timetable.dayEmpty')}</p>
+        )}
+        {dayPairs.map((pair) => {
+          const schedule = PAIR_SCHEDULE[pair];
+
+          return (
+            <section key={pair} className={styles.agendaRow}>
+              <div className={styles.agendaTime}>
+                <strong>{formatMessage('schedule.pairNumber', { pair })}</strong>
+                <span>
+                  {schedule.start}–{schedule.end}
+                </span>
+              </div>
+              <div className={styles.slotStack}>
+                {slots.get(`${activeDay}-${pair}`)?.map((event) => (
+                  <ScheduleEventCard
+                    key={event.id}
+                    event={event}
+                    weekday={activeDay}
+                    academicGroups={academicGroups}
+                    streams={streams}
+                    onAdjust={onAdjust}
+                    {...getPreviewEventFlags({
+                      event,
+                      slotKey: `${activeDay}-${pair}`,
+                      preferences,
+                      highlightTeacherId,
+                    })}
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

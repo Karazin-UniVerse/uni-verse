@@ -3,6 +3,10 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
+  ParseUUIDPipe,
+  Put,
   Param,
   Patch,
   Post,
@@ -22,6 +26,7 @@ import { GetUser } from '../auth/decorators/get-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { BCRYPT_SALT_ROUNDS } from '../constants/auth';
+import { SetAcademicMembershipDto } from './set-academic-membership.dto';
 import { CreateUserDto, SelfUpdateUserDto, UserResponseDto } from './user-dto';
 import { UserService } from './user.service';
 
@@ -73,6 +78,21 @@ export class UserController {
     const created = await this.userService.createUser(createUserDto);
 
     return toUserResponse(created);
+  }
+
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: "Replace a student's timetable group and subgroup" })
+  @ApiParam({ name: 'id', type: String })
+  @ApiBody({ type: SetAcademicMembershipDto })
+  @ApiResponse({ status: 204 })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Put(':id/academic-membership')
+  async setAcademicMembership(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() membership: SetAcademicMembershipDto,
+  ): Promise<void> {
+    await this.userService.setAcademicMembership(id, membership);
   }
 
   @UseGuards(RolesGuard)

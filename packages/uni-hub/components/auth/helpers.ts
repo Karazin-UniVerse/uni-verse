@@ -3,6 +3,7 @@ import { RESPONSE_CODES } from '@core/constants/response-codes';
 import type { FormatMessage } from '@uni-hub/i18n/LanguageContext';
 import { en, uk, type TranslationKey } from '@uni-hub/i18n/translations';
 import { getErrorMessage } from '@uni-hub/services/api';
+import { hasHttpStatus } from '@uni-hub/utils/httpErrors';
 
 // Matches the legacy Ukrainian backend message when running against an older API build.
 const LEGACY_CORPORATE_DOMAIN_ERROR =
@@ -22,15 +23,7 @@ export type AuthErrorState = { readonly key: TranslationKey } | { readonly messa
 
 // Matched by status, not text: the throttler's English message would otherwise reach the UI untranslated.
 function isTooManyRequests(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false;
-  }
-
-  const status = RESPONSE_CODES.TOO_MANY_REQUESTS;
-
-  return (
-    error.message.endsWith(`(HTTP ${status})`) || error.message.startsWith(`HTTP error ${status}`)
-  );
+  return hasHttpStatus(error, RESPONSE_CODES.TOO_MANY_REQUESTS);
 }
 
 /**

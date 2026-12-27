@@ -10,6 +10,7 @@ import { MoodleModule } from './moodle/moodle.module';
 import { OpportunitiesModule } from './opportunities/opportunities.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { GripModule } from './grip/grip.module';
+import { TimetableModule } from './timetable/timetable.module';
 import { AtGuard } from './auth/guards/at.guard';
 import { CsrfGuard } from './auth/guards/csrf.guard';
 
@@ -23,6 +24,7 @@ import { CsrfGuard } from './auth/guards/csrf.guard';
     OpportunitiesModule,
     NotificationsModule,
     GripModule,
+    TimetableModule,
   ],
   controllers: [AppController],
   providers: [

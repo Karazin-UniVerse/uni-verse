@@ -25,6 +25,8 @@ describe('ScheduleToolbar', () => {
 
   afterEach(() => {
     localStorage.removeItem(STORAGE_KEYS.LANG);
+    localStorage.clear();
+    vi.restoreAllMocks();
     window.dispatchEvent(new Event('language-change'));
   });
 
@@ -33,16 +35,10 @@ describe('ScheduleToolbar', () => {
 
     const radiogroup = screen.getByRole('radiogroup', { name: 'Режим розкладу' });
     const radios = screen.getAllByRole('radio');
-    const monthRadio = screen.getByRole('radio', { name: 'Місяць' });
-    const weekRadio = screen.getByRole('radio', { name: 'Тиждень' });
-    const dayRadio = screen.getByRole('radio', { name: 'День' });
     const exportButton = screen.getByRole('button', { name: /експорт у ical/i });
 
     expect(radiogroup).toBeInTheDocument();
-    expect(radios).toHaveLength(3);
-    expect(monthRadio).toHaveAttribute('value', 'month');
-    expect(weekRadio).toHaveAttribute('value', 'week');
-    expect(dayRadio).toHaveAttribute('value', 'day');
+    expect(radios.map((radio) => radio.textContent)).toEqual(['Місяць', 'Тиждень', 'День']);
     expect(exportButton).toBeInTheDocument();
   });
 
@@ -100,5 +96,45 @@ describe('ScheduleToolbar', () => {
     await user.click(exportButton);
 
     expect(handleExportICS).toHaveBeenCalledTimes(1);
+  });
+
+  it('should render subscribe calendar button and handle clicks when onSubscribeCalendar is provided', async () => {
+    const handleSubscribe = vi.fn();
+    const user = userEvent.setup();
+
+    renderToolbar({ onSubscribeCalendar: handleSubscribe });
+
+    const subscribeButton = screen.getByRole('button', { name: /підписка на календар/i });
+
+    expect(subscribeButton).toBeInTheDocument();
+
+    await user.click(subscribeButton);
+
+    expect(handleSubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports WAI-ARIA radiogroup arrow, Home, and End keyboard navigation', async () => {
+    const handleViewModeChange = vi.fn();
+    const user = userEvent.setup();
+
+    renderToolbar({ viewMode: 'week', onViewModeChange: handleViewModeChange });
+
+    const monthRadio = screen.getByRole('radio', { name: 'Місяць' });
+    const weekRadio = screen.getByRole('radio', { name: 'Тиждень' });
+    const dayRadio = screen.getByRole('radio', { name: 'День' });
+
+    expect(weekRadio).toHaveAttribute('tabindex', '0');
+    expect(monthRadio).toHaveAttribute('tabindex', '-1');
+    expect(dayRadio).toHaveAttribute('tabindex', '-1');
+
+    weekRadio.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(handleViewModeChange).toHaveBeenLastCalledWith('day');
+
+    await user.keyboard('{Home}');
+    expect(handleViewModeChange).toHaveBeenLastCalledWith('month');
+
+    await user.keyboard('{End}');
+    expect(handleViewModeChange).toHaveBeenLastCalledWith('day');
   });
 });

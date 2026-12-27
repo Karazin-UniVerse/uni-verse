@@ -2,28 +2,9 @@ import React, { useId, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useClickOutside } from '../../../hooks/useClickOutside';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
-import type { PopoverPlacement } from '../Popover/Popover.types';
+import { usePopoverPlacement } from '../../../hooks/usePopoverPlacement';
 import type { DropdownProps, DropdownTriggerProps } from './Dropdown.types';
 import styles from './Dropdown.module.scss';
-
-const MIN_SPACE_ABOVE = 110;
-
-const FLIPPED_DOWN: Partial<Record<PopoverPlacement, PopoverPlacement>> = {
-  'top-end': 'bottom-end',
-  'top-start': 'bottom-start',
-};
-
-function resolvePlacement(
-  placement: PopoverPlacement,
-  rect: DOMRect,
-  windowHeight: number,
-): PopoverPlacement {
-  const spaceAbove = rect.top;
-  const spaceBelow = windowHeight - rect.bottom;
-  const isCramped = spaceAbove < MIN_SPACE_ABOVE && spaceBelow > spaceAbove;
-
-  return (isCramped && FLIPPED_DOWN[placement]) || placement;
-}
 
 export const Dropdown: React.FC<DropdownProps> = ({
   children,
@@ -39,7 +20,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [triggerElement, setTriggerElement] = useState<HTMLElement | null>(null);
-  const [resolvedPlacement, setResolvedPlacement] = useState<PopoverPlacement>(placement);
+  const { resolvedPlacement, updatePlacement } = usePopoverPlacement(placement);
   const panelId = useId();
 
   const close = (): void => {
@@ -53,13 +34,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   const triggerProps: DropdownTriggerProps = {
     onClick: (event) => {
       if (!isOpen) {
-        setResolvedPlacement(
-          resolvePlacement(
-            placement,
-            event.currentTarget.getBoundingClientRect(),
-            window.innerHeight,
-          ),
-        );
+        updatePlacement(event.currentTarget);
       }
 
       setTriggerElement(event.currentTarget);
