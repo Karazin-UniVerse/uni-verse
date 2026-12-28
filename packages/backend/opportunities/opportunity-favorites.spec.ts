@@ -38,6 +38,7 @@ describe('Opportunity favorites and restricted listings', () => {
     details: null,
     moderationContentHash: null,
     tags: [],
+    submittedAt: null,
     publishedAt: null,
     publishedTitle: null,
     publishedPaymentType: null,

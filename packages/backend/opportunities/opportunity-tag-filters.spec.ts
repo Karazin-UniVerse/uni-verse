@@ -1,4 +1,5 @@
 import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import request from 'supertest';
@@ -18,6 +19,7 @@ describe('opportunity tag filter HTTP contract', () => {
       controllers: [OpportunitiesController],
       providers: [
         OpportunitiesService,
+        { provide: ConfigService, useValue: { get: jest.fn() } },
         { provide: PrismaService, useValue: { opportunity: { findMany } } },
         { provide: NotificationsService, useValue: {} },
       ],

@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '@una';
@@ -8,6 +8,7 @@ import { opportunitiesApi } from '@uni-hub/services/api.opportunities';
 import { OPPORTUNITY_VIEW, OPPORTUNITY_VIEW_PARAM } from '@core/constants/opportunities';
 import type { OpportunityApplication } from '@core/types/opportunities';
 import { OpportunityDetailContent } from './OpportunityDetailContent';
+import { opportunityKeys } from './queryKeys';
 import { buildOpportunity } from './test-utils';
 
 let query = new URLSearchParams(`${OPPORTUNITY_VIEW_PARAM}=${OPPORTUNITY_VIEW.APPLICANTS}`);
@@ -44,11 +45,12 @@ const application: OpportunityApplication = {
   updatedAt: '2026-10-01T10:00:00Z',
 };
 
-function renderDetail(opportunity = buildOpportunity('opportunity-1')): ReturnType<typeof render> {
-  const queryClient = new QueryClient({
+function renderDetail(
+  opportunity = buildOpportunity('opportunity-1'),
+  queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
-
+  }),
+): ReturnType<typeof render> {
   return render(<OpportunityDetailContent opportunity={opportunity} />, {
     wrapper: ({ children }) => (
       <QueryClientProvider client={queryClient}>
@@ -82,6 +84,8 @@ describe('OpportunityDetailContent applicants deep-link', () => {
     const setFavorite = vi
       .spyOn(opportunitiesApi, 'setFavorite')
       .mockResolvedValue({ data: { saved: true } });
+
+    vi.spyOn(opportunitiesApi, 'getMyApplications').mockResolvedValue({ data: [] });
 
     renderDetail(opportunity);
 
@@ -592,5 +596,165 @@ describe('OpportunityDetailContent published opportunity controls', () => {
         name: 'opportunities.detailModal.acceptsApplications',
       }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('OpportunityDetailContent reapply limit', () => {
+  beforeEach(() => {
+    query = new URLSearchParams();
+    userId = 'candidate-1';
+    vi.spyOn(opportunitiesApi, 'getFavorites').mockResolvedValue({ data: [] });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each(['WITHDRAWN', 'REJECTED'] as const)(
+    'disables applying when candidate has a %s application at the reapply limit',
+    async (status) => {
+      vi.spyOn(opportunitiesApi, 'getMyApplications').mockResolvedValue({
+        data: [{ ...application, status, reapplyCount: 3 }],
+      });
+
+      renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+      const disabledBtn = await screen.findByRole('button', {
+        name: 'opportunities.errors.reapplyLimitReached',
+      });
+
+      expect(disabledBtn).toBeDisabled();
+      expect(
+        screen.queryByRole('button', { name: 'opportunities.detailModal.apply' }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED'] as const)(
+    'does not show reapply limit reached for an active %s application at count 3',
+    async (status) => {
+      const getMyApplications = vi.spyOn(opportunitiesApi, 'getMyApplications').mockResolvedValue({
+        data: [{ ...application, status, reapplyCount: 3 }],
+      });
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+
+      renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' }, queryClient);
+
+      await waitFor(() => {
+        expect(getMyApplications).toHaveBeenCalledTimes(1);
+        expect(queryClient.getQueryState(opportunityKeys.applications())?.status).toBe('success');
+      });
+
+      expect(
+        screen.queryByRole('button', { name: 'opportunities.errors.reapplyLimitReached' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+    },
+  );
+
+  it('does not fetch my applications for unauthenticated users, the owner, or unpublished opportunities', async () => {
+    const getMyApplications = vi
+      .spyOn(opportunitiesApi, 'getMyApplications')
+      .mockResolvedValue({ data: [] });
+
+    userId = null;
+    const unauth = renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    expect(getMyApplications).not.toHaveBeenCalled();
+    unauth.unmount();
+
+    userId = 'owner-1';
+    const owner = renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    expect(getMyApplications).not.toHaveBeenCalled();
+    owner.unmount();
+
+    userId = 'candidate-1';
+    const draft = renderDetail({ ...buildOpportunity('opportunity-1'), status: 'DRAFT' });
+
+    expect(getMyApplications).not.toHaveBeenCalled();
+    draft.unmount();
+
+    // Positive control: prove the spy observes the fetch once enabled is true.
+    userId = 'candidate-1';
+    renderDetail({ ...buildOpportunity('opportunity-2'), status: 'PUBLISHED' });
+
+    await waitFor(() => expect(getMyApplications).toHaveBeenCalledTimes(1));
+  });
+
+  it('keeps apply disabled while the initial applications check is pending', async () => {
+    const pendingCheck =
+      Promise.withResolvers<Awaited<ReturnType<typeof opportunitiesApi.getMyApplications>>>();
+
+    vi.spyOn(opportunitiesApi, 'getMyApplications').mockReturnValue(pendingCheck.promise);
+
+    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeDisabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    pendingCheck.resolve({ data: [{ ...application, status: 'WITHDRAWN', reapplyCount: 3 }] });
+
+    expect(
+      await screen.findByRole('button', { name: 'opportunities.errors.reapplyLimitReached' }),
+    ).toBeDisabled();
+  });
+
+  it('disables apply with a retry banner when the initial applications check fails and recovers on retry', async () => {
+    const user = userEvent.setup();
+    const getMyApplications = vi
+      .spyOn(opportunitiesApi, 'getMyApplications')
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ data: [] });
+
+    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    const banner = await screen.findByRole('status');
+
+    expect(banner).toHaveTextContent('opportunities.detailModal.eligibilityCheckError');
+    expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeDisabled();
+
+    await user.click(within(banner).getByRole('button', { name: 'common.error.retry' }));
+
+    await waitFor(() => {
+      expect(getMyApplications).toHaveBeenCalledTimes(2);
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+    });
+  });
+
+  it('keeps cached eligibility usable when a background refetch fails', async () => {
+    const getMyApplications = vi
+      .spyOn(opportunitiesApi, 'getMyApplications')
+      .mockResolvedValueOnce({ data: [] })
+      .mockRejectedValueOnce(new Error('Background failure'));
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' }, queryClient);
+
+    await waitFor(() => {
+      expect(getMyApplications).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+    });
+
+    await queryClient.refetchQueries({ queryKey: opportunityKeys.applications() });
+
+    await waitFor(() => expect(getMyApplications).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+  });
+
+  it('does not disable apply for unauthenticated users when the applications query is disabled', () => {
+    userId = null;
+    vi.spyOn(opportunitiesApi, 'getMyApplications').mockResolvedValue({ data: [] });
+
+    renderDetail({ ...buildOpportunity('opportunity-1'), status: 'PUBLISHED' });
+
+    expect(screen.getByRole('button', { name: 'opportunities.detailModal.apply' })).toBeEnabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

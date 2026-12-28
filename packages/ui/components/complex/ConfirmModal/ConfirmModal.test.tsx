@@ -149,4 +149,15 @@ describe('ConfirmModal Component', () => {
 
     expect(modalContent).toHaveClass('custom-confirm-class');
   });
+
+  it('should render optional children content inside the confirmation modal', () => {
+    render(
+      <ConfirmModal {...defaultProps}>
+        <label htmlFor="confirm-note">Note</label>
+        <textarea id="confirm-note" />
+      </ConfirmModal>,
+    );
+
+    expect(screen.getByLabelText('Note')).toBeInTheDocument();
+  });
 });

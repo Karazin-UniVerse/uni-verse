@@ -1,5 +1,6 @@
 'use client';
 import { MAX_APPLICATION_REAPPLIES } from '@core/constants/opportunities';
+import { isLastApplicationWithdrawal } from '@core/utils/opportunities';
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
@@ -99,6 +100,15 @@ export const OpportunitiesTab: React.FC = () => {
         ]
       : []),
   ];
+
+  const applicationToWithdraw = data.myApplications.items.find(
+    (application) => application.id === withdrawal.withdrawApplicationId,
+  );
+  const withdrawConfirmMessage = isLastApplicationWithdrawal(applicationToWithdraw?.reapplyCount)
+    ? formatMessage('opportunities.confirm.withdrawLast')
+    : formatMessage('opportunities.confirm.withdraw', {
+        limit: MAX_APPLICATION_REAPPLIES,
+      });
 
   return (
     <div className={styles.container}>
@@ -227,9 +237,7 @@ export const OpportunitiesTab: React.FC = () => {
         onClose={() => withdrawal.setWithdrawApplicationId(null)}
         onConfirm={withdrawal.handleWithdraw}
         title={formatMessage('opportunities.confirm.withdrawTitle')}
-        message={formatMessage('opportunities.confirm.withdraw', {
-          limit: MAX_APPLICATION_REAPPLIES,
-        })}
+        message={withdrawConfirmMessage}
         cancelLabel={formatMessage('common.cancel')}
         confirmLabel={formatMessage('opportunities.confirm.withdrawConfirm')}
         closeLabel={formatMessage('modal.close')}
