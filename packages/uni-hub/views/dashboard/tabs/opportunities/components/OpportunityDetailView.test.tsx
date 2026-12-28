@@ -211,4 +211,148 @@ describe('OpportunityDetailView resubmission', () => {
       expect(onSendToReview).toHaveBeenCalledWith('revision-1');
     },
   );
+
+  it('disables applying with a limit notice when the candidate reached the reapply limit', () => {
+    localStorage.setItem('universe-lang', 'uk');
+    render(
+      withLanguage(
+        <OpportunityDetailView
+          opportunity={{ ...buildOpportunity('limit-1'), status: 'PUBLISHED' }}
+          userId="candidate-1"
+          onBack={vi.fn()}
+          onSendToReview={vi.fn()}
+          onOpenApply={vi.fn()}
+          hasReachedReapplyLimit={true}
+        />,
+      ),
+    );
+
+    const disabledBtn = screen.getByRole('button', {
+      name: 'Ви вже подавали відгук на цю можливість повторно максимальну кількість разів (3).',
+    });
+
+    expect(disabledBtn).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: 'Відгукнутися на можливість' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps applicationsClosedText instead of reapply limit when opportunity is closed', () => {
+    localStorage.setItem('universe-lang', 'uk');
+    render(
+      withLanguage(
+        <OpportunityDetailView
+          opportunity={{
+            ...buildOpportunity('closed-1'),
+            status: 'PUBLISHED',
+            acceptsApplications: false,
+          }}
+          userId="candidate-1"
+          onBack={vi.fn()}
+          onSendToReview={vi.fn()}
+          onOpenApply={vi.fn()}
+          hasReachedReapplyLimit={true}
+        />,
+      ),
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Прийом заявок призупинено автором' }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: /максимальну кількість разів/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('disables apply while eligibility check is pending without showing an error banner', () => {
+    localStorage.setItem('universe-lang', 'uk');
+    render(
+      withLanguage(
+        <OpportunityDetailView
+          opportunity={{ ...buildOpportunity('pending-1'), status: 'PUBLISHED' }}
+          userId="candidate-1"
+          onBack={vi.fn()}
+          onSendToReview={vi.fn()}
+          onOpenApply={vi.fn()}
+          isApplyCheckPending={true}
+        />,
+      ),
+    );
+
+    expect(screen.getByRole('button', { name: 'Відгукнутися на можливість' })).toBeDisabled();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('disables apply, shows a warning banner, and triggers retry when eligibility check fails', async () => {
+    const onRetryApplyCheck = vi.fn();
+    const user = userEvent.setup();
+
+    localStorage.setItem('universe-lang', 'uk');
+    render(
+      withLanguage(
+        <OpportunityDetailView
+          opportunity={{ ...buildOpportunity('error-1'), status: 'PUBLISHED' }}
+          userId="candidate-1"
+          onBack={vi.fn()}
+          onSendToReview={vi.fn()}
+          onOpenApply={vi.fn()}
+          isApplyCheckFailed={true}
+          onRetryApplyCheck={onRetryApplyCheck}
+        />,
+      ),
+    );
+
+    const applyBtn = screen.getByRole('button', { name: 'Відгукнутися на можливість' });
+
+    expect(applyBtn).toBeDisabled();
+    expect(applyBtn).toHaveAccessibleDescription(
+      'Не вдалося перевірити статус ваших відгуків. Спробувати знову',
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Не вдалося перевірити статус ваших відгуків.',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Спробувати знову' }));
+    expect(onRetryApplyCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the eligibility error banner when closed or already at the reapply limit', () => {
+    localStorage.setItem('universe-lang', 'uk');
+    const { rerender } = render(
+      withLanguage(
+        <OpportunityDetailView
+          opportunity={{
+            ...buildOpportunity('closed-err-1'),
+            status: 'PUBLISHED',
+            acceptsApplications: false,
+          }}
+          userId="candidate-1"
+          onBack={vi.fn()}
+          onSendToReview={vi.fn()}
+          onOpenApply={vi.fn()}
+          isApplyCheckFailed={true}
+          onRetryApplyCheck={vi.fn()}
+        />,
+      ),
+    );
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    rerender(
+      withLanguage(
+        <OpportunityDetailView
+          opportunity={{ ...buildOpportunity('limit-err-1'), status: 'PUBLISHED' }}
+          userId="candidate-1"
+          onBack={vi.fn()}
+          onSendToReview={vi.fn()}
+          onOpenApply={vi.fn()}
+          hasReachedReapplyLimit={true}
+          isApplyCheckFailed={true}
+          onRetryApplyCheck={vi.fn()}
+        />,
+      ),
+    );
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });

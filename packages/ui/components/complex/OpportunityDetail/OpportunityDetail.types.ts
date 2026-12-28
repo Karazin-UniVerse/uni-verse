@@ -44,6 +44,9 @@ export type OpportunityDetailProps = {
   // Candidate application status
   acceptsApplications?: boolean;
   applicationsClosedText?: string;
+  applyDisabledText?: string;
+  applyDisabled?: boolean;
+  applyNotice?: ReactNode;
   // Candidate actions
   canApply?: boolean;
   applyText?: string;

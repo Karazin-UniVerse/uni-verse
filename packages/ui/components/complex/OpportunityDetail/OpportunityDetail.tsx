@@ -11,6 +11,9 @@ function getCandidateFooterButton({
   canApply,
   onOpenApply,
   applyText,
+  applyDisabledText,
+  applyDisabled,
+  applyDescribedBy,
   acceptsApplications,
   applicationsClosedText,
 }: Pick<
@@ -19,16 +22,31 @@ function getCandidateFooterButton({
   | 'canApply'
   | 'onOpenApply'
   | 'applyText'
+  | 'applyDisabledText'
+  | 'applyDisabled'
   | 'acceptsApplications'
   | 'applicationsClosedText'
->): React.ReactNode {
+> & { applyDescribedBy?: string }): React.ReactNode {
   if (isOwner) {
     return null;
   }
 
+  if (applyDisabledText) {
+    return (
+      <Button variant="secondary" disabled>
+        {applyDisabledText}
+      </Button>
+    );
+  }
+
   if (canApply && onOpenApply) {
     return (
-      <Button variant="primary" onClick={onOpenApply}>
+      <Button
+        variant="primary"
+        onClick={onOpenApply}
+        disabled={applyDisabled}
+        aria-describedby={applyDescribedBy}
+      >
         {applyText}
       </Button>
     );
@@ -71,6 +89,8 @@ export const OpportunityDetail: React.FC<OpportunityDetailProps> = ({
   moderationCommentTitle,
   manageTitle,
   applicationsClosedText,
+  applyDisabledText,
+  applyNotice,
   applyText,
   onOpenApply,
   onOpenApplicants,
@@ -79,6 +99,7 @@ export const OpportunityDetail: React.FC<OpportunityDetailProps> = ({
   deleteText,
   headerAction,
   className,
+  applyDisabled = false,
   canDelete = false,
   sendToReviewDisabled = false,
   acceptsApplications = true,
@@ -89,11 +110,15 @@ export const OpportunityDetail: React.FC<OpportunityDetailProps> = ({
   canApply = false,
 }) => {
   const reviewHintId = useId();
+  const applyNoticeId = useId();
   const footerButton = getCandidateFooterButton({
     isOwner,
     canApply,
     onOpenApply,
     applyText,
+    applyDisabledText,
+    applyDisabled,
+    applyDescribedBy: applyNotice ? applyNoticeId : undefined,
     acceptsApplications,
     applicationsClosedText,
   });
@@ -223,6 +248,7 @@ export const OpportunityDetail: React.FC<OpportunityDetailProps> = ({
           </div>
         )}
 
+        {!isOwner && applyNotice && <div id={applyNoticeId}>{applyNotice}</div>}
         {footerButton && <div className={styles.footer}>{footerButton}</div>}
       </div>
     </div>
