@@ -14,6 +14,7 @@ import { opportunityKeys } from '../queryKeys';
 interface ApplicationStatusChange {
   application: OpportunityApplication;
   status: OpportunityAppStatus;
+  comment?: string;
 }
 
 interface UseApplicantsResult {
@@ -27,7 +28,8 @@ interface UseApplicantsResult {
   handleUpdateStatus: (
     application: OpportunityApplication,
     status: OpportunityAppStatus,
-  ) => Promise<void>;
+    comment?: string,
+  ) => Promise<boolean>;
 }
 
 export function useApplicants(): UseApplicantsResult {
@@ -43,10 +45,11 @@ export function useApplicants(): UseApplicantsResult {
   });
 
   const updateStatusMutation = useMutation({
-    mutationFn: ({ application, status }: ApplicationStatusChange) =>
+    mutationFn: ({ application, status, comment }: ApplicationStatusChange) =>
       opportunitiesApi.updateApplicationStatus(application.id, {
         status,
         reapplyCount: application.reapplyCount ?? 0,
+        ...(comment ? { comment } : {}),
       }),
     onSettled: () => invalidateOpportunities(queryClient),
   });
@@ -61,9 +64,12 @@ export function useApplicants(): UseApplicantsResult {
   const handleUpdateStatus = async (
     application: OpportunityApplication,
     status: OpportunityAppStatus,
-  ): Promise<void> => {
+    comment?: string,
+  ): Promise<boolean> => {
     try {
-      await updateStatusMutation.mutateAsync({ application, status });
+      await updateStatusMutation.mutateAsync({ application, status, comment });
+
+      return true;
     } catch (err: unknown) {
       toast.error(
         getOpportunityErrorMessage(
@@ -72,6 +78,8 @@ export function useApplicants(): UseApplicantsResult {
           formatMessage('opportunities.toast.statusUpdateError'),
         ),
       );
+
+      return false;
     }
   };
 

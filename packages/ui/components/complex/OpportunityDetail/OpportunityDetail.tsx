@@ -135,7 +135,7 @@ export const OpportunityDetail: React.FC<OpportunityDetailProps> = ({
 
         <div className={styles.tagsRow}>
           {paymentTagText && (
-            <Tag tone={paymentTone} size="medium">
+            <Tag tone={paymentTone} size="medium" className={styles.paymentTag}>
               {paymentTagText}
             </Tag>
           )}

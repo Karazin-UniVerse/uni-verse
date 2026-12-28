@@ -36,6 +36,7 @@ export interface Opportunity {
   ownerId: string;
   createdAt: string;
   updatedAt: string;
+  submittedAt?: string | null;
   publishedAt?: string | null;
   acceptsApplications?: boolean;
   paymentDetails?: string | null;
