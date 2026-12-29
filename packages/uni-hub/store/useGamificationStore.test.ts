@@ -230,6 +230,29 @@ describe('account-scoped daily streak', () => {
     });
   });
 
+  it('keeps unsaved progress when persisted JSON has a malformed state', async () => {
+    vi.resetModules();
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify({ version: 1, state: null }),
+      setItem: () => {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      },
+      removeItem: () => {},
+    });
+
+    const { useGamificationStore: malformedStore } = await import('./useGamificationStore');
+
+    malformedStore.getState().setActiveUser('alice');
+    malformedStore.getState().checkIn();
+
+    expect(malformedStore.getState().progressByUser.alice).toEqual({
+      currentStreak: 1,
+      lastActiveDate: '2026-10-20',
+      unlockedBadges: [],
+      lastCheckInWasNight: false,
+    });
+  });
+
   it('should preserve another tab progress when a pending snapshot replaces a later disk snapshot', async () => {
     let stored = JSON.stringify({
       version: 1,

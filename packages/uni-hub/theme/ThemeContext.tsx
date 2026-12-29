@@ -66,14 +66,14 @@ const subscribeToMediaQuery = (
   return () => media.removeEventListener('change', callback);
 };
 
+let unsavedTheme: AppTheme | null = null;
+
 /**
  * Subscribe to all sources that can change the active theme:
  *   - localStorage writes from other tabs ('storage')
  *   - in-tab theme changes dispatched by setTheme ('theme-change')
  *   - OS colour-scheme changes (matchMedia 'change')
  */
-let unsavedTheme: AppTheme | null = null;
-
 const subscribeToTheme = (callback: () => void) => {
   const unsubscribeMedia = canUseMatchMedia()
     ? subscribeToMediaQuery(window.matchMedia(DARK_SCHEME_QUERY), callback)

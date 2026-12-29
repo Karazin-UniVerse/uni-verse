@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 import { STORAGE_KEYS } from '@core/constants/storage';
 import { safeLocalStorage } from '@core/utils/storage';
 import type { BadgeId } from '@uni-hub/constants/gamification';
@@ -32,70 +32,40 @@ type GamificationState = UserProgress & {
   triggerCelebration: () => void;
 };
 
-let unsavedState: string | null = null;
+type PersistedProgress = Pick<GamificationState, 'progressByUser' | 'soundEnabled'>;
 
-type PersistedGamificationState = {
-  state?: {
-    progressByUser?: Record<string, UserProgress>;
-    soundEnabled?: boolean;
-  };
-};
-
-function parsePersistedGamificationState(value: string | null): PersistedGamificationState | null {
-  if (!value) {
-    return null;
-  }
-
-  try {
-    return JSON.parse(value) as PersistedGamificationState;
-  } catch {
-    return null;
-  }
-}
-
-function reconcileGamificationState(diskValue: string | null, pendingValue: string): string {
-  const diskState = parsePersistedGamificationState(diskValue);
-  const pendingState = parsePersistedGamificationState(pendingValue);
-
-  if (!diskState || !pendingState) {
-    return pendingValue;
-  }
-
-  const diskProgress = diskState.state?.progressByUser ?? {};
-  const pendingProgress = pendingState.state?.progressByUser ?? {};
-
-  return JSON.stringify({
-    ...diskState,
-    ...pendingState,
-    state: {
-      ...diskState.state,
-      ...pendingState.state,
-      progressByUser: {
-        ...diskProgress,
-        ...pendingProgress,
-      },
-    },
-  });
-}
+let unsavedState: StorageValue<PersistedProgress> | null = null;
 
 /** Every action rehydrates first, so a state that could not be written is served from memory. */
-const gamificationStorage: StateStorage = {
+const gamificationStorage: PersistStorage<PersistedProgress> = {
   getItem: () => {
-    const diskValue = safeLocalStorage.getItem(STORAGE_KEYS.GAMIFICATION);
+    const stored = safeLocalStorage.getJson(
+      STORAGE_KEYS.GAMIFICATION,
+    ) as StorageValue<PersistedProgress> | null;
 
-    if (!unsavedState) {
-      return diskValue;
+    if (!unsavedState || !stored) {
+      return unsavedState ?? stored;
     }
 
-    return reconcileGamificationState(diskValue, unsavedState);
+    const diskProgress = stored.state?.progressByUser;
+    const safeDiskProgress =
+      typeof diskProgress === 'object' && diskProgress !== null && !Array.isArray(diskProgress)
+        ? diskProgress
+        : {};
+
+    return {
+      ...unsavedState,
+      state: {
+        ...unsavedState.state,
+        progressByUser: {
+          ...safeDiskProgress,
+          ...unsavedState.state.progressByUser,
+        },
+      },
+    };
   },
   setItem: (_name, value) => {
-    const diskValue = safeLocalStorage.getItem(STORAGE_KEYS.GAMIFICATION);
-    const reconciledValue = reconcileGamificationState(diskValue, value);
-
-    unsavedState = safeLocalStorage.setItem(STORAGE_KEYS.GAMIFICATION, reconciledValue)
-      ? null
-      : reconciledValue;
+    unsavedState = safeLocalStorage.setJson(STORAGE_KEYS.GAMIFICATION, value) ? null : value;
   },
   removeItem: () => {
     unsavedState = null;
@@ -179,7 +149,7 @@ export const useGamificationStore = create<GamificationState>()(
     }),
     {
       name: STORAGE_KEYS.GAMIFICATION,
-      storage: createJSONStorage(() => gamificationStorage),
+      storage: gamificationStorage,
       version: 1,
       merge: (persisted, current) => {
         const saved = persisted as
