@@ -24,6 +24,7 @@ describe('opportunity revision requirement', () => {
       acceptsApplications: true,
       moderationComment: null,
       moderationContentHash: null,
+      submittedAt: null as Date | null,
       updatedAt: new Date('2026-10-01'),
     };
     const prisma: any = {
@@ -47,6 +48,9 @@ describe('opportunity revision requirement', () => {
         findUnique: jest.fn(async () => ({
           roles: ['OPPORTUNITIES_MODERATOR'],
         })),
+        findMany: jest.fn(async () => []),
+      },
+      opportunityFavorite: {
         findMany: jest.fn(async () => []),
       },
     };
@@ -212,5 +216,44 @@ describe('opportunity revision requirement', () => {
     ).rejects.toThrow(ConflictException);
     expect(stored.status).toBe('READY_FOR_REVIEW');
     expect(stored.description).toBe('Corrected description');
+  });
+
+  it('sets submittedAt when submitting a draft for moderation', async () => {
+    const { service, stored } = await setup('DRAFT');
+
+    await service.changeStatus('owner-1', 'revision-1', 'READY_FOR_REVIEW');
+
+    expect(stored.submittedAt).toBeInstanceOf(Date);
+  });
+
+  it('updates submittedAt when a content edit returns a published opportunity to moderation', async () => {
+    const { service, stored } = await setup('PUBLISHED');
+    const previousSubmittedAt = new Date('2026-09-01T00:00:00.000Z');
+
+    stored.submittedAt = previousSubmittedAt;
+
+    await service.update('owner-1', 'revision-1', {
+      title: 'Updated research assistant role',
+    });
+
+    expect(stored.status).toBe('READY_FOR_REVIEW');
+    expect(stored.submittedAt).toBeInstanceOf(Date);
+    expect(stored.submittedAt?.getTime()).toBeGreaterThan(
+      previousSubmittedAt.getTime(),
+    );
+  });
+
+  it('preserves submittedAt when updating non-content fields on a published opportunity', async () => {
+    const { service, stored } = await setup('PUBLISHED');
+    const previousSubmittedAt = new Date('2026-09-01T00:00:00.000Z');
+
+    stored.submittedAt = previousSubmittedAt;
+
+    await service.update('owner-1', 'revision-1', {
+      acceptsApplications: false,
+    });
+
+    expect(stored.status).toBe('PUBLISHED');
+    expect(stored.submittedAt).toBe(previousSubmittedAt);
   });
 });

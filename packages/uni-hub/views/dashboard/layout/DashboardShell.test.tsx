@@ -8,6 +8,12 @@ const mockReplace = vi.fn();
 const mockInvalidateQueries = vi.fn();
 const mockRemoveQueries = vi.fn();
 let currentPathname = '/study';
+let currentFeatures = {
+  isMoodleIntegrationEnabled: true,
+  isEDeanEnabled: true,
+  isOpportunitiesPlatformEnabled: true,
+  isFeaturePanelEnabled: false,
+};
 let capturedLinkModalProps: { onSuccess?: () => void; open?: boolean } | null = null;
 let capturedUnlinkModalProps: { onSuccess?: () => void; open?: boolean } | null = null;
 
@@ -71,12 +77,7 @@ vi.mock('@core/utils/auth', () => ({
 }));
 
 vi.mock('@uni-hub/features', () => ({
-  useFeatures: () => ({
-    isMoodleIntegrationEnabled: true,
-    isEDeanEnabled: true,
-    isOpportunitiesPlatformEnabled: true,
-    isFeaturePanelEnabled: false,
-  }),
+  useFeatures: () => currentFeatures,
 }));
 
 vi.mock('@uni-hub/i18n/LanguageContext', () => ({
@@ -178,6 +179,12 @@ describe('DashboardShell', () => {
     vi.clearAllMocks();
     localStorage.clear();
     currentPathname = '/study';
+    currentFeatures = {
+      isMoodleIntegrationEnabled: true,
+      isEDeanEnabled: true,
+      isOpportunitiesPlatformEnabled: true,
+      isFeaturePanelEnabled: false,
+    };
     currentUserRoles = [];
     capturedMobileNavProps = null;
     useMoodleStore.getState().resetSession();
@@ -354,4 +361,24 @@ describe('DashboardShell', () => {
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(mockToastError).toHaveBeenCalledWith('dashboard.loadError');
   });
+
+  it.each(['/opportunities', '/opportunities/opp-123'])(
+    'redirects from %s to /wall and hides children when opportunities feature is disabled',
+    (pathname) => {
+      currentPathname = pathname;
+      currentFeatures = {
+        ...currentFeatures,
+        isOpportunitiesPlatformEnabled: false,
+      };
+
+      render(
+        <DashboardShell>
+          <div>Opportunities Content</div>
+        </DashboardShell>,
+      );
+
+      expect(mockReplace).toHaveBeenCalledWith('/wall');
+      expect(screen.queryByText('Opportunities Content')).not.toBeInTheDocument();
+    },
+  );
 });
