@@ -14,7 +14,7 @@ Adapted from the `prisma-patterns` skill of [everything-claude-code](https://git
 - Inject `PrismaService` (a `PrismaClient` with the `pg` adapter, provided by the global `PrismaModule`) into services, as [architecture](../../../docs/ai/architecture.md#backend-nestjs) requires. Never call `new PrismaClient()`: every instance opens its own connection pool.
 - Import types and enums from `@universe/database`, not from `@prisma/client`.
 - After editing `schema.prisma`, regenerate the client with `pnpm --filter @universe/backend db:generate`. The schema reaches the database through `prisma db push` (`start:prod` runs it); changes that would lose data, such as a drop, a rename or a new `NOT NULL` column without a default, are refused unless `db:push:force` (`--accept-data-loss`) is used, so call them out in the PR description.
-- Read an error code with `getPrismaErrorCode` from `utils/prisma-error.ts`; today only `user/user.service.ts` does. Three other places check for `P2002` by hand: `auth.service.ts`, `opportunities.service.ts` and `isPrismaUniqueConstraintError` in `auth/utils/auth.utils.ts`. When you add or touch such a check, use the shared helper. If you find the copies, consolidate them in the same PR or list a follow-up in the PR description ([DRY](../../../docs/ai/code-style.md#reuse-before-writing-dry)).
+- Read an error code with `getPrismaErrorCode` from `utils/prisma-error.ts`; never compare `error.code` by hand. If you touch a hand-written check, switch it to the helper or list a follow-up in the PR description ([DRY](../../../docs/ai/code-style.md#reuse-before-writing-dry)).
 
 ## Errors
 

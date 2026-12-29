@@ -16,6 +16,11 @@ coverage
 ux_ui_audit.md
 .playwright/
 .playwright-cli/
+# Playwright saved login state (playwright-cli storage-state.md)
+auth.json
+my-session.json
+*.auth-state.json
+storage-state-*.json
 .lighthouseci/
 /screenshots/
 graphify-out/

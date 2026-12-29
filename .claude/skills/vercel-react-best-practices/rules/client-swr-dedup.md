@@ -7,6 +7,8 @@ tags: client, swr, deduplication, data-fetching
 
 ## Use SWR for Automatic Deduplication
 
+> **Not for UniVerse:** use TanStack Query (`docs/ai/data-and-contracts.md`). Keep this file only as upstream reference.
+
 SWR enables request deduplication, caching, and revalidation across component instances.
 
 **Incorrect (no deduplication, each instance fetches):**

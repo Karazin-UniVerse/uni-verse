@@ -29,7 +29,7 @@ opportunities/
 ## Controllers
 
 - A controller parses the request, calls one service method and returns its result. Business checks, multi-step writes and Prisma calls belong in the service.
-- Document every endpoint with `@ApiTags`, `@ApiOperation` and, for protected routes, `@ApiBearerAuth`, as the `opportunities`, `auth` and `moodle` controllers do (`user.controller.ts` does not yet).
+- Document every endpoint with `@ApiTags`, `@ApiOperation` and, for protected routes, `@ApiBearerAuth`, as the `opportunities`, `auth` and `moodle` controllers do.
 - Read the caller through the `@GetUser('sub')` decorator instead of `@Req()`.
 
 ## Auth

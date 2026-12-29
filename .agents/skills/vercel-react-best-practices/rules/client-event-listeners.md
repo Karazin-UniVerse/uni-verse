@@ -7,6 +7,8 @@ tags: client, swr, event-listeners, subscription
 
 ## Deduplicate Global Event Listeners
 
+> **UniVerse:** do not use `useSWRSubscription`; SWR is not a dependency. To share one browser listener, write a hook on `useSyncExternalStore` (`docs/ai/frontend.md`), as `useMediaQuery` does.
+
 Use `useSWRSubscription()` to share global event listeners across component instances.
 
 **Incorrect (N instances = N listeners):**
