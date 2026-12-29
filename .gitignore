@@ -19,8 +19,8 @@ ux_ui_audit.md
 # Playwright saved login state (playwright-cli storage-state.md)
 auth.json
 my-session.json
-*.auth-state.json
-storage-state-*.json
+*auth-state*.json
+storage-state*.json
 .lighthouseci/
 /screenshots/
 graphify-out/

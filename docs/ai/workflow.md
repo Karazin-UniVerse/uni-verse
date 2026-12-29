@@ -32,7 +32,7 @@ Do not bypass Grip with `--no-verify`, `HUSKY=0`, a `core.hooksPath` override, `
 
 ## Verification pipeline
 
-Run before committing or opening a PR. CI runs these checks too, except prettier, and more: see `.github/workflows/ci.yml`. Everything you run must pass with zero errors and zero warnings.
+Run before committing or opening a PR. CI runs these checks too, except prettier and the `packages/core` tests, and more: see `.github/workflows/ci.yml`. Everything you run must pass with zero errors and zero warnings.
 
 ```bash
 pnpm lint            # oxlint --deny-warnings

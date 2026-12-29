@@ -1,5 +1,7 @@
 # React Best Practices
 
+> **UniVerse override.** Server state in `uni-hub` goes through TanStack Query (`useQuery`/`useMutation`) only: see `docs/ai/data-and-contracts.md`. Do not add SWR. Browser storage goes through `safeStorage` (`packages/uni-hub/services/api.storage.ts`), not direct `localStorage`. Copy the idea of a rule, not its code: samples are illustrative and do not follow `docs/ai/code-style.md`. This applies to sections 4.1 and 4.3, which recommend SWR.
+
 **Version 1.0.0**  
 Vercel Engineering  
 January 2026
