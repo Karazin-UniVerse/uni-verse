@@ -199,7 +199,7 @@ for (const r of removedRules) {
   }
   if (!verdict) {
     const nowSev = getSeverities(a.text);
-    if (getSeverities(r.text).some((was, i) => nowSev[i] < was)) verdict = 'severity-dropped';
+    if (getSeverities(r.text).some((was, i) => (nowSev[i] ?? 0) < was)) verdict = 'severity-dropped';
   }
   if (verdict) flag(verdict, `${atBase(r)} -> ${at(a)}`);
 }
