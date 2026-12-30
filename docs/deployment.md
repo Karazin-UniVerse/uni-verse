@@ -161,7 +161,7 @@ PR **before** merging it:
    IMAGE_TAG=$(cat .image-tag)
    export IMAGE_TAG
    trap 'rm -rf "migrations-$SHA"' EXIT
-   docker compose exec -T db pg_dump -U universe -Fc universe > backup-$(date +%F).dump
+   docker compose exec -T db pg_dump -U universe -Fc universe > "backup-$(date +%F-%H%M%S).dump"
    mkdir "migrations-$SHA"
    curl -fsSL "https://codeload.github.com/Karazin-UniVerse/uni-verse/tar.gz/$SHA" |
      tar -xz -C "migrations-$SHA" --strip-components=5 "uni-verse-$SHA/packages/backend/prisma/migrations"
@@ -170,7 +170,9 @@ PR **before** merging it:
    )
    ```
 
-4. Merge the PR only after the block prints `Migrations applied`.
+4. Merge the PR only after the block prints `Migrations applied`. If the PR gets
+   new commits before the merge, repeat step 3 with the new head commit. Never edit
+   a migration that is already applied: add a new one.
 
 For a database created before migrations existed, compare its schema with the
 baseline migration and mark the baseline applied once with
