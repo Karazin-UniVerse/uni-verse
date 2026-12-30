@@ -107,7 +107,7 @@ Showcase all meaningful states:
 - **Edge Cases**: Long text content, minimal content, extreme dimensions.
 
 ### 3. Theme Toolbar Support
-- The repository provides a theme toolbar in `.storybook/preview.tsx`: it offers every theme in `APP_THEMES` (`@core/constants/themes`) and sets the `data-theme` attribute on the root document. Check your story in each of them.
+- The repository provides a theme toolbar in `packages/ui/.storybook/preview.tsx`: it offers every theme in `APP_THEMES` (`@core/constants/themes`) and sets the `data-theme` attribute on the root document. Check your story in each of them.
 - Components and stories must rely on Una SCSS design tokens (`@universe/ui/vars.scss`) so they react smoothly to theme changes.
 
 ### 4. Interactive Components & Controlled State

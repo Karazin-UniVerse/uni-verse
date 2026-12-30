@@ -99,6 +99,7 @@ const TEST_FILE = new RegExp([
 ].join('|'));
 const isTest = (f) => TEST_FILE.test(f);
 const isConstraints = (f) => /CONSTRAINTS\.md$/.test(f);
+const isDoc = (f) => /\.(md|markdown|txt)$/i.test(f);
 
 // 1. Silenced checker — extend this list for your ecosystem.
 const SUPPRESSIONS = /@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore|# *noqa|# *type: *ignore|istanbul ignore|nosemgrep|gitleaks:allow|Stryker disable/;
@@ -110,12 +111,22 @@ const SKIPS = /\.(skip|todo)\b|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip
 // its like need a test name after them, so that `model.fit(X)` is not one.
 const FOCUS = /\b(?:it|test|describe|context|suite)(?:\.\w+)*\.only\b|(?<![.\w])f(?:it|describe|context)\s*\(?\s*['"`]/;
 
+// Pair added W/E exception rows with removed rows sharing the same ID to avoid flagging edits
+const getExceptionId = (t) => {
+  const m = t.match(/^\|\s*([WE]\d+)\s*\|/);
+  return m ? m[1] : null;
+};
+const removedExceptionIds = new Set(
+  removed.filter(({ file }) => isConstraints(file)).map(({ text }) => getExceptionId(text)).filter(Boolean)
+);
+
 for (const l of added) {
   const { file, text } = l;
-  if (SUPPRESSIONS.test(text)) flag('silenced-checker', at(l));
-  if (STUBS.test(text)) flag('unfinished-work', at(l));
-  if (SKIPS.test(text) || FOCUS.test(text)) flag('test-made-easier', at(l));
-  if (isConstraints(file) && /^\| *(W|E)\d+ *\|/.test(text)) flag('new-exception', at(l));
+  if (!isDoc(file) && SUPPRESSIONS.test(text)) flag('silenced-checker', at(l));
+  if (!isDoc(file) && STUBS.test(text)) flag('unfinished-work', at(l));
+  if (isTest(file) && (SKIPS.test(text) || FOCUS.test(text))) flag('test-made-easier', at(l));
+  const exceptionId = isConstraints(file) ? getExceptionId(text) : null;
+  if (exceptionId && !removedExceptionIds.has(exceptionId)) flag('new-exception', at(l));
 }
 
 // 2b. A test file deleted, or an assertion removed from a test file that still exists.
@@ -146,6 +157,11 @@ const MIN_BEFORE = /(>=|>|≥|at least|minimum|\bmin\b|no less than|not fall|not
 const MAX_BEFORE = /(<=|<|≤|at most|maximum|\bmax\b|no more than|under|below|not grow|not exceed)\s*$/;
 const MIN_AFTER = /^\s*\S*\s*(?:\|\s*)?(or more|or higher|must not fall|must not drop)/;
 const MAX_AFTER = /^\s*\S*\s*(?:\|\s*)?(or less|or lower|must not grow|must not exceed)/;
+const SEVERITY_LEVELS = { blocking: 3, error: 3, mandatory: 3, warn: 2, warning: 2, advisory: 1, info: 1, optional: 1 };
+const getSeverity = (t) => {
+  const m = t.match(/\b(blocking|mandatory|error|warn(?:ing)?|advisory|info|optional)\b/i);
+  return m ? SEVERITY_LEVELS[m[1].toLowerCase()] : null;
+};
 const thresholds = (t) => {
   const out = [], re = /\d+(?:\.\d+)?/g;
   let m;
@@ -180,6 +196,10 @@ for (const r of removedRules) {
       }
     });
   }
+  if (!verdict) {
+    const wasSev = getSeverity(r.text), nowSev = getSeverity(a.text);
+    if (wasSev !== null && nowSev !== null && nowSev < wasSev) verdict = 'severity-dropped';
+  }
   if (verdict) flag(verdict, `${atBase(r)} -> ${at(a)}`);
 }
 
@@ -191,6 +211,9 @@ if (findings.some((f) => f.rule === 'rule-removed')) {
 }
 if (findings.some((f) => f.rule === 'threshold-removed')) {
   console.error('\nA threshold-removed finding can also mean a number gained or lost its direction words (">= 80%" becoming "80%", or the reverse): compare the two lines before assuming a threshold was deleted.');
+}
+if (findings.some((f) => f.rule === 'severity-dropped')) {
+  console.error('\nA severity-dropped finding means a constraint was downgraded (e.g. blocking to advisory). Keep constraints blocking or track an exception.');
 }
 console.error('\nEach is a move that lowers the bar. Fix the code, or route it through a tracked exception.');
 process.exit(1);

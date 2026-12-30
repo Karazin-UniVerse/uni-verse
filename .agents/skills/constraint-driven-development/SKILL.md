@@ -170,12 +170,12 @@ Five things that will bite you if you skip them:
 `semgrep scan` and `axe` can exit 0 on findings; copy [scripts/quality-gate.mjs](scripts/quality-gate.mjs) into the project's `scripts/` directory to enforce these thresholds.
 Keep the scanner before `&&` so a failed scan stops the command.
 
-Add each one to the project's own script so it's reproducible without an agent:
+Add each one to the project's own script so it's reproducible without an agent (starter wrappers — wire in your floor guard and coverage threshold):
 
 ```json
 {
   "scripts": {
-    "check:fast": "tsc --noEmit && eslint . && gitleaks dir . --redact --no-banner",
+    "check:fast": "tsc --noEmit && eslint . && gitleaks dir . --redact --no-banner && node scripts/floor-guard.mjs",
     "check:task": "npm run check:fast && vitest run --coverage",
     "check:security": "semgrep scan --config p/default --strict --json > semgrep-results.json && node scripts/quality-gate.mjs semgrep semgrep-results.json",
     "check:a11y": "axe \"$PREVIEW_URL\" --tags wcag2a,wcag2aa,wcag21aa --stdout > axe-results.json && node scripts/quality-gate.mjs axe axe-results.json",
@@ -194,12 +194,14 @@ The commands now live in two places — the `Checked by` column in `CONSTRAINTS.
 
 The single biggest mistake is running everything everywhere. A check that stalls the agent gets switched off, and a gate people switched off is worse than no gate, because the bar still looks like it exists.
 
-| Phase | Command | What runs | Budget |
-|-------|---------|-----------|--------|
-| BUILD | `pnpm lint`, `pnpm typecheck` | Types, lint, secrets, the floor | under 5s, changed file only |
-| VERIFY | `pnpm --filter <package> test` | Related tests, coverage on changed lines | under 90s |
-| REVIEW | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` | Everything, plus the guards below | minutes |
-| SHIP | `.github/workflows/ci.yml` | Direction checks, no regressions | CI |
+| Phase | Command | What runs |
+|-------|---------|-----------|
+| BUILD | `pnpm lint`, `pnpm typecheck` | Lint and types, whole repo |
+| VERIFY | `pnpm --filter <package> test` | All tests of that package, no coverage |
+| REVIEW | `pnpm lint`, `pnpm lint:style`, `pnpm typecheck`, `pnpm test`, `pnpm build` | Lint, styles, types, all package tests, build |
+| SHIP | `.github/workflows/ci.yml` | The same checks, plus Storybook, script tests, Lighthouse and SonarCloud |
+
+None of the `pnpm` commands checks secrets, the floor or coverage of changed lines. Check those in the diff (Step 6), and do not report them as run.
 
 Two rules that keep this tolerable:
 

@@ -39,6 +39,15 @@ If nothing is open when you write your first message and there's one
 sensible way, steps 1 to 3 happen in that message (see Your First
 Message).
 
+> **UniVerse: a small change needs no document.** A well-scoped change to
+> a flow that already exists in this repo (a new flag, a small endpoint)
+> is **bounded**: present a short design in chat, wait for an explicit
+> yes, then implement test-first. Skip the design doc and `writing-plans`,
+> also where the text below asks for them for a small change. Everything
+> bigger (a new subsystem, a change to interfaces others depend on) is
+> **architectural**: all four steps. When in doubt, it is architectural.
+> `implement` relies on these two names.
+
 If the whole change fits in a message (the actual lines you'd add or
 edit, a fix or a tweak), showing it is the design. Show the change, say
 why this way, and ask for their yes. With their yes, make it, test-first
@@ -248,8 +257,8 @@ how big the work is in plain words. They can override it.
 | Size | The design doc |
 |------|----------------|
 | A change you showed whole | none: the change as shown is the design |
-| A small change | a short one: what you already covered together, written down |
-| A project | the full written design (below) |
+| A small change (bounded) | none: the short design approved in chat |
+| A project (architectural) | the full written design (below) |
 
 Short or full, the design doc has an **Approaches** part: the two or
 three ways you considered building it, what each trades off, which one
@@ -305,8 +314,8 @@ document as that builder yourself.
 
 <HARD-GATE>
 Nothing gets built until your human partner approves the design: the
-change itself when you showed it whole, the short design doc for a small
-change, the full one for a project.
+change itself when you showed it whole, the short design in chat for a
+small change, the full design doc for a project.
 Building includes writing product code, scaffolding, installing
 dependencies, creating projects, and invoking an implementation skill.
 Reading and exploring are fine.
