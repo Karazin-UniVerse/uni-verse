@@ -52,7 +52,7 @@ pnpm exec prettier --check <files you changed>
 - Audit ports are deliberately fixed at frontend `3000` and mock API `3001`: the built API URL, CORS origin, session setup and audited URLs must match. Startup reports occupied ports without stopping their owners; free both ports before running locally. The runner waits for its own Next.js process to exit on cleanup and aborts collection if that server exits unexpectedly. CI's mock build is audit-only, not a deployable or real-backend E2E artifact.
 - `GEMINI.md` is generated from the `@docs/ai/*.md` imports in `CLAUDE.md` (Gemini CLI and Antigravity do not expand `@` imports). Never edit it by hand: change `docs/ai/`, then run `pnpm gemini:sync` (the pre-commit hook does this too); `pnpm gemini:check` verifies it.
 - If you edit anything under `.agents/skills`, the pre-commit hook runs `pnpm skills:sync` and stages the result (`.claude/skills` is an exact mirror of `.agents/skills`, so sync also deletes files that no longer exist in the source); `pnpm skills:check` verifies it and fails if `.agents/skills` is missing. To remove a skill, delete it from `.agents/skills` and run `pnpm skills:sync`.
-- If you edit a vendored skill (one listed in `skills-lock.json`), update its row in [skills-local-patches.md](skills-local-patches.md) in the same commit.
+- If you edit a vendored skill (one listed in `skills-lock.json`), add or update its row in [skills-local-patches.md](skills-local-patches.md) in the same commit.
 - The pre-commit hook rejects the commit while `CLAUDE.md`, `docs/ai`, or `.agents/skills` has unstaged or untracked changes, because `GEMINI.md` and `.claude/skills` are generated from the working tree. `git add` those sources (or stash the rest) and commit again.
 
 ## Tooling notes

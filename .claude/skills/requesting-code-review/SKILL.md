@@ -13,7 +13,7 @@ Dispatch a code reviewer subagent to catch issues before they cascade. The revie
 
 **Mandatory:**
 - After completing major feature
-- Before merge to main
+- Before merge to `develop`
 
 **Optional but valuable:**
 - When stuck (fresh perspective)
@@ -24,7 +24,7 @@ Dispatch a code reviewer subagent to catch issues before they cascade. The revie
 
 **1. Get git SHAs:**
 ```bash
-BASE_SHA=$(git rev-parse HEAD~1)  # or: git merge-base origin/main HEAD
+BASE_SHA=$(git rev-parse HEAD~1)  # last commit only; whole branch: git merge-base origin/develop HEAD
 HEAD_SHA=$(git rev-parse HEAD)
 ```
 

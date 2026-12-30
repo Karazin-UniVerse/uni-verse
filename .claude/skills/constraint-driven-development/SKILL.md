@@ -201,7 +201,7 @@ The single biggest mistake is running everything everywhere. A check that stalls
 | REVIEW | `pnpm lint`, `pnpm lint:style`, `pnpm typecheck`, `pnpm test`, `pnpm build` | Lint, styles, types, all package tests, build |
 | SHIP | `.github/workflows/ci.yml` | The same checks, plus Storybook, script tests, Lighthouse and SonarCloud |
 
-None of the `pnpm` commands checks secrets, the floor or coverage of changed lines. Check those in the diff (Step 6), and do not report them as run.
+None of the `pnpm` commands checks secrets, the floor or coverage of changed lines. Check the floor in the diff (Step 6), look through the diff for secrets, and do not report coverage of changed lines as checked.
 
 Two rules that keep this tolerable:
 
