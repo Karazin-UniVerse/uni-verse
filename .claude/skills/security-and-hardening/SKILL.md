@@ -120,7 +120,7 @@ Why the check is weaker than it reads (marker self-attestation, check/use races)
 
 ### Rate limiting
 
-Limit the API generally and auth endpoints strictly (`CREDENTIALS_THROTTLE`). Once more than one process serves traffic, in-memory counters silently become `max × instances`, or never fire on serverless: back the limiter with a shared store.
+Limit the API generally and auth endpoints strictly (`CREDENTIALS_THROTTLE`: 10 attempts per minute per login). Once more than one process serves traffic, in-memory counters silently become `max × instances`, or never fire on serverless: back the limiter with a shared store.
 
 Pattern: [Rate limiting](references/hardening-patterns.md#rate-limiting).
 

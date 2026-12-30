@@ -38,7 +38,7 @@ Before reaching for controls, spend five minutes thinking like an attacker:
 - [ ] Passwords hashed with bcrypt (≥12 rounds), scrypt, or argon2
 - [ ] Session cookies: `httpOnly`, `secure`, `sameSite: 'lax'`
 - [ ] Session expiration configured (reasonable max-age)
-- [ ] Rate limiting on login endpoint (≤10 attempts per 15 minutes)
+- [ ] Rate limiting on login endpoint (`CREDENTIALS_THROTTLE`: 10 attempts per minute per login)
 - [ ] Password reset tokens: time-limited (≤1 hour), single-use
 - [ ] Account lockout after repeated failures (optional, with notification)
 - [ ] MFA supported for sensitive operations (optional but recommended)

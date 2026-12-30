@@ -53,9 +53,12 @@ const clean = DOMPurify.sanitize(userInput);
 ### Broken Access Control
 
 ```typescript
+import { PartialType } from '@nestjs/swagger';
+
 // The DTO lists the only fields an owner may change. The global ValidationPipe
-// rejects every other field (ownerId, id, ...) with 400.
-export class UpdateTaskDto extends PartialType(CreateTaskDto) {}
+// rejects every other field (ownerId, id, ...) with 400. Without the option,
+// PartialType lets null through every rule, and Prisma then fails with a 500.
+export class UpdateTaskDto extends PartialType(CreateTaskDto, { skipNullProperties: false }) {}
 
 // Controller
 @Patch(':id')
@@ -67,16 +70,25 @@ update(
   return this.tasksService.update(taskId, userId, dto);
 }
 
-// Service: always check authorization, not just authentication
+// Service: always check authorization, not just authentication. The owner is part of
+// the write itself, so nothing can change between a check and the update.
 async update(taskId: string, userId: string, dto: UpdateTaskDto): Promise<TaskResponse> {
-  const task = await this.prisma.task.findFirst({ where: { id: taskId, ownerId: userId } });
+  const { dueDate, ...fields } = dto;
 
-  // The same 404 for a missing task and for someone else's task, so IDs cannot be probed.
-  if (!task) {
-    throw new NotFoundException('Task not found');
+  try {
+    return await this.prisma.task.update({
+      where: { id: taskId, ownerId: userId },
+      data: { ...fields, dueDate: dueDate ? new Date(dueDate) : undefined },
+      select: { id: true, title: true }, // only the fields of TaskResponse, never the whole row
+    });
+  } catch (error) {
+    // The same 404 for a missing task and for someone else's task, so IDs cannot be probed.
+    if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
+      throw new NotFoundException('Task not found');
+    }
+
+    throw error;
   }
-
-  return this.prisma.task.update({ where: { id: taskId }, data: dto });
 }
 ```
 
@@ -87,7 +99,7 @@ A request DTO must not contain `ownerId`, `id`, `role` or `status` unless the en
 Headers and CORS are configured once, in `packages/backend/main.ts`. Change them there and do not add them per route:
 
 - **Headers:** `helmet()` runs first, so preflights and parser errors get the headers too. Recommended values: `docs/ai/references/security-checklist.md`.
-- **CORS:** `app.enableCors(getCorsConfig())`. The exact allowlist is built in `packages/backend/utils/cors.config.ts` from `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS`. Localhost is allowed only outside production; never add a fallback origin.
+- **CORS:** `app.enableCors(getCorsConfig())`. The exact allowlist is built in `packages/backend/utils/cors.config.ts` from `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` and the hardcoded production origin `https://universemvp.tech`. Localhost is allowed only outside production. Do not hardcode more origins.
 
 ### Sensitive Data Exposure
 
@@ -144,18 +156,31 @@ The `range() !== 'unicast'` check covers loopback, link-local `169.254.169.254` 
 ### Schema Validation at Boundaries
 
 ```typescript
-import { IsIn, IsISO8601, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsDateString,
+  IsIn,
+  IsNotEmpty,
+  IsString,
+  Matches,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
+import { ISO_DATE_PATTERN } from '@universe/core/constants/date';
 
 // Generic sample. In real code the limits and value sets are constants in @universe/core.
 const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
 
 export class CreateTaskDto {
+  // Trim first, so a title of spaces fails @IsNotEmpty().
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
   title: string;
 
-  @IsOptional()
+  // May be left out, but not null: @IsOptional() would let null through.
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @MaxLength(2000)
   description?: string;
@@ -163,15 +188,17 @@ export class CreateTaskDto {
   @IsIn(TASK_PRIORITIES)
   priority: (typeof TASK_PRIORITIES)[number];
 
-  @IsOptional()
-  @IsISO8601()
+  // YYYY-MM-DD. The service converts it with new Date(): Prisma rejects the bare string.
+  @ValidateIf((_, value) => value !== undefined)
+  @Matches(ISO_DATE_PATTERN)
+  @IsDateString({ strict: true })
   dueDate?: string;
 }
 
 // Controller: the global ValidationPipe rejects bad input with 400 before this runs.
 @Post()
-create(@Body() dto: CreateTaskDto): Promise<TaskResponse> {
-  return this.tasksService.create(dto);
+create(@GetUser('sub') userId: string, @Body() dto: CreateTaskDto): Promise<TaskResponse> {
+  return this.tasksService.create(userId, dto);
 }
 ```
 
@@ -220,10 +247,11 @@ When you defer a fix, document the reason and set a review date.
 
 ## Rate Limiting
 
-Use `@nestjs/throttler` guards, for example `CredentialsThrottlerGuard` (`packages/backend/auth/guards/`) with `CREDENTIALS_THROTTLE`. Do not add another limiter or an external rate-limit service.
+Use `@nestjs/throttler`. Do not add a second limiter library.
 
-- **Counters are in memory.** With more than one backend instance the effective limit is the configured one × the number of instances.
-- **Credentials are limited per login, not per IP.** `docs/tech-debt.md` explains why, and what has to change first. Do not switch the key to `req.ip`.
+- **Never use the stock `ThrottlerGuard`.** It counts per `req.ip`, and browser requests reach the backend through the Next.js `/api` rewrite, so all users would share one limit. Extend it and override `getTracker` with a stable key, as `CredentialsThrottlerGuard` (login) and `FeedTokenThrottlerGuard` (token) do.
+- **Do not set `trust proxy` to `true` to fix that.** The client can then forge `X-Forwarded-For` and skip the limit. `docs/tech-debt.md` explains what an IP limit needs first.
+- **Counters are in memory.** With more than one backend instance the effective limit is the configured one × the number of instances. Before scaling out, give `@nestjs/throttler` a shared Redis storage; that is not a second limiter.
 
 ## Secrets Management
 

@@ -155,11 +155,7 @@ test -f playwright.config.ts || test -f playwright.config.js
 npx --no-install playwright --version
 ```
 
-If there is no Playwright install, bootstrap one and let the user pick the defaults:
-
-```bash
-npm init playwright@latest
-```
+This repo has no `playwright.config`, so stop here: do not bootstrap one with `npm init playwright`. Explore with `playwright-cli open` and write Vitest tests. Sections 1.2 to 3 apply only to a workspace that already has Playwright Test.
 
 ### 1.2 Prerequisite: seed test
 

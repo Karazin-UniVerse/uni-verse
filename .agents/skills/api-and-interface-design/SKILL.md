@@ -60,6 +60,8 @@ interface TaskAPI {
 
 ### 2. Consistent Error Semantics
 
+> **UniVerse:** in `packages/backend` throw the matching Nest exception and validate with `class-validator` DTOs and the global `ValidationPipe` (`nestjs-patterns` skill). Do not copy the `{ error: { code, message } }` envelope, `zod` or the Express handlers from the samples below.
+
 Pick one error strategy and use it everywhere:
 
 ```typescript

@@ -239,9 +239,11 @@ playwright-cli open https://app.example.com/login --headed
 # Save the authenticated state
 playwright-cli state-save auth.json
 
-# Step 2: Later, restore state and skip login
+# Step 2: Later, restore state and skip login.
+# Open first: state-load needs a running browser, and a later open starts a clean one.
+playwright-cli open
 playwright-cli state-load auth.json
-playwright-cli open https://app.example.com/dashboard
+playwright-cli goto https://app.example.com/dashboard
 # Already logged in!
 ```
 
@@ -257,9 +259,10 @@ playwright-cli state-save my-session.json
 
 # ... later, in a new session ...
 
-# Restore state
+# Restore state (open first, then load, then goto)
+playwright-cli open
 playwright-cli state-load my-session.json
-playwright-cli open https://example.com
+playwright-cli goto https://example.com
 # Cookies and localStorage are restored!
 ```
 
