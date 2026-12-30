@@ -28,7 +28,7 @@ export type ResponseCode = (typeof RESPONSE_CODES)[keyof typeof RESPONSE_CODES];
 
 - Read and write browser storage through `safeLocalStorage` or `safeSessionStorage` (`@core/utils/storage`), never through `localStorage` or `sessionStorage` directly. They never throw: on the server, or when storage is blocked, reads return `null` and writes return `false`. When storage is full, only writes fail (`false`); reads still return whatever was stored before. Check the result when a lost write matters.
 - Take every key from `STORAGE_KEYS` (`@core/constants/storage`) and add new keys there.
-- If a `localStorage` value belongs to the signed-in user and is not stored per user ID, also add its key to `USER_SESSION_STORAGE_KEYS` (`packages/uni-hub/services/api.session.ts`), so logout and session expiry remove it.
+- If a `localStorage` value belongs to the signed-in user and is not stored per user ID, also add its key to `USER_SESSION_STORAGE_KEYS` (`packages/uni-hub/services/api.session.ts`), so logout and session expiry remove it. They do not clear `sessionStorage`, so do not keep user data there.
 - For JSON use `getJson` and `setJson`. Stored data is untrusted, so validate its shape after reading.
 - Direct access is allowed only in tests and in the inline theme script in `app/layout.tsx`, which runs before any module loads. Keys still come from `STORAGE_KEYS`.
 
