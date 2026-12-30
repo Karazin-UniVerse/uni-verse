@@ -1,6 +1,6 @@
 # API Clients, Constants and Configuration
 
-Applies when writing or changing HTTP clients, shared constants and magic values, or environment configuration.
+Applies when writing or changing HTTP clients, shared constants and magic values, browser storage, or environment configuration.
 
 ## API clients
 
@@ -23,6 +23,13 @@ Never put bare numbers or domain strings into logic: HTTP status codes, grade th
 export const RESPONSE_CODES = { UNAUTHORIZED: 401 } as const;
 export type ResponseCode = (typeof RESPONSE_CODES)[keyof typeof RESPONSE_CODES];
 ```
+
+## Browser storage
+
+- Read and write browser storage through `safeLocalStorage` or `safeSessionStorage` (`@core/utils/storage`), never through `localStorage` or `sessionStorage` directly. They do not throw on the server or when storage is blocked or full.
+- Take every key from `STORAGE_KEYS` (`@core/constants/storage`) and add new keys there.
+- For JSON use `getJson` and `setJson`. Stored data is untrusted, so validate its shape after reading.
+- Exceptions: tests, and the inline theme script in `app/layout.tsx`, which runs before any module loads.
 
 ## Config and environment
 
