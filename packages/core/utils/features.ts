@@ -6,12 +6,13 @@
 import {
   DEFAULT_FEATURE_FLAGS,
   FEATURE_ENV_KEYS,
-  FEATURE_STORAGE_KEYS,
   type FeatureFlags,
   type FeatureFlagKey,
 } from '../constants/features.ts';
+import { STORAGE_KEYS } from '../constants/storage.ts';
 import { parseBoolean } from './boolean.ts';
 import { isBrowser } from './browser.ts';
+import { safeLocalStorage } from './storage.ts';
 
 const FEATURE_FLAG_KEYS = Object.keys(FEATURE_ENV_KEYS) as FeatureFlagKey[];
 
@@ -62,72 +63,44 @@ export const mergeFeatureFlags = (
 };
 
 /**
- * Reads stored feature flag overrides from localStorage safely.
+ * Reads stored feature flag overrides from localStorage.
  */
 export function readStoredOverrides(): Partial<FeatureFlags> | null {
-  if (!isBrowser()) {
+  const parsed = safeLocalStorage.getJson(STORAGE_KEYS.FEATURE_OVERRIDES);
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return null;
   }
 
-  try {
-    const raw = window.localStorage.getItem(FEATURE_STORAGE_KEYS.OVERRIDES);
+  const result: Partial<FeatureFlags> = {};
 
-    if (!raw) {
-      return null;
+  for (const [key, value] of Object.entries(parsed)) {
+    if (typeof value === 'boolean') {
+      result[key as FeatureFlagKey] = value;
     }
-
-    const parsed = JSON.parse(raw) as unknown;
-
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null;
-    }
-
-    const result: Partial<FeatureFlags> = {};
-
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value === 'boolean') {
-        result[key as FeatureFlagKey] = value;
-      }
-    }
-
-    return Object.keys(result).length > 0 ? result : null;
-  } catch {
-    return null;
   }
+
+  return Object.keys(result).length > 0 ? result : null;
 }
 
 /**
- * Writes feature flag overrides to localStorage safely.
+ * Writes feature flag overrides to localStorage.
  */
 export function writeStoredOverrides(overrides: Partial<FeatureFlags>): void {
-  if (!isBrowser()) {
+  if (Object.keys(overrides).length === 0) {
+    safeLocalStorage.removeItem(STORAGE_KEYS.FEATURE_OVERRIDES);
+
     return;
   }
 
-  try {
-    if (Object.keys(overrides).length === 0) {
-      window.localStorage.removeItem(FEATURE_STORAGE_KEYS.OVERRIDES);
-    } else {
-      window.localStorage.setItem(FEATURE_STORAGE_KEYS.OVERRIDES, JSON.stringify(overrides));
-    }
-  } catch {
-    // Gracefully ignore quota or security exceptions in restricted browser contexts
-  }
+  safeLocalStorage.setJson(STORAGE_KEYS.FEATURE_OVERRIDES, overrides);
 }
 
 /**
  * Clears stored feature flag overrides from localStorage.
  */
 export function removeStoredOverrides(): void {
-  if (!isBrowser()) {
-    return;
-  }
-
-  try {
-    window.localStorage.removeItem(FEATURE_STORAGE_KEYS.OVERRIDES);
-  } catch {
-    // Gracefully ignore storage exceptions
-  }
+  safeLocalStorage.removeItem(STORAGE_KEYS.FEATURE_OVERRIDES);
 }
 
 export interface CreateOverrideStoreOptions {
@@ -167,7 +140,7 @@ export function createOverrideStore({
       listeners.add(listener);
 
       const handleStorage = (event: StorageEvent): void => {
-        if (!allowOverrides || event.key !== FEATURE_STORAGE_KEYS.OVERRIDES) {
+        if (!allowOverrides || event.key !== STORAGE_KEYS.FEATURE_OVERRIDES) {
           return;
         }
 

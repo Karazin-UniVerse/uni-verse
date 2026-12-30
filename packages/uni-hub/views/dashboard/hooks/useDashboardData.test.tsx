@@ -6,11 +6,11 @@ import { moodleApi } from '@uni-hub/services/api.moodle';
 import { notificationsApi } from '@uni-hub/services/api.notifications';
 import { useMoodleStore } from '@uni-hub/store/useMoodleStore';
 import { useDashboardData } from './useDashboardData';
-import { STUDENT_PROFILE_STORAGE_KEY } from '../constants';
 import { fallbackStudentProfile } from '@uni-hub/utils/test-fixtures';
 import { moodleKeys } from '@uni-hub/queries/moodle/queryKeys';
 import { endSession } from '@uni-hub/services/api.session';
 import { isLoggedIn } from '@core/utils/auth';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
@@ -72,9 +72,9 @@ describe('useDashboardData', () => {
 
   it('should not substitute a stored username or cached identity for a loaded profile', () => {
     useMoodleStore.setState({ isMoodleLinked: false });
-    localStorage.setItem('username', 'Next Account');
+    localStorage.setItem(STORAGE_KEYS.USER_NAME, 'Next Account');
     localStorage.setItem(
-      STUDENT_PROFILE_STORAGE_KEY,
+      STORAGE_KEYS.STUDENT_PROFILE,
       JSON.stringify({ ...fallbackStudentProfile, fullName: 'Previous Account' }),
     );
     vi.spyOn(notificationsApi, 'getMyNotifications').mockResolvedValue({ data: [] });
@@ -99,7 +99,7 @@ describe('useDashboardData', () => {
     expect(result.current.studentProfile?.fullName).toBe('First Account');
     unmount();
     endSession(queryClient);
-    localStorage.setItem('username', 'Second Account');
+    localStorage.setItem(STORAGE_KEYS.USER_NAME, 'Second Account');
 
     const nextSession = renderHook(() => useDashboardData(), { wrapper: createWrapper() });
 
@@ -108,8 +108,8 @@ describe('useDashboardData', () => {
 
   it('should show no profile during a delayed request and display the fetched identity afterwards', async () => {
     useMoodleStore.setState({ isMoodleLinked: true });
-    localStorage.setItem('username', 'Stored Login');
-    localStorage.setItem('authProvider', 'credentials');
+    localStorage.setItem(STORAGE_KEYS.USER_NAME, 'Stored Login');
+    localStorage.setItem(STORAGE_KEYS.AUTH_PROVIDER, 'credentials');
     let resolveProfile!: (response: Awaited<ReturnType<typeof moodleApi.getProfile>>) => void;
     const profileResponse = new Promise<Awaited<ReturnType<typeof moodleApi.getProfile>>>(
       (resolve) => {

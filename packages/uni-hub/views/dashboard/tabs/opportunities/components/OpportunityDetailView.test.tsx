@@ -5,12 +5,13 @@ import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { OpportunityDetailView } from './OpportunityDetailView';
 import { buildOpportunity } from '../test-utils';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('OpportunityDetailView resubmission', () => {
   it.each(['', '   ', '@organizer'])(
     'should show profile email and only a supplied alternative contact %j',
     (ownerContactInfo) => {
-      localStorage.setItem('universe-lang', 'uk');
+      localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
       render(
         withLanguage(
           <OpportunityDetailView
@@ -47,7 +48,7 @@ describe('OpportunityDetailView resubmission', () => {
       status: 'PUBLISHED' as const,
     };
 
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     render(
       withLanguage(
         <OpportunityDetailView
@@ -78,7 +79,7 @@ describe('OpportunityDetailView resubmission', () => {
     const onDelete = vi.fn();
     const user = userEvent.setup();
 
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     render(
       withLanguage(
         <OpportunityDetailView
@@ -102,7 +103,7 @@ describe('OpportunityDetailView resubmission', () => {
   it.each(['REQUIRES_CHANGES', 'READY_FOR_REVIEW', 'PUBLISHED', 'REJECTED'] as const)(
     'hides delete button for owner when opportunity status is %s',
     (status) => {
-      localStorage.setItem('universe-lang', 'uk');
+      localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
       render(
         withLanguage(
           <OpportunityDetailView
@@ -123,7 +124,7 @@ describe('OpportunityDetailView resubmission', () => {
   it.each(['READY_FOR_REVIEW', 'REJECTED'] as const)(
     'hides edit button for owner when opportunity status is %s',
     (status) => {
-      localStorage.setItem('universe-lang', 'uk');
+      localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
       render(
         withLanguage(
           <OpportunityDetailView
@@ -145,7 +146,7 @@ describe('OpportunityDetailView resubmission', () => {
     const onSendToReview = vi.fn();
     const user = userEvent.setup();
 
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     render(
       withLanguage(
         <OpportunityDetailView
@@ -172,7 +173,7 @@ describe('OpportunityDetailView resubmission', () => {
     ['DRAFT', true],
     ['REQUIRES_CHANGES', false],
   ] as const)('should show delete for %s only when it is a draft', (status, visible) => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     render(
       withLanguage(
         <OpportunityDetailView
@@ -195,7 +196,7 @@ describe('OpportunityDetailView resubmission', () => {
       const onSendToReview = vi.fn();
       const user = userEvent.setup();
 
-      localStorage.setItem('universe-lang', 'uk');
+      localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
       render(
         withLanguage(
           <OpportunityDetailView

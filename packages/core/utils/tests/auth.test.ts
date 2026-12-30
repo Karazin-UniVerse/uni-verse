@@ -1,27 +1,34 @@
 import assert from 'node:assert/strict';
-import test, { describe } from 'node:test';
+import test, { afterEach, describe } from 'node:test';
+import { STORAGE_KEYS } from '../../constants/storage.ts';
 import { isLoggedIn } from '../auth.ts';
 
+function stubLoggedInFlag(flag: string | null): void {
+  globalThis.localStorage = {
+    getItem: (key: string): string | null => (key === STORAGE_KEYS.IS_LOGGED_IN ? flag : null),
+  } as Storage;
+}
+
 describe('auth utilities', () => {
-  test('isLoggedIn returns false when storage is empty or missing credentials', () => {
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, 'localStorage');
+  });
+
+  test('isLoggedIn returns false when storage is unavailable or the flag is missing', () => {
     assert.strictEqual(isLoggedIn(), false);
 
-    const emptyStore = { getItem: () => null };
+    stubLoggedInFlag(null);
 
-    assert.strictEqual(isLoggedIn(emptyStore), false);
+    assert.strictEqual(isLoggedIn(), false);
   });
 
   test('isLoggedIn checks session correctly', () => {
-    const validStore = {
-      getItem: (key: string) => (key === 'isLoggedIn' ? 'true' : null),
-    };
+    stubLoggedInFlag('true');
 
-    assert.strictEqual(isLoggedIn(validStore), true);
+    assert.strictEqual(isLoggedIn(), true);
 
-    const invalidStore = {
-      getItem: (key: string) => (key === 'isLoggedIn' ? 'false' : null),
-    };
+    stubLoggedInFlag('false');
 
-    assert.strictEqual(isLoggedIn(invalidStore), false);
+    assert.strictEqual(isLoggedIn(), false);
   });
 });

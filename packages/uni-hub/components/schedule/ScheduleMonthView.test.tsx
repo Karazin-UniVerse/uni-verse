@@ -5,10 +5,11 @@ import { withLanguage } from '@uni-hub/utils/test-utils';
 import { addDays, startOfWeek } from './helpers';
 import { ScheduleMonthView } from './ScheduleMonthView';
 import type { ScheduleEvent, ScheduleMonthViewProps } from './ScheduleView.types';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('ScheduleMonthView', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
   });
 
   afterEach(() => {

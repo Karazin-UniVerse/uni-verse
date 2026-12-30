@@ -4,24 +4,23 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { GradeSimulatorTrigger } from './GradeSimulatorTrigger';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('GradeSimulatorTrigger component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     window.dispatchEvent(new Event('language-change'));
   });
 
   afterEach(() => {
-    localStorage.removeItem('universe-lang');
+    localStorage.removeItem(STORAGE_KEYS.LANG);
     window.dispatchEvent(new Event('language-change'));
   });
 
   it('should render simulator trigger button with localized text', () => {
     const handleOpen = vi.fn();
 
-    render(
-      withLanguage(<GradeSimulatorTrigger onOpen={handleOpen} />),
-    );
+    render(withLanguage(<GradeSimulatorTrigger onOpen={handleOpen} />));
 
     const button = screen.getByRole('button', { name: 'Симулятор балів (Що, якщо?)' });
 
@@ -30,14 +29,12 @@ describe('GradeSimulatorTrigger component', () => {
   });
 
   it('should render simulator trigger button with localized text in English when locale is en', () => {
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
     window.dispatchEvent(new Event('language-change'));
 
     const handleOpen = vi.fn();
 
-    render(
-      withLanguage(<GradeSimulatorTrigger onOpen={handleOpen} />),
-    );
+    render(withLanguage(<GradeSimulatorTrigger onOpen={handleOpen} />));
 
     const button = screen.getByRole('button', { name: 'Grade Simulator (What if?)' });
 
@@ -60,9 +57,7 @@ describe('GradeSimulatorTrigger component', () => {
     const handleOpen = vi.fn();
     const user = userEvent.setup();
 
-    render(
-      withLanguage(<GradeSimulatorTrigger onOpen={handleOpen} />),
-    );
+    render(withLanguage(<GradeSimulatorTrigger onOpen={handleOpen} />));
 
     const button = screen.getByRole('button', { name: 'Симулятор балів (Що, якщо?)' });
 
@@ -80,9 +75,7 @@ describe('GradeSimulatorTrigger component', () => {
   it('should render with correct variant and button attributes', () => {
     const handleOpen = vi.fn();
 
-    render(
-      withLanguage(<GradeSimulatorTrigger onOpen={handleOpen} />),
-    );
+    render(withLanguage(<GradeSimulatorTrigger onOpen={handleOpen} />));
 
     const button = screen.getByRole('button', { name: 'Симулятор балів (Що, якщо?)' });
 
@@ -99,8 +92,7 @@ describe('GradeSimulatorTrigger component', () => {
     const InteractiveWrapper: React.FC = () => {
       const [isOpen, setIsOpen] = React.useState(false);
 
-      return (
-        withLanguage(
+      return withLanguage(
         <>
           <GradeSimulatorTrigger onOpen={() => setIsOpen(true)} />
           {isOpen && (
@@ -108,8 +100,7 @@ describe('GradeSimulatorTrigger component', () => {
               <p>Simulator Content</p>
             </dialog>
           )}
-        </>
-      )
+        </>,
       );
     };
 

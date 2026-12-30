@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { FEATURE_STORAGE_KEYS } from '@core/constants/features';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { createOverrideStore } from '@core/utils/features';
 import { FeatureToggleProvider, useFeatures, useFeatureControls, DevFeaturePanel } from './index';
 import { setTestFeatureFlags, resetTestFeatureFlags } from '@uni-hub/utils/test-utils';
@@ -186,7 +186,7 @@ describe('FeatureToggleContext and Components', () => {
   describe('localStorage persistence and production safeguard', () => {
     it('should load feature overrides from localStorage when allowOverrides is true', () => {
       window.localStorage.setItem(
-        FEATURE_STORAGE_KEYS.OVERRIDES,
+        STORAGE_KEYS.FEATURE_OVERRIDES,
         JSON.stringify({ isOpportunitiesPlatformEnabled: true }),
       );
 
@@ -198,7 +198,7 @@ describe('FeatureToggleContext and Components', () => {
 
     it('should ignore localStorage overrides and block changes when allowOverrides is false (production safeguard)', () => {
       window.localStorage.setItem(
-        FEATURE_STORAGE_KEYS.OVERRIDES,
+        STORAGE_KEYS.FEATURE_OVERRIDES,
         JSON.stringify({ isOpportunitiesPlatformEnabled: true }),
       );
 
@@ -208,7 +208,7 @@ describe('FeatureToggleContext and Components', () => {
       expect(snapshot.isOpportunitiesPlatformEnabled).toBeUndefined();
 
       store.setOverride('isOpportunitiesPlatformEnabled', true);
-      expect(window.localStorage.getItem(FEATURE_STORAGE_KEYS.OVERRIDES)).toBe(
+      expect(window.localStorage.getItem(STORAGE_KEYS.FEATURE_OVERRIDES)).toBe(
         JSON.stringify({ isOpportunitiesPlatformEnabled: true }),
       );
       expect(store.getSnapshot().isOpportunitiesPlatformEnabled).toBeUndefined();
@@ -218,13 +218,13 @@ describe('FeatureToggleContext and Components', () => {
       const store = createOverrideStore({ allowOverrides: true });
 
       store.setOverride('isOpportunitiesPlatformEnabled', true);
-      expect(window.localStorage.getItem(FEATURE_STORAGE_KEYS.OVERRIDES)).toContain(
+      expect(window.localStorage.getItem(STORAGE_KEYS.FEATURE_OVERRIDES)).toContain(
         '"isOpportunitiesPlatformEnabled":true',
       );
       expect(store.getSnapshot().isOpportunitiesPlatformEnabled).toBe(true);
 
       store.reset();
-      expect(window.localStorage.getItem(FEATURE_STORAGE_KEYS.OVERRIDES)).toBeNull();
+      expect(window.localStorage.getItem(STORAGE_KEYS.FEATURE_OVERRIDES)).toBeNull();
       expect(store.getSnapshot().isOpportunitiesPlatformEnabled).toBeUndefined();
     });
   });

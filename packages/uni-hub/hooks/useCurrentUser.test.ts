@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { ROLE } from '@core/constants/roles';
-import { safeStorage } from '@uni-hub/services/api.storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import { clearUserSessionStorage, saveSessionUser } from '@uni-hub/services/api.session';
 import { useCurrentUser } from './useCurrentUser';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('useCurrentUser hook', () => {
   beforeEach(() => {
-    safeStorage.removeItem('sessionUser');
+    safeLocalStorage.removeItem(STORAGE_KEYS.SESSION_USER);
   });
 
   it('should return null userId and empty roles when no session user is stored', () => {
@@ -22,8 +23,8 @@ describe('useCurrentUser hook', () => {
   });
 
   it('should return user details (userId, roles, email, name) when valid sessionUser is stored', () => {
-    safeStorage.setItem(
-      'sessionUser',
+    safeLocalStorage.setItem(
+      STORAGE_KEYS.SESSION_USER,
       JSON.stringify({
         id: 'user-123',
         roles: [ROLE.ADMIN, ROLE.MOODLE_STUDENT],
@@ -44,8 +45,8 @@ describe('useCurrentUser hook', () => {
   });
 
   it('should handle non-array roles in sessionUser by defaulting to empty array', () => {
-    safeStorage.setItem(
-      'sessionUser',
+    safeLocalStorage.setItem(
+      STORAGE_KEYS.SESSION_USER,
       JSON.stringify({
         id: 'user-456',
         roles: 'not-an-array',
@@ -65,7 +66,7 @@ describe('useCurrentUser hook', () => {
   });
 
   it('should handle malformed sessionUser JSON safely', () => {
-    safeStorage.setItem('sessionUser', 'not-valid-json');
+    safeLocalStorage.setItem(STORAGE_KEYS.SESSION_USER, 'not-valid-json');
 
     const { result } = renderHook(() => useCurrentUser());
 

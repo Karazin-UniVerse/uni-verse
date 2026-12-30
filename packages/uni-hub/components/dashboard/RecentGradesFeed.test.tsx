@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { Assignment } from '@core/types/moodle';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { RecentGradesFeed } from './RecentGradesFeed';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const mockAssignments: Assignment[] = [
   {
@@ -69,17 +70,16 @@ const mockAssignments: Assignment[] = [
   },
 ];
 
-const renderRecentGradesFeed = (
-  props: React.ComponentProps<typeof RecentGradesFeed>,
-) => render(withLanguage(<RecentGradesFeed {...props} />));
+const renderRecentGradesFeed = (props: React.ComponentProps<typeof RecentGradesFeed>) =>
+  render(withLanguage(<RecentGradesFeed {...props} />));
 
 describe('RecentGradesFeed component', () => {
   beforeEach(() => {
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
   });
 
   afterEach(() => {
-    localStorage.removeItem('universe-lang');
+    localStorage.removeItem(STORAGE_KEYS.LANG);
   });
 
   it('should render recent grades feed with accessible heading and grade items', () => {

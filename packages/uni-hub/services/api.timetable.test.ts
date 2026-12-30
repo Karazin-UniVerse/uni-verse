@@ -18,7 +18,7 @@ describe('TimetableApi', () => {
   afterEach(() => {
     global.fetch = originalFetch;
     vi.resetModules();
-    vi.doUnmock('./api.storage');
+    vi.doUnmock('./api.config');
   });
 
   it.each([
@@ -455,13 +455,8 @@ describe('TimetableApi', () => {
 
   it('getIcsFeedUrl keeps relative API path on SSR without hardcoding localhost when no origin is available', async () => {
     vi.resetModules();
-    vi.doMock('./api.storage', () => ({
+    vi.doMock('./api.config', () => ({
       API_BASE_URL: '/api',
-      safeStorage: {
-        getItem: () => null,
-        setItem: () => false,
-        removeItem: () => false,
-      },
     }));
 
     const originalWindow = globalThis.window;
@@ -479,13 +474,8 @@ describe('TimetableApi', () => {
 
   it('getIcsFeedUrl preserves absolute API_BASE_URL without prepending window origin', async () => {
     vi.resetModules();
-    vi.doMock('./api.storage', () => ({
+    vi.doMock('./api.config', () => ({
       API_BASE_URL: 'https://api.karazin.ua/',
-      safeStorage: {
-        getItem: () => null,
-        setItem: () => false,
-        removeItem: () => false,
-      },
     }));
 
     const { timetableApi: absoluteTimetableApi } = await import('./api.timetable');

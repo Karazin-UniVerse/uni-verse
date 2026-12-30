@@ -28,7 +28,7 @@ UniVerse is a full-stack monorepo powering **UniHub** — the student portal uni
 
 ## ⚡ Quickstart
 
-**Prerequisites:** `Node.js` 22 or 24 (LTS) · `pnpm` 10 (`corepack enable && corepack prepare pnpm@10.0.0 --activate`) · `Git` 2.40+ · `PostgreSQL` 16+ _(local backend only)_ · `Python` 3.11+ & `Grip` 0.5.0 _(required to push; see [docs/grip.md](docs/grip.md))_.
+**Prerequisites:** `Node.js` 22 or 24 (LTS) · `pnpm` 10 (`corepack enable && corepack prepare pnpm@10.0.0 --activate`) · `Git` 2.40+ · `PostgreSQL` 16+ _(local backend only)_.
 
 ### Interactive Setup (Recommended)
 
@@ -131,7 +131,7 @@ pnpm --filter @universe/backend test:cov
 pnpm lhci
 pnpm knip
 
-# Grip pre-push enrollment & status (docs/grip.md)
+# Grip pre-push enrollment & status (paused, see docs/grip.md)
 pnpm grip:setup
 pnpm grip:status
 
@@ -151,7 +151,7 @@ pnpm test:skills
 pnpm test:deploy
 ```
 
-To revoke your Grip session and remove the shared enrollment for **all** local UniVerse checkouts and worktrees (later pushes require `pnpm grip:setup` again):
+To revoke your Grip session and remove the shared enrollment for **all** local UniVerse checkouts and worktrees:
 
 ```bash
 pnpm grip:remove
@@ -164,7 +164,7 @@ pnpm grip:remove
 ## 🔄 Workflow
 
 - **Branches & PRs:** Working PRs target `develop` (never `main`); for stacked PRs (`gh stack`), the first PR targets `develop` and each later PR targets the branch below it. Use Conventional Commits, include the ticket code in the title (e.g. `RS-258: ...`), link the Notion task, and attach visual evidence for UI changes.
-- **Git Hooks:** Husky runs Oxlint, Stylelint, Prettier, and syncs `GEMINI.md` / `.claude/skills/` on commit; pushing runs the mandatory [Grip pre-push quiz](docs/grip.md) (`pnpm grip:setup`).
+- **Git Hooks:** Husky runs Oxlint, Stylelint, Prettier, and syncs `GEMINI.md` / `.claude/skills/` on commit. The [Grip pre-push quiz](docs/grip.md) is paused during prototype development.
 - **CI & Quality Gates:** GitHub Actions runs CI, CodeQL, SonarCloud, Code Freeze checks, and VPS deployments. Quality bars live in [CONSTRAINTS.md](CONSTRAINTS.md).
 - **Engineering Rules & Skills:** Canonical rules live in [AGENTS.md](AGENTS.md) and `docs/ai/`; shared skills live in `.agents/skills/`.
 
@@ -179,7 +179,7 @@ pnpm grip:remove
 | [CONSTRAINTS.md](CONSTRAINTS.md)           | Enforced repository quality bars and security constraints     |
 | [docs/ai/workflow.md](docs/ai/workflow.md) | Git workflow, stacked PRs, PR metadata & pre-commit checklist |
 | [docs/deployment.md](docs/deployment.md)   | VPS deployment & GitHub Actions setup                         |
-| [docs/grip.md](docs/grip.md)               | Mandatory Grip interactive pre-push quiz setup                |
+| [docs/grip.md](docs/grip.md)               | Grip interactive pre-push quiz (paused during the prototype)  |
 | [docs/graphify.md](docs/graphify.md)       | Local codebase structural knowledge graphs                    |
 | [docs/knip.md](docs/knip.md)               | Unused-code and dependency auditing                           |
 | [docs/context7.md](docs/context7.md)       | Context7 MCP setup for library documentation                  |

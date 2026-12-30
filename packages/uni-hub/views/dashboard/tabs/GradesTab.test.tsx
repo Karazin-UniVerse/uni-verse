@@ -6,6 +6,7 @@ import { withLanguage } from '@uni-hub/utils/test-utils';
 import type { Grade } from '@core/types/moodle';
 import { mockFallbackGrades } from '../constants';
 import { GradesTab } from './GradesTab';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 vi.mock('recharts', async (importOriginal) => {
   const original = await importOriginal<typeof import('recharts')>();
@@ -68,7 +69,7 @@ describe('GradesTab component', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     window.dispatchEvent(new Event('language-change'));
   });
 
@@ -80,9 +81,7 @@ describe('GradesTab component', () => {
   it('should render grades header, subtitle, and table columns', () => {
     const handleOpenSimulator = vi.fn();
 
-    render(
-      withLanguage(<GradesTab grades={mockGrades} onOpenSimulator={handleOpenSimulator} />),
-    );
+    render(withLanguage(<GradesTab grades={mockGrades} onOpenSimulator={handleOpenSimulator} />));
 
     const subtitle = screen.getByText('Електронна залікова книжка та симулятор оцінок');
     const triggerBtn = screen.getByRole('button', { name: 'Симулятор балів (Що, якщо?)' });
@@ -119,9 +118,7 @@ describe('GradesTab component', () => {
       },
     ];
 
-    render(
-      withLanguage(<GradesTab grades={mixedGrades} onOpenSimulator={vi.fn()} />),
-    );
+    render(withLanguage(<GradesTab grades={mixedGrades} onOpenSimulator={vi.fn()} />));
 
     const table = screen.getByRole('table');
 
@@ -154,9 +151,7 @@ describe('GradesTab component', () => {
   });
 
   it('should fall back to mock fallback grades when grades array is empty', () => {
-    const { rerender } = render(
-      withLanguage(<GradesTab grades={[]} onOpenSimulator={vi.fn()} />),
-    );
+    const { rerender } = render(withLanguage(<GradesTab grades={[]} onOpenSimulator={vi.fn()} />));
     const table = screen.getByRole('table');
 
     mockFallbackGrades.forEach((fallbackItem) => {
@@ -168,7 +163,8 @@ describe('GradesTab component', () => {
     expect(fallbackRows).toHaveLength(mockFallbackGrades.length + 1);
 
     rerender(
-      withLanguage(<GradesTab
+      withLanguage(
+        <GradesTab
           grades={[
             {
               courseName: 'Недійсний курс 1',
@@ -181,7 +177,8 @@ describe('GradesTab component', () => {
             },
           ]}
           onOpenSimulator={vi.fn()}
-        />),
+        />,
+      ),
     );
 
     const updatedTable = screen.getByRole('table');
@@ -197,9 +194,7 @@ describe('GradesTab component', () => {
     const handleOpenSimulator = vi.fn();
     const user = userEvent.setup();
 
-    render(
-      withLanguage(<GradesTab grades={mockGrades} onOpenSimulator={handleOpenSimulator} />),
-    );
+    render(withLanguage(<GradesTab grades={mockGrades} onOpenSimulator={handleOpenSimulator} />));
 
     const triggerBtn = screen.getByRole('button', { name: 'Симулятор балів (Що, якщо?)' });
 
@@ -224,9 +219,7 @@ describe('GradesTab component', () => {
       },
     ];
 
-    render(
-      withLanguage(<GradesTab grades={gradesWithoutName} onOpenSimulator={vi.fn()} />),
-    );
+    render(withLanguage(<GradesTab grades={gradesWithoutName} onOpenSimulator={vi.fn()} />));
 
     const table = screen.getByRole('table');
 
@@ -234,12 +227,10 @@ describe('GradesTab component', () => {
   });
 
   it('should localize table headers and subtitle in English when language is set to English', () => {
-    localStorage.setItem('universe-lang', 'en');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
     window.dispatchEvent(new Event('language-change'));
 
-    render(
-      withLanguage(<GradesTab grades={mockGrades} onOpenSimulator={vi.fn()} />),
-    );
+    render(withLanguage(<GradesTab grades={mockGrades} onOpenSimulator={vi.fn()} />));
 
     const table = screen.getByRole('table');
 

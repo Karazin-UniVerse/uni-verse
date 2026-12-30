@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { ScheduleToolbar } from './ScheduleToolbar';
 import type { ScheduleToolbarProps } from './ScheduleView.types';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('ScheduleToolbar', () => {
   const defaultProps: ScheduleToolbarProps = {
@@ -18,11 +19,12 @@ describe('ScheduleToolbar', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     window.dispatchEvent(new Event('language-change'));
   });
 
   afterEach(() => {
+    localStorage.removeItem(STORAGE_KEYS.LANG);
     localStorage.clear();
     vi.restoreAllMocks();
     window.dispatchEvent(new Event('language-change'));

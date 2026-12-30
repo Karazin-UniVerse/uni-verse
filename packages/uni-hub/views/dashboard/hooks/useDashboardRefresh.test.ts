@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useDashboardRefresh } from './useDashboardRefresh';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const mockToastSuccess = vi.fn();
 const mockToastError = vi.fn();
@@ -52,7 +53,7 @@ describe('useDashboardRefresh', () => {
     expect(mockToastSuccess).toHaveBeenCalledWith('dashboard.syncSuccess');
     expect(result.current.manualSyncTime).toBeGreaterThan(0);
     expect(result.current.isRefreshing).toBe(false);
-    expect(localStorage.getItem('universe_last_sync_time')).toBe(
+    expect(localStorage.getItem(STORAGE_KEYS.LAST_SYNC_TIME)).toBe(
       String(result.current.manualSyncTime),
     );
   });

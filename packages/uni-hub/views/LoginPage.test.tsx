@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { createAppProvidersWrapper, setTestFeatureFlags } from '@uni-hub/utils/test-utils';
 import LoginPage from './LoginPage';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const mockPush = vi.fn();
 const mockAuthApi = vi.hoisted(() => ({
@@ -71,7 +72,7 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
   afterEach(() => {
     delete process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
     delete (window as unknown as { google?: unknown }).google;
-    window.localStorage.setItem('universe-lang', 'uk');
+    window.localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
     act(() => {
       window.dispatchEvent(new Event('language-change'));
     });
@@ -100,11 +101,11 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     await user.click(screen.getByTestId('google-btn'));
 
     await waitFor(() => {
-      expect(window.localStorage.getItem('isLoggedIn')).toBe('true');
+      expect(window.localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN)).toBe('true');
     });
 
-    expect(window.localStorage.getItem('isMoodleLinked')).toBe('false');
-    expect(window.localStorage.getItem('username')).toBe('Test Student');
+    expect(window.localStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED)).toBe('false');
+    expect(window.localStorage.getItem(STORAGE_KEYS.USER_NAME)).toBe('Test Student');
     expect(mockPush).toHaveBeenCalledWith('/');
     expect(screen.getByText('Вхід виконано успішно')).toBeInTheDocument();
   });
@@ -129,11 +130,13 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     await user.click(screen.getByTestId('google-btn'));
 
     await waitFor(() => {
-      expect(window.localStorage.getItem('isLoggedIn')).toBe('true');
+      expect(window.localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN)).toBe('true');
     });
 
-    expect(window.localStorage.getItem('username')).toBe('nameless.student');
-    expect(window.localStorage.getItem('userEmail')).toBe('nameless.student@karazin.ua');
+    expect(window.localStorage.getItem(STORAGE_KEYS.USER_NAME)).toBe('nameless.student');
+    expect(window.localStorage.getItem(STORAGE_KEYS.USER_EMAIL)).toBe(
+      'nameless.student@karazin.ua',
+    );
   });
 
   it('should not set isLoggedIn and not redirect to / when isMoodleIntegrationEnabled is true and account is unlinked', async () => {
@@ -150,10 +153,10 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     await user.click(screen.getByTestId('google-btn'));
 
     await waitFor(() => {
-      expect(window.localStorage.getItem('isMoodleLinked')).toBe('false');
+      expect(window.localStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED)).toBe('false');
     });
 
-    expect(window.localStorage.getItem('isLoggedIn')).toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN)).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /прив’язати moodle/i })).toBeInTheDocument();
   });
@@ -171,7 +174,7 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
       expect(screen.getAllByText('Помилка сервера Google').length).toBeGreaterThanOrEqual(1);
     });
 
-    expect(window.localStorage.getItem('isLoggedIn')).toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN)).toBeNull();
     expect(mockPush).not.toHaveBeenCalled();
   });
 
@@ -222,11 +225,11 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     await user.click(screen.getByTestId('google-btn'));
 
     await waitFor(() => {
-      expect(window.localStorage.getItem('isLoggedIn')).toBe('true');
+      expect(window.localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN)).toBe('true');
     });
 
-    expect(window.localStorage.getItem('isMoodleLinked')).toBe('true');
-    expect(window.localStorage.getItem('username')).toBe('Test Student');
+    expect(window.localStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED)).toBe('true');
+    expect(window.localStorage.getItem(STORAGE_KEYS.USER_NAME)).toBe('Test Student');
     expect(mockPush).toHaveBeenCalledWith('/');
     expect(screen.getByText('Вхід виконано успішно')).toBeInTheDocument();
   });
@@ -255,11 +258,11 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
     await user.click(screen.getByRole('button', { name: /прив’язати moodle/i }));
 
     await waitFor(() => {
-      expect(window.localStorage.getItem('isLoggedIn')).toBe('true');
+      expect(window.localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN)).toBe('true');
     });
 
-    expect(window.localStorage.getItem('isMoodleLinked')).toBe('true');
-    expect(window.localStorage.getItem('username')).toBe('Test Student');
+    expect(window.localStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED)).toBe('true');
+    expect(window.localStorage.getItem(STORAGE_KEYS.USER_NAME)).toBe('Test Student');
     expect(mockPush).toHaveBeenCalledWith('/');
   });
 
@@ -282,9 +285,9 @@ describe('LoginPage Google SSO Moodle integration bypass and authentication', ()
 
     await user.click(screen.getByRole('button', { name: /пропустити/i }));
 
-    expect(window.localStorage.getItem('isLoggedIn')).toBe('true');
-    expect(window.localStorage.getItem('isMoodleLinked')).toBe('false');
-    expect(window.localStorage.getItem('username')).toBe('Test Student');
+    expect(window.localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN)).toBe('true');
+    expect(window.localStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED)).toBe('false');
+    expect(window.localStorage.getItem(STORAGE_KEYS.USER_NAME)).toBe('Test Student');
     expect(mockPush).toHaveBeenCalledWith('/');
     expect(screen.getByText('Вхід виконано успішно')).toBeInTheDocument();
   });

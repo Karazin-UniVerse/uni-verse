@@ -19,7 +19,7 @@ describe('API_BASE_URL', () => {
     process.env.NEXT_PUBLIC_API_URL = 'https://api.universemvp.tech';
     vi.doMock('@uni-hub/utils/browser', () => ({ isBrowser: true }));
 
-    const { API_BASE_URL } = await import('./api.storage');
+    const { API_BASE_URL } = await import('./api.config');
 
     expect(API_BASE_URL).toBe('/api');
   });
@@ -29,7 +29,7 @@ describe('API_BASE_URL', () => {
     process.env.NEXT_PUBLIC_API_URL = 'https://api.universemvp.tech/';
     vi.doMock('@uni-hub/utils/browser', () => ({ isBrowser: false }));
 
-    const configuredModule = await import('./api.storage');
+    const configuredModule = await import('./api.config');
 
     expect(configuredModule.API_BASE_URL).toBe('https://api.universemvp.tech');
 
@@ -37,7 +37,7 @@ describe('API_BASE_URL', () => {
     delete process.env.NEXT_PUBLIC_API_URL;
     vi.doMock('@uni-hub/utils/browser', () => ({ isBrowser: false }));
 
-    const fallbackModule = await import('./api.storage');
+    const fallbackModule = await import('./api.config');
 
     expect(fallbackModule.API_BASE_URL).toBe('http://localhost:3001');
   });

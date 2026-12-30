@@ -5,6 +5,7 @@ import { withLanguage } from '@uni-hub/utils/test-utils';
 import { ScheduleWeekView } from './ScheduleWeekView';
 import { useScheduleToday } from './useScheduleToday';
 import type { ScheduleEvent, ScheduleWeekViewProps } from './ScheduleView.types';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 vi.mock('./useScheduleToday', () => ({
   useScheduleToday: vi.fn(),
@@ -12,6 +13,7 @@ vi.mock('./useScheduleToday', () => ({
 
 describe('ScheduleWeekView', () => {
   beforeEach(() => {
+    localStorage.setItem(STORAGE_KEYS.LANG, 'en');
     localStorage.setItem('universe-lang', 'en');
     vi.mocked(useScheduleToday).mockReturnValue(new Date(2026, 4, 13));
   });

@@ -337,52 +337,54 @@ async function main() {
       }
     }
 
-    // 7. Check Grip Gateway enrollment
-    try {
-      const { loadSettings } = await import('./grip/settings.mjs');
-      const gripSettings = await loadSettings().catch(() => null);
-      const isRetired = Boolean(
-        gripSettings?.gatewayOrigin && isRetiredGripGateway(gripSettings.gatewayOrigin),
-      );
-      const needsEnrollment = !gripSettings || isRetired;
+    // 7. Check Grip Gateway enrollment (only while the pre-push hook is enabled, see docs/grip.md)
+    if (existsSync(new URL('../.husky/pre-push', import.meta.url))) {
+      try {
+        const { loadSettings } = await import('./grip/settings.mjs');
+        const gripSettings = await loadSettings().catch(() => null);
+        const isRetired = Boolean(
+          gripSettings?.gatewayOrigin && isRetiredGripGateway(gripSettings.gatewayOrigin),
+        );
+        const needsEnrollment = !gripSettings || isRetired;
 
-      if (needsEnrollment) {
-        console.log(`\n${c.bold}7. Grip Gateway Pre-Push Check:${c.reset}`);
+        if (needsEnrollment) {
+          console.log(`\n${c.bold}7. Grip Gateway Pre-Push Check:${c.reset}`);
 
-        if (isRetired) {
-          console.log(
-            `   ${c.yellow}Your current enrollment points to a retired gateway (${gripSettings.gatewayOrigin}).${c.reset}`,
+          if (isRetired) {
+            console.log(
+              `   ${c.yellow}Your current enrollment points to a retired gateway (${gripSettings.gatewayOrigin}).${c.reset}`,
+            );
+          } else {
+            console.log(
+              `   ${c.dim}Grip pre-push check is mandatory for pushing code to GitHub.${c.reset}`,
+            );
+          }
+
+          const gripAnswer = await rl.question(
+            `   ${c.bold}${isRetired ? 'Re-enroll now' : 'Enroll now'} with 'pnpm grip:setup'?${c.reset} (Y/n): `,
           );
+
+          if (gripAnswer.trim().toLowerCase() !== 'n') {
+            rl.close();
+
+            try {
+              await runCommand('pnpm', ['grip:setup']);
+            } catch {
+              console.log(
+                `${c.yellow}⚠ Notice: Grip enrollment was not completed. You can run 'pnpm grip:setup' at any time.${c.reset}`,
+              );
+            } finally {
+              rl = createInterface({ input, output });
+            }
+          }
         } else {
           console.log(
-            `   ${c.dim}Grip pre-push check is mandatory for pushing code to GitHub.${c.reset}`,
+            `\n${c.green}✔ Grip Gateway: Enrolled (${gripSettings.gatewayOrigin})${c.reset}`,
           );
         }
-
-        const gripAnswer = await rl.question(
-          `   ${c.bold}${isRetired ? 'Re-enroll now' : 'Enroll now'} with 'pnpm grip:setup'?${c.reset} (Y/n): `,
-        );
-
-        if (gripAnswer.trim().toLowerCase() !== 'n') {
-          rl.close();
-
-          try {
-            await runCommand('pnpm', ['grip:setup']);
-          } catch {
-            console.log(
-              `${c.yellow}⚠ Notice: Grip enrollment was not completed. You can run 'pnpm grip:setup' at any time.${c.reset}`,
-            );
-          } finally {
-            rl = createInterface({ input, output });
-          }
-        }
-      } else {
-        console.log(
-          `\n${c.green}✔ Grip Gateway: Enrolled (${gripSettings.gatewayOrigin})${c.reset}`,
-        );
+      } catch {
+        // Ignored if grip scripts are not available
       }
-    } catch {
-      // Ignored if grip scripts are not available
     }
 
     // 8. Auth notice & Launch prompt
