@@ -19,11 +19,14 @@ playwright-cli state-save my-auth-state.json
 ### Restore Storage State
 
 ```bash
+# Open first: state-load needs a running browser
+playwright-cli open
+
 # Load storage state from file
 playwright-cli state-load my-auth-state.json
 
-# Reload page to apply cookies
-playwright-cli open https://example.com
+# Navigate with goto: another open would start a clean browser
+playwright-cli goto https://example.com
 ```
 
 ### Storage State File Format
