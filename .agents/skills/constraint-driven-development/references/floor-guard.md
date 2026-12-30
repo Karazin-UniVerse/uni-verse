@@ -102,7 +102,7 @@ const isConstraints = (f) => /CONSTRAINTS\.md$/.test(f);
 const isDoc = (f) => /\.(md|markdown|txt)$/i.test(f);
 
 // 1. Silenced checker — extend this list for your ecosystem.
-const SUPPRESSIONS = /@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore|# *noqa|# *type: *ignore|istanbul ignore|nosemgrep|gitleaks:allow|Stryker disable/;
+const SUPPRESSIONS = /oxlint-disable|stylelint-disable|@ts-expect-error|@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore|# *noqa|# *type: *ignore|istanbul ignore|nosemgrep|gitleaks:allow|Stryker disable/;
 // 4. Unfinished work.
 const STUBS = /throw new (Error|NotImplemented).*[Nn]ot implemented|catch\s*\(\w*\)\s*\{\s*\}|catch\s*\{\s*\}|\bTODO\b|\bpass\s*# *stub/;
 // 2. A test made easier (added skips).
@@ -158,10 +158,11 @@ const MAX_BEFORE = /(<=|<|≤|at most|maximum|\bmax\b|no more than|under|below|n
 const MIN_AFTER = /^\s*\S*\s*(?:\|\s*)?(or more|or higher|must not fall|must not drop)/;
 const MAX_AFTER = /^\s*\S*\s*(?:\|\s*)?(or less|or lower|must not grow|must not exceed)/;
 const SEVERITY_LEVELS = { blocking: 3, error: 3, mandatory: 3, warn: 2, warning: 2, advisory: 1, info: 1, optional: 1 };
-const getSeverity = (t) => {
-  const m = t.match(/\b(blocking|mandatory|error|warn(?:ing)?|advisory|info|optional)\b/i);
-  return m ? SEVERITY_LEVELS[m[1].toLowerCase()] : null;
-};
+// Every severity word of a rule, last first: the severity column comes last, and the rule's own
+// text may say "error" or "warning" too.
+const getSeverities = (t) =>
+  [...t.matchAll(/\b(blocking|mandatory|error|warn(?:ing)?|advisory|info|optional)\b/gi)]
+    .map((m) => SEVERITY_LEVELS[m[1].toLowerCase()]).reverse();
 const thresholds = (t) => {
   const out = [], re = /\d+(?:\.\d+)?/g;
   let m;
@@ -197,8 +198,8 @@ for (const r of removedRules) {
     });
   }
   if (!verdict) {
-    const wasSev = getSeverity(r.text), nowSev = getSeverity(a.text);
-    if (wasSev !== null && nowSev !== null && nowSev < wasSev) verdict = 'severity-dropped';
+    const nowSev = getSeverities(a.text);
+    if (getSeverities(r.text).some((was, i) => nowSev[i] < was)) verdict = 'severity-dropped';
   }
   if (verdict) flag(verdict, `${atBase(r)} -> ${at(a)}`);
 }
