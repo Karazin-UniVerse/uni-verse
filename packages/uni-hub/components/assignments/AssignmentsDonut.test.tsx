@@ -4,6 +4,7 @@ import * as una from '@una';
 import type { Assignment, Grade } from '@core/types/moodle';
 import { withLanguage } from '@uni-hub/utils/test-utils';
 import { AssignmentsDonut } from './AssignmentsDonut';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('AssignmentsDonut', () => {
   const FIXED_NOW = 1700000000;
@@ -246,7 +247,7 @@ describe('AssignmentsDonut', () => {
   });
 
   it('should render localized titles and segment names in English when English locale is active', () => {
-    window.localStorage.setItem('universe-lang', 'en');
+    window.localStorage.setItem(STORAGE_KEYS.LANG, 'en');
 
     const assignments: Assignment[] = [
       {

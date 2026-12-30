@@ -2,6 +2,7 @@ import { act, renderHook, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppProvidersWrapper, createTestQueryClient } from '@uni-hub/utils/test-utils';
 import { useWithdrawApplication } from './useWithdrawApplication';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const { withdrawApplication } = vi.hoisted(() => ({ withdrawApplication: vi.fn() }));
 
@@ -12,7 +13,7 @@ vi.mock('@uni-hub/services/api.opportunities', () => ({
 describe('useWithdrawApplication', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   it('should show a localized toast when the withdrawal limit is reached', async () => {

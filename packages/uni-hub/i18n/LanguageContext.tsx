@@ -10,10 +10,10 @@ import React, {
 } from 'react';
 import { TRANSLATIONS, type AppLanguage, type TranslationKey, getLocaleTag } from './translations';
 import { noop } from '@core/utils/fn';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 
 export { LOCALE_TAGS, getLocaleTag } from './translations';
-
-const STORAGE_KEY = 'universe-lang';
 
 export type FormatMessage = (
   key: TranslationKey,
@@ -55,18 +55,12 @@ const getLanguageSnapshot = (): AppLanguage => {
     return inMemoryLanguage;
   }
 
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
+  const stored = safeLocalStorage.getItem(STORAGE_KEYS.LANG);
 
-    if (stored === 'uk' || stored === 'en') {
-      inMemoryLanguage = stored;
+  if (stored === 'uk' || stored === 'en') {
+    inMemoryLanguage = stored;
 
-      return stored;
-    }
-  } catch {
-    isStorageAvailable = false;
-
-    return inMemoryLanguage;
+    return stored;
   }
 
   return inMemoryLanguage;
@@ -92,13 +86,7 @@ export const LanguageProvider: React.FC<Readonly<{ children: React.ReactNode }>>
   const setLanguage = useCallback((next: AppLanguage) => {
     if (typeof window !== 'undefined') {
       inMemoryLanguage = next;
-
-      try {
-        localStorage.setItem(STORAGE_KEY, next);
-        isStorageAvailable = true;
-      } catch {
-        isStorageAvailable = false;
-      }
+      isStorageAvailable = safeLocalStorage.setItem(STORAGE_KEYS.LANG, next);
 
       window.dispatchEvent(new Event('language-change'));
     }

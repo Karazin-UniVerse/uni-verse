@@ -3,8 +3,8 @@ import { render, screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ThemeProvider, useTheme } from './ThemeContext';
 import { THEME_COLOR_SCHEME } from '@core/constants/themes';
-
-const STORAGE_KEY = 'universe-theme';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 
 const ThemeConsumer = () => {
   const { theme, setTheme } = useTheme();
@@ -105,7 +105,7 @@ describe('ThemeContext', () => {
   });
 
   it('should load initial theme from localStorage if valid theme stored', () => {
-    window.localStorage.setItem(STORAGE_KEY, 'dark');
+    window.localStorage.setItem(STORAGE_KEYS.THEME, 'dark');
 
     render(
       <ThemeProvider>
@@ -130,7 +130,7 @@ describe('ThemeContext', () => {
     await user.click(screen.getByRole('button', { name: 'Set Crimson Sky' }));
 
     expect(screen.getByTestId('theme-value')).toHaveTextContent('crimsonSky');
-    expect(window.localStorage.getItem(STORAGE_KEY)).toBe('crimsonSky');
+    expect(window.localStorage.getItem(STORAGE_KEYS.THEME)).toBe('crimsonSky');
     expect(document.documentElement.dataset.theme).toBe('crimsonSky');
     expect(document.documentElement.dataset.colorScheme).toBe('light');
   });
@@ -147,13 +147,13 @@ describe('ThemeContext', () => {
     await user.click(screen.getByRole('button', { name: 'Set Notion Dark' }));
 
     expect(screen.getByTestId('theme-value')).toHaveTextContent('notionDark');
-    expect(window.localStorage.getItem(STORAGE_KEY)).toBe('notionDark');
+    expect(window.localStorage.getItem(STORAGE_KEYS.THEME)).toBe('notionDark');
     expect(document.documentElement.dataset.theme).toBe('notionDark');
     expect(document.documentElement.dataset.colorScheme).toBe('dark');
   });
 
   it("should fallback to 'karazinClassic' if stored theme is invalid", () => {
-    window.localStorage.setItem(STORAGE_KEY, 'nonexistent-theme');
+    window.localStorage.setItem(STORAGE_KEYS.THEME, 'nonexistent-theme');
 
     render(
       <ThemeProvider>
@@ -181,7 +181,7 @@ describe('ThemeContext', () => {
     await user.click(screen.getByRole('button', { name: 'Set Cyberpunk' }));
 
     expect(screen.getByTestId('theme-value')).toHaveTextContent('cyberpunk');
-    expect(window.localStorage.getItem(STORAGE_KEY)).toBe('cyberpunk');
+    expect(window.localStorage.getItem(STORAGE_KEYS.THEME)).toBe('cyberpunk');
     expect(document.documentElement.dataset.theme).toBe('cyberpunk');
     expect(document.documentElement.dataset.colorScheme).toBe('dark');
     expect(themeChangeListener).toHaveBeenCalledTimes(1);
@@ -189,7 +189,7 @@ describe('ThemeContext', () => {
     await user.click(screen.getByRole('button', { name: 'Set Light' }));
 
     expect(screen.getByTestId('theme-value')).toHaveTextContent('light');
-    expect(window.localStorage.getItem(STORAGE_KEY)).toBe('light');
+    expect(window.localStorage.getItem(STORAGE_KEYS.THEME)).toBe('light');
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(document.documentElement.dataset.colorScheme).toBe('light');
     expect(themeChangeListener).toHaveBeenCalledTimes(2);
@@ -207,10 +207,10 @@ describe('ThemeContext', () => {
     expect(screen.getByTestId('theme-value')).toHaveTextContent('karazinClassic');
 
     act(() => {
-      window.localStorage.setItem(STORAGE_KEY, 'universeSpace');
+      window.localStorage.setItem(STORAGE_KEYS.THEME, 'universeSpace');
       window.dispatchEvent(
         new StorageEvent('storage', {
-          key: STORAGE_KEY,
+          key: STORAGE_KEYS.THEME,
           newValue: 'universeSpace',
         }),
       );
@@ -221,7 +221,7 @@ describe('ThemeContext', () => {
     expect(document.documentElement.dataset.colorScheme).toBe('dark');
 
     act(() => {
-      window.localStorage.setItem(STORAGE_KEY, 'karazinClassic');
+      window.localStorage.setItem(STORAGE_KEYS.THEME, 'karazinClassic');
       window.dispatchEvent(new Event('theme-change'));
     });
 
@@ -230,7 +230,7 @@ describe('ThemeContext', () => {
     expect(document.documentElement.dataset.colorScheme).toBe('light');
 
     act(() => {
-      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(STORAGE_KEYS.THEME);
       window.dispatchEvent(new Event('theme-change'));
     });
 
@@ -292,7 +292,7 @@ it('should follow OS preference changes only while no theme is saved', () => {
 
   // The user saves a valid theme: it must win over later OS changes
   act(() => {
-    window.localStorage.setItem(STORAGE_KEY, 'karazinClassic');
+    window.localStorage.setItem(STORAGE_KEYS.THEME, 'karazinClassic');
     window.dispatchEvent(new Event('theme-change'));
   });
 
@@ -304,4 +304,92 @@ it('should follow OS preference changes only while no theme is saved', () => {
   });
 
   expect(screen.getByTestId('theme-value')).toHaveTextContent('karazinClassic');
+});
+
+it('should keep a selected theme in memory when storage write fails', async () => {
+  const localStorageSpy = vi.spyOn(globalThis, 'localStorage', 'get').mockImplementation(() => {
+    throw new DOMException('Quota exceeded', 'QuotaExceededError');
+  });
+  const user = userEvent.setup();
+
+  render(
+    <ThemeProvider>
+      <ThemeConsumer />
+    </ThemeProvider>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Set Cyberpunk' }));
+
+  expect(screen.getByTestId('theme-value')).toHaveTextContent('cyberpunk');
+  localStorageSpy.mockRestore();
+});
+
+it('should accept an external theme update after an earlier write failed', async () => {
+  const localStorageSpy = vi.spyOn(globalThis, 'localStorage', 'get').mockImplementation(() => {
+    throw new DOMException('Quota exceeded', 'QuotaExceededError');
+  });
+  const user = userEvent.setup();
+
+  render(
+    <ThemeProvider>
+      <ThemeConsumer />
+    </ThemeProvider>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Set Cyberpunk' }));
+  localStorageSpy.mockRestore();
+  window.localStorage.setItem(STORAGE_KEYS.THEME, 'light');
+
+  act(() => {
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: STORAGE_KEYS.THEME,
+        newValue: 'light',
+      }),
+    );
+  });
+
+  expect(screen.getByTestId('theme-value')).toHaveTextContent('light');
+});
+
+it('should keep the unsaved theme when storage is readable but writes fail', async () => {
+  window.localStorage.setItem(STORAGE_KEYS.THEME, 'light');
+  vi.spyOn(safeLocalStorage, 'setItem').mockReturnValue(false);
+  const user = userEvent.setup();
+
+  render(
+    <ThemeProvider>
+      <ThemeConsumer />
+    </ThemeProvider>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Set Cyberpunk' }));
+
+  expect(screen.getByTestId('theme-value')).toHaveTextContent('cyberpunk');
+});
+
+it('should clear the unsaved theme when another tab clears localStorage', async () => {
+  vi.spyOn(safeLocalStorage, 'setItem').mockReturnValue(false);
+  const user = userEvent.setup();
+
+  render(
+    <ThemeProvider>
+      <ThemeConsumer />
+    </ThemeProvider>,
+  );
+
+  await user.click(screen.getByRole('button', { name: 'Set Cyberpunk' }));
+  window.localStorage.clear();
+
+  act(() => {
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: null,
+        newValue: null,
+      }),
+    );
+  });
+
+  expect(window.localStorage.getItem(STORAGE_KEYS.THEME)).toBeNull();
+  expect(screen.getByTestId('theme-value')).not.toHaveTextContent('cyberpunk');
 });

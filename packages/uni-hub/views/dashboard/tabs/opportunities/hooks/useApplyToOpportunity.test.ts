@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppProvidersWrapper } from '@uni-hub/utils/test-utils';
 import { buildOpportunity } from '../test-utils';
 import { useApplyToOpportunity } from './useApplyToOpportunity';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const { apply } = vi.hoisted(() => ({ apply: vi.fn() }));
 
@@ -14,7 +15,7 @@ vi.mock('@uni-hub/services/api.opportunities', () => ({
 describe('useApplyToOpportunity alternative contact', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorage.setItem('universe-lang', 'uk');
+    localStorage.setItem(STORAGE_KEYS.LANG, 'uk');
   });
 
   const renderApplicationHook = (): RenderHookResult<

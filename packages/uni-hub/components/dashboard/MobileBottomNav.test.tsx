@@ -2,15 +2,12 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {
-  withFeatureToggles,
-  withLanguage,
-  setTestFeatureFlags,
-} from '@uni-hub/utils/test-utils';
+import { withFeatureToggles, withLanguage, setTestFeatureFlags } from '@uni-hub/utils/test-utils';
 import { NAV_KEY } from '@uni-hub/views/dashboard/constants';
 import * as soundEffects from '@uni-hub/utils/soundEffects';
 import styles from './MobileBottomNav.module.scss';
 import { MobileBottomNav } from './MobileBottomNav';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 const renderMobileBottomNav = (
   props: Partial<React.ComponentProps<typeof MobileBottomNav>> = {},
@@ -21,9 +18,7 @@ const renderMobileBottomNav = (
     soundEnabled: true,
   };
 
-  return render(
-    withFeatureToggles(withLanguage(<MobileBottomNav {...defaultProps} {...props} />)),
-  );
+  return render(withFeatureToggles(withLanguage(<MobileBottomNav {...defaultProps} {...props} />)));
 };
 
 describe('MobileBottomNav component', () => {
@@ -92,7 +87,7 @@ describe('MobileBottomNav component', () => {
 
   it('should hide feature-gated nav items when corresponding feature flags are disabled', () => {
     localStorage.setItem(
-      'universe_feature_overrides',
+      STORAGE_KEYS.FEATURE_OVERRIDES,
       JSON.stringify({
         isMoodleIntegrationEnabled: false,
         isEDeanEnabled: false,

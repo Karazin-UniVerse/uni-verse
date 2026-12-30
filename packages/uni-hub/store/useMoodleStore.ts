@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { LinkMoodleMode } from '@uni-hub/components/auth';
-import { safeStorage } from '@uni-hub/services/api';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
+import { clearDashboardCache } from '@uni-hub/services/api.session';
 import { isBrowser } from '@uni-hub/utils/browser';
 
 type SortOrder = 'asc' | 'desc';
@@ -30,7 +32,7 @@ type MoodleState = {
 };
 
 export const readLinkedFlag = (): boolean =>
-  !isBrowser || safeStorage.getItem('isMoodleLinked') !== 'false';
+  !isBrowser || safeLocalStorage.getItem(STORAGE_KEYS.IS_MOODLE_LINKED) !== 'false';
 
 export const useMoodleStore = create<MoodleState>()((set) => ({
   dateFrom: '',
@@ -48,7 +50,7 @@ export const useMoodleStore = create<MoodleState>()((set) => ({
   setHideCompleted: (hideCompleted) => set({ hideCompleted }),
 
   setLinked: (isLinked) => {
-    safeStorage.setItem('isMoodleLinked', isLinked ? 'true' : 'false');
+    safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, isLinked ? 'true' : 'false');
     set({ isMoodleLinked: isLinked });
   },
 
@@ -73,13 +75,12 @@ export const useMoodleStore = create<MoodleState>()((set) => ({
   closeUnlinkModal: () => set({ isUnlinkModalOpen: false }),
 
   completeLink: () => {
-    safeStorage.setItem('isMoodleLinked', 'true');
+    safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'true');
     set({ isLinkModalOpen: false, isMoodleLinked: true });
   },
   completeUnlink: () => {
-    safeStorage.setItem('isMoodleLinked', 'false');
-    safeStorage.removeItem('universe_dashboard_data');
-    safeStorage.removeItem('universe_last_sync_time');
+    safeLocalStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
+    clearDashboardCache();
     set({ isUnlinkModalOpen: false, isMoodleLinked: false });
   },
 }));

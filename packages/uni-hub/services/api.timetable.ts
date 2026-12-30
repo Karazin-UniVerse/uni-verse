@@ -32,7 +32,7 @@ import type {
 } from '@core/types/timetable';
 import { trimTrailingSlashes } from '@uni-hub/utils/url';
 import { ApiClient, buildQueryString, type RequestOptions } from './api.request';
-import { API_BASE_URL } from './api.storage';
+import { API_BASE_URL } from './api.config';
 
 const GENERATE_REQUEST_TIMEOUT_BUFFER_MS = 10_000;
 

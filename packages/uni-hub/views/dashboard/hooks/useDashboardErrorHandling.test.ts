@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { endSession } from '@uni-hub/services/api.session';
 import { useDashboardErrorHandling } from './useDashboardErrorHandling';
 
@@ -31,34 +32,11 @@ vi.mock('@uni-hub/services/api.session', () => ({
   endSession: vi.fn(),
 }));
 
-const mockStorage: Record<string, string> = {};
-
-vi.mock('@uni-hub/services/api', () => ({
-  safeStorage: {
-    getItem: (key: string) => mockStorage[key] ?? null,
-    setItem: (key: string, val: string) => {
-      mockStorage[key] = val;
-    },
-    removeItem: (key: string) => {
-      delete mockStorage[key];
-    },
-  },
-}));
-
-vi.mock('./helpers', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./helpers')>();
-
-  return {
-    ...actual,
-    isMoodleUnlinked: () => mockStorage.isMoodleLinked === 'false',
-  };
-});
-
 describe('useDashboardErrorHandling', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    delete mockStorage.isMoodleLinked;
+    localStorage.clear();
   });
 
   afterEach(() => {
@@ -136,7 +114,7 @@ describe('useDashboardErrorHandling', () => {
   });
 
   it('suppresses dashboard error toasts when Moodle is unlinked', () => {
-    mockStorage.isMoodleLinked = 'false';
+    localStorage.setItem(STORAGE_KEYS.IS_MOODLE_LINKED, 'false');
     const error = new Error('Cannot fetch courses');
 
     renderHook(() =>

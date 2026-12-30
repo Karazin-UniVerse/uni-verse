@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import type { BadgeId } from '@uni-hub/constants/gamification';
 import { shiftDateKey, toLocalDateKey } from '@uni-hub/utils/gamification';
 import { fireConfetti } from '@uni-hub/utils/confetti';
@@ -28,6 +30,47 @@ type GamificationState = UserProgress & {
   unlockBadge: (id: BadgeId) => boolean;
   setSoundEnabled: (enabled: boolean) => void;
   triggerCelebration: () => void;
+};
+
+type PersistedProgress = Pick<GamificationState, 'progressByUser' | 'soundEnabled'>;
+
+let unsavedState: StorageValue<PersistedProgress> | null = null;
+
+/** Every action rehydrates first, so a state that could not be written is served from memory. */
+const gamificationStorage: PersistStorage<PersistedProgress> = {
+  getItem: () => {
+    const stored = safeLocalStorage.getJson(
+      STORAGE_KEYS.GAMIFICATION,
+    ) as StorageValue<PersistedProgress> | null;
+
+    if (!unsavedState || !stored) {
+      return unsavedState ?? stored;
+    }
+
+    const diskProgress = stored.state?.progressByUser;
+    const safeDiskProgress =
+      typeof diskProgress === 'object' && diskProgress !== null && !Array.isArray(diskProgress)
+        ? diskProgress
+        : {};
+
+    return {
+      ...unsavedState,
+      state: {
+        ...unsavedState.state,
+        progressByUser: {
+          ...safeDiskProgress,
+          ...unsavedState.state.progressByUser,
+        },
+      },
+    };
+  },
+  setItem: (_name, value) => {
+    unsavedState = safeLocalStorage.setJson(STORAGE_KEYS.GAMIFICATION, value) ? null : value;
+  },
+  removeItem: () => {
+    unsavedState = null;
+    safeLocalStorage.removeItem(STORAGE_KEYS.GAMIFICATION);
+  },
 };
 
 export const useGamificationStore = create<GamificationState>()(
@@ -105,12 +148,13 @@ export const useGamificationStore = create<GamificationState>()(
       },
     }),
     {
-      name: 'universe-gamification',
+      name: STORAGE_KEYS.GAMIFICATION,
+      storage: gamificationStorage,
       version: 1,
       merge: (persisted, current) => {
         const saved = persisted as
           Pick<GamificationState, 'progressByUser' | 'soundEnabled'> | undefined;
-        const progressByUser = saved?.progressByUser ?? {};
+        const progressByUser = saved?.progressByUser ?? current.progressByUser;
 
         return {
           ...current,

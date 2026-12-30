@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildQueryString, authApi, moodleApi, ApiClient, getErrorMessage } from './api';
 import { resetRefreshPromiseForTests } from './api.request';
 import { clearUserSessionStorage, saveSessionUser } from './api.session';
+import { STORAGE_KEYS } from '@core/constants/storage';
 
 describe('UniHub API Service', () => {
   const originalFetch = global.fetch;
@@ -1187,7 +1188,7 @@ describe('UniHub API Service', () => {
 
     it('falls back to a localStorage lease lock when navigator.locks is unavailable', async () => {
       vi.stubGlobal('navigator', {});
-      mockStorage['universe:auth-cookie-lock'] = JSON.stringify({
+      mockStorage[STORAGE_KEYS.AUTH_COOKIE_LOCK] = JSON.stringify({
         owner: 'other-tab-owner',
         expiresAt: Date.now() + 5000,
       });
@@ -1209,16 +1210,16 @@ describe('UniHub API Service', () => {
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(loginResolved).toBe(false);
 
-      delete mockStorage['universe:auth-cookie-lock'];
+      delete mockStorage[STORAGE_KEYS.AUTH_COOKIE_LOCK];
       await loginPromise;
 
       expect(loginResolved).toBe(true);
-      expect(mockStorage['universe:auth-cookie-lock']).toBeUndefined();
+      expect(mockStorage[STORAGE_KEYS.AUTH_COOKIE_LOCK]).toBeUndefined();
     });
 
     it('takes over an expired localStorage lease lock immediately', async () => {
       vi.stubGlobal('navigator', {});
-      mockStorage['universe:auth-cookie-lock'] = JSON.stringify({
+      mockStorage[STORAGE_KEYS.AUTH_COOKIE_LOCK] = JSON.stringify({
         owner: 'stale-tab-owner',
         expiresAt: Date.now() - 10,
       });
@@ -1232,7 +1233,7 @@ describe('UniHub API Service', () => {
       const response = await authApi.login('student@karazin.ua', 'Pass123!');
 
       expect(response.data.user).toEqual(refreshedSessionUser);
-      expect(mockStorage['universe:auth-cookie-lock']).toBeUndefined();
+      expect(mockStorage[STORAGE_KEYS.AUTH_COOKIE_LOCK]).toBeUndefined();
     });
 
     it('falls back immediately when localStorage cannot persist or verify the lease lock', async () => {
@@ -1256,7 +1257,7 @@ describe('UniHub API Service', () => {
       const unverifiedResponse = await authApi.login('student@karazin.ua', 'Pass123!');
 
       expect(unverifiedResponse.data.user).toEqual(refreshedSessionUser);
-      expect(mockStorage['universe:auth-cookie-lock']).toBeUndefined();
+      expect(mockStorage[STORAGE_KEYS.AUTH_COOKIE_LOCK]).toBeUndefined();
     });
 
     it('rejects after the storage lease TTL deadline without running or clearing another tab active lock', async () => {
@@ -1269,7 +1270,7 @@ describe('UniHub API Service', () => {
           expiresAt: Date.now() + 20_000,
         });
 
-        mockStorage['universe:auth-cookie-lock'] = activeLockValue;
+        mockStorage[STORAGE_KEYS.AUTH_COOKIE_LOCK] = activeLockValue;
 
         global.fetch = vi.fn().mockResolvedValue({
           ok: true,
@@ -1287,7 +1288,7 @@ describe('UniHub API Service', () => {
         await rejection;
 
         expect(global.fetch).not.toHaveBeenCalled();
-        expect(mockStorage['universe:auth-cookie-lock']).toBe(activeLockValue);
+        expect(mockStorage[STORAGE_KEYS.AUTH_COOKIE_LOCK]).toBe(activeLockValue);
       } finally {
         vi.useRealTimers();
       }

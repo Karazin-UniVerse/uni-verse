@@ -7,9 +7,9 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { APP_THEMES, THEME_COLOR_SCHEME, type AppTheme } from '@core/constants/themes';
+import { STORAGE_KEYS } from '@core/constants/storage';
+import { safeLocalStorage } from '@core/utils/storage';
 import { isBrowser } from '@uni-hub/utils/browser';
-
-const STORAGE_KEY = 'universe-theme';
 
 /** Media query used to detect the OS colour-scheme preference. */
 const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)';
@@ -66,6 +66,8 @@ const subscribeToMediaQuery = (
   return () => media.removeEventListener('change', callback);
 };
 
+let unsavedTheme: AppTheme | null = null;
+
 /**
  * Subscribe to all sources that can change the active theme:
  *   - localStorage writes from other tabs ('storage')
@@ -77,11 +79,18 @@ const subscribeToTheme = (callback: () => void) => {
     ? subscribeToMediaQuery(window.matchMedia(DARK_SCHEME_QUERY), callback)
     : undefined;
 
-  window.addEventListener('storage', callback);
+  const handleStorage = (event: StorageEvent): void => {
+    if (event.key === null || event.key === STORAGE_KEYS.THEME) {
+      unsavedTheme = null;
+      callback();
+    }
+  };
+
+  window.addEventListener('storage', handleStorage);
   window.addEventListener('theme-change', callback);
 
   return () => {
-    window.removeEventListener('storage', callback);
+    window.removeEventListener('storage', handleStorage);
     window.removeEventListener('theme-change', callback);
     unsubscribeMedia?.();
   };
@@ -93,8 +102,11 @@ const subscribeToTheme = (callback: () => void) => {
  * The OS fallback is only used when the user has never explicitly chosen a theme.
  */
 const getThemeSnapshot = (): AppTheme => {
-  const stored = localStorage.getItem(STORAGE_KEY);
+  if (unsavedTheme) {
+    return unsavedTheme;
+  }
 
+  const stored = safeLocalStorage.getItem(STORAGE_KEYS.THEME);
   const storedTheme = APP_THEMES.find((appTheme: AppTheme) => appTheme === stored);
 
   if (storedTheme) {
@@ -124,7 +136,7 @@ export const ThemeProvider: React.FC<Readonly<{ children: React.ReactNode }>> = 
   }, [theme]);
 
   const setTheme = useCallback((next: AppTheme) => {
-    localStorage.setItem(STORAGE_KEY, next);
+    unsavedTheme = safeLocalStorage.setItem(STORAGE_KEYS.THEME, next) ? null : next;
     applyTheme(next);
     window.dispatchEvent(new Event('theme-change'));
   }, []);

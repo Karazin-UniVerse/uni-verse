@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FEATURE_ENV_KEYS, FEATURE_STORAGE_KEYS } from '@core/constants/features';
+import { FEATURE_ENV_KEYS } from '@core/constants/features';
+import { STORAGE_KEYS } from '@core/constants/storage';
 import { setTestFeatureFlags, resetTestFeatureFlags } from './test-utils';
 
 describe('resetTestFeatureFlags', () => {
@@ -11,7 +12,7 @@ describe('resetTestFeatureFlags', () => {
       isOpportunitiesPlatformEnabled: false,
       isFeaturePanelEnabled: true,
     });
-    localStorage.setItem(FEATURE_STORAGE_KEYS.OVERRIDES, '{"isEDeanEnabled":true}');
+    localStorage.setItem(STORAGE_KEYS.FEATURE_OVERRIDES, '{"isEDeanEnabled":true}');
     localStorage.setItem('unrelated-test-value', 'preserved');
 
     try {
@@ -21,7 +22,7 @@ describe('resetTestFeatureFlags', () => {
         expect(process.env[envKey]).toBeUndefined();
       }
 
-      expect(localStorage.getItem(FEATURE_STORAGE_KEYS.OVERRIDES)).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEYS.FEATURE_OVERRIDES)).toBeNull();
       expect(localStorage.getItem('unrelated-test-value')).toBe('preserved');
       expect(process.env.TEST_UNRELATED_SETTING).toBe('preserved');
     } finally {
