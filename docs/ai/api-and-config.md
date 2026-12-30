@@ -26,10 +26,10 @@ export type ResponseCode = (typeof RESPONSE_CODES)[keyof typeof RESPONSE_CODES];
 
 ## Browser storage
 
-- Read and write browser storage through `safeLocalStorage` or `safeSessionStorage` (`@core/utils/storage`), never through `localStorage` or `sessionStorage` directly. They do not throw on the server or when storage is blocked or full.
+- Read and write browser storage through `safeLocalStorage` or `safeSessionStorage` (`@core/utils/storage`), never through `localStorage` or `sessionStorage` directly. They never throw: on the server, or when storage is blocked or full, reads return `null` and writes return `false`. Check the result when a lost write matters.
 - Take every key from `STORAGE_KEYS` (`@core/constants/storage`) and add new keys there.
 - For JSON use `getJson` and `setJson`. Stored data is untrusted, so validate its shape after reading.
-- Exceptions: tests, and the inline theme script in `app/layout.tsx`, which runs before any module loads.
+- Direct access is allowed only in tests and in the inline theme script in `app/layout.tsx`, which runs before any module loads. Keys still come from `STORAGE_KEYS`.
 
 ## Config and environment
 
