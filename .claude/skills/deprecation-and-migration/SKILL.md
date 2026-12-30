@@ -5,7 +5,7 @@ description: Manages deprecation and migration. Use when removing old systems, A
 
 # Deprecation and Migration
 
-> **UniVerse scope.** Use this skill only for database schema changes and for endpoints that clients outside this repo call. Code inside the monorepo is migrated in one PR: update every call site and delete the old code, with no adapter, alias or shim (`docs/ai/code-style.md`). Expand and contract applies to Prisma migrations.
+> **UniVerse scope.** Use this skill only for database schema changes and for endpoints that clients outside this repo call. Code inside the monorepo is migrated in one PR: update every call site and delete the old code, with no adapter, alias or shim (`docs/ai/code-style.md`). Expand and contract applies to Prisma migrations. We have no down migrations: where this skill asks for one, take a backup before applying (`docs/deployment.md`) and correct a mistake with a new migration.
 
 ## Overview
 

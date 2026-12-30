@@ -24,7 +24,9 @@ Dispatch a code reviewer subagent to catch issues before they cascade. The revie
 
 **1. Get git SHAs:**
 ```bash
-BASE_SHA=$(git merge-base origin/develop HEAD)  # in a stack, use the branch below
+# Whole branch; in a stack, use the branch below instead of origin/develop.
+# To review one task of a plan, use the commit before that task.
+BASE_SHA=$(git merge-base origin/develop HEAD)
 HEAD_SHA=$(git rev-parse HEAD)
 ```
 

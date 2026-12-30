@@ -15,7 +15,7 @@ Applies when working on the student portal (UniHub), shared domain contracts, gr
 
 ## Timetable
 
-- Format timetable and other university dates with `timeZone: TIMETABLE_TIME_ZONE` (`constants/timetable` in `@universe/core`), never in the browser's time zone.
+- Format timetable timestamps (a date with a time) with `timeZone: TIMETABLE_TIME_ZONE` (`constants/timetable` in `@universe/core`), never in the browser's time zone. A calendar date without a time (`YYYY-MM-DD`) is formatted in UTC, as `formatDateLabel` does.
 
 ## Portal navigation (`packages/uni-hub`)
 
