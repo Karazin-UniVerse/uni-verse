@@ -253,7 +253,7 @@ Prioritize React Server Components. Use client components (`"use client"`) only 
 ## Component decomposition
 
 - Components over ~150-200 lines, or with several distinct UI sections (cards, grids, feeds, action panels), MUST be split into focused subcomponents. Examples: `StudentCard`, `StatCardGrid`, `UpcomingEventsList`; `DeanContactModal` into `DeanContactInfo` and `DeanTopicChips`.
-- Complex stateful logic, data fetching, localStorage caching and lifecycle listeners MUST be extracted into custom hooks (for example `useDashboardData`, `useAssignmentStatuses`).
+- Complex stateful logic, data fetching, `safeLocalStorage` caching and lifecycle listeners MUST be extracted into custom hooks (for example `useDashboardData`, `useAssignmentStatuses`).
 - Keep pages and tab views declarative and thin: layout composition only.
 - Never let a component become a monolith that mixes data fetching, caching, several UI sections and inline business math.
 - Helper placement rules: [code-style](code-style.md#reuse-before-writing-dry).
