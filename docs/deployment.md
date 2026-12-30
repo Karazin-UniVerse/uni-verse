@@ -139,15 +139,40 @@ Secrets and variables → Actions → Variables**).
 ## Database migrations
 
 Schema history is tracked via Prisma migrations under
-`packages/backend/prisma/migrations/`. Before deploying schema changes, take a
-backup and review the migration SQL, then apply pending migrations in a
-controlled step on the server:
+`packages/backend/prisma/migrations/`. The order is migrate first, then deploy.
+A merge to `develop` can deploy by itself, so apply the migrations of an approved
+PR **before** merging it:
 
-```bash
-cd /opt/universe
-docker compose exec -T db pg_dump -U universe -Fc universe > backup-$(date +%F).dump
-IMAGE_TAG=$(cat .image-tag) docker compose run --rm backend pnpm db:migrate:deploy
-```
+1. Update the PR branch with `develop`, so it contains every migration that is
+   already applied.
+2. Review the migration SQL. The live release keeps running on the new schema
+   until the deploy finishes, so the change must be backward compatible. Ship a
+   drop or a rename in a later PR, once no live code uses the old schema.
+3. On the server, take a backup and apply the migrations of the PR's head commit.
+   The live image does not contain them yet, so the commands download them and
+   mount them into it. The parentheses make the block stop at the first error
+   without closing your shell:
+
+   ```bash
+   (
+   set -euo pipefail
+   cd /opt/universe
+   SHA=<40-character head commit of the PR>
+   IMAGE_TAG=$(cat .image-tag)
+   export IMAGE_TAG
+   trap 'rm -rf "migrations-$SHA"' EXIT
+   docker compose exec -T db pg_dump -U universe -Fc universe > "backup-$(date +%F-%H%M%S).dump"
+   mkdir "migrations-$SHA"
+   curl -fsSL "https://codeload.github.com/Karazin-UniVerse/uni-verse/tar.gz/$SHA" |
+     tar -xz -C "migrations-$SHA" --strip-components=5 "uni-verse-$SHA/packages/backend/prisma/migrations"
+   docker compose run --rm -v "$PWD/migrations-$SHA:/app/packages/backend/prisma/migrations:ro" backend pnpm db:migrate:deploy
+   echo "Migrations applied"
+   )
+   ```
+
+4. Merge the PR only after the block prints `Migrations applied`. If the PR gets
+   new commits before the merge, repeat step 3 with the new head commit. Never edit
+   a migration that is already applied: add a new one.
 
 For a database created before migrations existed, compare its schema with the
 baseline migration and mark the baseline applied once with

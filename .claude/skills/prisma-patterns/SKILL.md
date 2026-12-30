@@ -7,14 +7,14 @@ description: Use when writing or reviewing Prisma schema changes, queries, trans
 
 Prisma 7 on PostgreSQL. The schema is `packages/backend/prisma/schema.prisma`; the generated client is written to `packages/database/client` and imported as `@universe/database` (models, enums, the `Prisma` namespace).
 
-Adapted from the `prisma-patterns` skill of [everything-claude-code](https://github.com/affaan-m/everything-claude-code) (MIT, Copyright (c) 2026 Affaan Mustafa). Migration and deployment policy is deliberately out of scope: the team has not decided it, so do not infer one from this skill.
+Adapted from the `prisma-patterns` skill of [everything-claude-code](https://github.com/affaan-m/everything-claude-code) (MIT, Copyright (c) 2026 Affaan Mustafa). How to create a migration is deliberately out of scope: the team has not decided it, so ask instead of inferring a procedure from this skill.
 
 ## Project conventions
 
 - Inject `PrismaService` (a `PrismaClient` with the `pg` adapter, provided by the global `PrismaModule`) into services, as [architecture](../../../docs/ai/architecture.md#backend-nestjs) requires. Never call `new PrismaClient()`: every instance opens its own connection pool.
 - Import types and enums from `@universe/database`, not from `@prisma/client`.
-- After editing `schema.prisma`, regenerate the client with `pnpm --filter @universe/backend db:generate`. The schema reaches the database through `prisma db push` (`start:prod` runs it); changes that would lose data, such as a drop, a rename or a new `NOT NULL` column without a default, are refused unless `db:push:force` (`--accept-data-loss`) is used, so call them out in the PR description.
-- Read an error code with `getPrismaErrorCode` from `utils/prisma-error.ts`; today only `user/user.service.ts` does. Three other places check for `P2002` by hand: `auth.service.ts`, `opportunities.service.ts` and `isPrismaUniqueConstraintError` in `auth/utils/auth.utils.ts`. When you add or touch such a check, use the shared helper. If you find the copies, consolidate them in the same PR or list a follow-up in the PR description ([DRY](../../../docs/ai/code-style.md#reuse-before-writing-dry)).
+- After editing `schema.prisma`, regenerate the client with `pnpm --filter @universe/backend db:generate`. A local database gets the schema through `pnpm db:migrate` (despite its name, it runs `prisma db push`); deployed databases get it only through the migrations in `prisma/migrations/`, applied with `pnpm db:migrate:deploy` by hand on the server, before the PR is merged (CI does not run it; see [deployment](../../../docs/deployment.md#database-migrations)). A schema change without a migration never reaches them, so say in the PR description whether the PR includes one. With `pnpm db:migrate`, changes that would lose data, such as a drop, a rename or a new `NOT NULL` column without a default, are refused unless `pnpm db:migrate:force` (`--accept-data-loss`) is used, so call them out in the PR description.
+- Read an error code with `getPrismaErrorCode` from `utils/prisma-error.ts`; never compare `error.code` by hand. If you touch a hand-written check, switch it to the helper or list a follow-up in the PR description ([DRY](../../../docs/ai/code-style.md#reuse-before-writing-dry)).
 
 ## Errors
 
@@ -30,7 +30,7 @@ Rely on the database constraint instead of check-then-insert: `@@unique([applica
 
 ## Schema
 
-- PostgreSQL does not index foreign key columns automatically. Ensure foreign keys have suitable index coverage: add `@@index` only when no existing index (such as `@unique` or a composite constraint whose leading column matches the foreign key) covers it. Also add `@@index` for columns used in frequent `where` or `orderBy` clauses. The current schema declares unique constraints only, so check new models explicitly.
+- PostgreSQL does not index foreign key columns automatically. Ensure foreign keys have suitable index coverage: add `@@index` only when no existing index (such as `@unique` or a composite constraint whose leading column matches the foreign key) covers it. Also add `@@index` for columns used in frequent `where` or `orderBy` clauses. Check every new model for this explicitly.
 - Add `deletedAt DateTime?` only when a model really needs soft delete; see the soft-delete trap below.
 
 ## Queries
