@@ -2,7 +2,7 @@
 
 `skills-lock.json` records the source of each vendored skill and a hash of its upstream folder, not the version: the upstream commits are below. Every edit we make to one under `.agents/skills` is listed here, so an update can re-apply it. An update overwrites the whole skill folder. Skills that are not in the lock are maintained here and are not listed.
 
-Upstream commits: addyosmani/agent-skills `abeb209c`, obra/superpowers `522986da`, vercel-labs/agent-skills `18e8440f`, anthropics/skills `719bc4d7`. `frontend-design` is older than its pin: it was not refreshed, and its hash in the lock does not match either version.
+Upstream commits: addyosmani/agent-skills `abeb209c`, obra/superpowers `522986da`, vercel-labs/agent-skills `18e8440f`, anthropics/skills `719bc4d7`.
 
 | Skill                         | File                                                                               | Change                                                                                                                                                                                                          | Why                                                                     |
 | ----------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
