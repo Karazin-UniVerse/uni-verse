@@ -167,7 +167,7 @@ The schema lives in `packages/backend/prisma/schema.prisma` and generates the cl
 
 1. Install dependencies: `pnpm install`
 2. Create `.env` from `.env.example` and fill in `DATABASE_URL`, `AT_SECRET`, `RT_SECRET`, `MOODLE_BASEURL`, `FRONTEND_URL` and, for Google SSO, `GOOGLE_CLIENT_ID`. The backend refuses to start if `AT_SECRET` is missing or still equals the placeholder `your-access-token-secret-key` (`RT_SECRET` has the same check against `your-refresh-token-secret-key`); no minimum length is enforced, so use a long random value.
-3. Prepare database: `pnpm db:generate && pnpm db:migrate`
+3. Prepare database: `pnpm db:generate && pnpm db:push`
 4. Start development servers: `pnpm dev` (runs frontend and backend concurrently), or `pnpm dev:select` to choose between a local and a remote backend interactively.
 
 Before opening a PR, `pnpm lint`, `pnpm lint:style`, `pnpm typecheck`, `pnpm test` and `pnpm build` must pass with zero warnings, and prettier must pass on the files you changed (see [docs/ai/workflow.md](ai/workflow.md)).

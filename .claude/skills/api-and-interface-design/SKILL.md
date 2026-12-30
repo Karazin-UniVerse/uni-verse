@@ -124,6 +124,8 @@ Where validation does NOT belong:
 
 ### 4. Prefer Addition Over Modification
 
+> **UniVerse:** this applies to contracts used outside the monorepo. Change contracts in `@universe/core` in place and update every consumer in the same PR.
+
 Extend interfaces without breaking existing consumers:
 
 ```typescript
@@ -367,7 +369,7 @@ After designing an API:
 - [ ] Error responses follow a single consistent format
 - [ ] Validation happens at system boundaries only
 - [ ] List endpoints support pagination
-- [ ] New fields are additive and optional (backward compatible)
+- [ ] New fields in contracts used outside the monorepo are additive and optional
 - [ ] Naming follows consistent conventions across all endpoints
 - [ ] API documentation or types are committed alongside the implementation
 - [ ] State-changing endpoints either honour an idempotency key or are documented as unsafe to retry

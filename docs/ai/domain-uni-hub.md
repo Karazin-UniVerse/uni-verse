@@ -13,6 +13,10 @@ Applies when working on the student portal (UniHub), shared domain contracts, gr
 - Grade constants and calculation contracts (`CONTROL_TYPES`, `TRADITIONAL_GRADES`, `TraditionalGrade`, `ControlType`, `EctsGrade`, `GradeAccumulationParams`, `GradeAccumulationResult`) come from `@universe/core/constants/grades` (or `@universe/core/utils/grades` for calculations).
 - Alias and re-export rules: [code-style](code-style.md).
 
+## Timetable
+
+- Format timetable and other university dates with `timeZone: TIMETABLE_TIME_ZONE` (`constants/timetable` in `@universe/core`), never in the browser's time zone.
+
 ## Portal navigation (`packages/uni-hub`)
 
 Use these 5 canonical Ukrainian navigation tabs:

@@ -7,14 +7,35 @@ description: Use when writing or reviewing Prisma schema changes, queries, trans
 
 Prisma 7 on PostgreSQL. The schema is `packages/backend/prisma/schema.prisma`; the generated client is written to `packages/database/client` and imported as `@universe/database` (models, enums, the `Prisma` namespace).
 
-Adapted from the `prisma-patterns` skill of [everything-claude-code](https://github.com/affaan-m/everything-claude-code) (MIT, Copyright (c) 2026 Affaan Mustafa). How to create a migration is deliberately out of scope: the team has not decided it, so ask instead of inferring a procedure from this skill.
+Adapted from the `prisma-patterns` skill of [everything-claude-code](https://github.com/affaan-m/everything-claude-code) (MIT, Copyright (c) 2026 Affaan Mustafa). Schema changes ship as Prisma migrations: see [Schema changes](#schema-changes).
 
 ## Project conventions
 
 - Inject `PrismaService` (a `PrismaClient` with the `pg` adapter, provided by the global `PrismaModule`) into services, as [architecture](../../../docs/ai/architecture.md#backend-nestjs) requires. Never call `new PrismaClient()`: every instance opens its own connection pool.
 - Import types and enums from `@universe/database`, not from `@prisma/client`.
-- After editing `schema.prisma`, regenerate the client with `pnpm --filter @universe/backend db:generate`. A local database gets the schema through `pnpm db:migrate` (despite its name, it runs `prisma db push`); deployed databases get it only through the migrations in `prisma/migrations/`, applied with `pnpm db:migrate:deploy` by hand on the server, before the PR is merged (CI does not run it; see [deployment](../../../docs/deployment.md#database-migrations)). A schema change without a migration never reaches them, so say in the PR description whether the PR includes one. With `pnpm db:migrate`, changes that would lose data, such as a drop, a rename or a new `NOT NULL` column without a default, are refused unless `pnpm db:migrate:force` (`--accept-data-loss`) is used, so call them out in the PR description.
+- After editing `schema.prisma`, regenerate the client with `pnpm --filter @universe/backend db:generate`. A local database gets the schema through `pnpm db:push`; deployed databases get it only through the migrations in `prisma/migrations/`, applied with `pnpm db:migrate:deploy` by hand on the server, before the PR is merged (CI does not run it; see [deployment](../../../docs/deployment.md#database-migrations)). A schema change without a migration never reaches them, so every schema change includes one. With `pnpm db:push`, changes that would lose data, such as a drop, a rename or a new `NOT NULL` column without a default, are refused unless `pnpm db:push:force` (`--accept-data-loss`) is used, so call them out in the PR description.
 - Read an error code with `getPrismaErrorCode` from `utils/prisma-error.ts`; never compare `error.code` by hand. If you touch a hand-written check, switch it to the helper or list a follow-up in the PR description ([DRY](../../../docs/ai/code-style.md#reuse-before-writing-dry)).
+
+## Schema changes
+
+Every change to `schema.prisma` ships in the same PR with a migration in `packages/backend/prisma/migrations/`. It is applied by hand on the server before the PR is merged ([deployment](../../../docs/deployment.md#database-migrations)), so the live code must keep working on the new schema. `pnpm db:push` is for local databases only and records no migration.
+
+`prisma migrate dev` stops in a non-interactive shell, so an agent generates the SQL from the two versions of the schema. This needs no database. In Git Bash, from `packages/backend`:
+
+```bash
+git show origin/develop:./prisma/schema.prisma > <temp folder>/base.prisma
+mkdir prisma/migrations/<YYYYMMDDHHMMSS>_<change>
+pnpm exec prisma migrate diff \
+  --from-schema <temp folder>/base.prisma \
+  --to-schema prisma/schema.prisma \
+  --script --output prisma/migrations/<YYYYMMDDHHMMSS>_<change>/migration.sql
+```
+
+- In a stack, compare with the branch below instead of `origin/develop`.
+- Read the SQL. A rename appears as a drop and an add, which loses data: write it by hand.
+- A new required column on a table that has rows needs a default, or a backfill in the same migration.
+- Dropping or renaming a column in use follows expand and contract (the `deprecation-and-migration` skill): the drop ships in a later PR, once no live code uses the column. Say so in the PR description.
+- Use a timestamp later than the newest existing migration, and never edit a merged one.
 
 ## Errors
 
@@ -35,6 +56,7 @@ Rely on the database constraint instead of check-then-insert: `@@unique([applica
 
 ## Queries
 
+- Order a list by the column the UI displays, with `id` as the last `orderBy` key.
 - `select` returns only the listed fields; `include` returns every scalar plus the relations. Prefer `select` on hot paths and wide tables, and nest `select` inside `include` (`include: { applicant: { select: { name: true, email: true } } }`) so a relation does not drag its whole row along.
 - Never load relations inside a loop (N+1). Use one `findMany` with `include` or `select`, or one `findMany` with `where: { id: { in: ids } }`.
 - Cursor pagination for feeds and large lists: take `limit + 1` rows, drop the extra one to learn whether a next page exists, and add a unique field (`id`) as the last `orderBy` key so rows with equal timestamps do not shuffle between pages. Use offset pagination only where users jump to arbitrary pages.

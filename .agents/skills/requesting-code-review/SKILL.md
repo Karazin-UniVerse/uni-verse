@@ -13,7 +13,7 @@ Dispatch a code reviewer subagent to catch issues before they cascade. The revie
 
 **Mandatory:**
 - After completing major feature
-- Before merge to main
+- Before merge to `develop`
 
 **Optional but valuable:**
 - When stuck (fresh perspective)
@@ -24,7 +24,7 @@ Dispatch a code reviewer subagent to catch issues before they cascade. The revie
 
 **1. Get git SHAs:**
 ```bash
-BASE_SHA=$(git rev-parse HEAD~1)  # or: git merge-base origin/main HEAD
+BASE_SHA=$(git merge-base origin/develop HEAD)  # in a stack, use the branch below
 HEAD_SHA=$(git rev-parse HEAD)
 ```
 
@@ -40,7 +40,7 @@ Dispatch a `general-purpose` subagent, filling the template at [code-reviewer.md
 
 **3. Act on feedback:**
 - Fix Critical issues immediately
-- Fix Important issues before proceeding
+- Fix Major issues before proceeding
 - Note Minor issues for later
 - Push back if reviewer is wrong (with reasoning)
 
@@ -56,7 +56,7 @@ Dispatch a `general-purpose` subagent, filling the template at [code-reviewer.md
 **Never:**
 - Skip review because "it's simple"
 - Ignore Critical issues
-- Proceed with unfixed Important issues
+- Proceed with unfixed Major issues
 - Argue with valid technical feedback
 
 **If reviewer wrong:**

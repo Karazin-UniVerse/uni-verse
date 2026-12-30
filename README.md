@@ -41,7 +41,7 @@ pnpm dev:https
 The wizard configures your environment and starts the right servers:
 
 - **Frontend-only** (`https://api.universemvp.tech`) — develops UI against live Moodle data over local self-signed HTTPS without local NestJS or PostgreSQL. Use `pnpm dev:select` if you prefer plain HTTP.
-- **Fullstack** (`http://localhost:3001`) — writes `.env` and `packages/backend/.env`, generates Prisma Client (`pnpm db:generate`), optionally syncs the schema (`pnpm db:migrate`), and runs `pnpm dev` over HTTP.
+- **Fullstack** (`http://localhost:3001`) — writes `.env` and `packages/backend/.env`, generates Prisma Client (`pnpm db:generate`), optionally syncs the schema (`pnpm db:push`), and runs `pnpm dev` over HTTP.
 
 | Service           | Local URL                                        | Notes                                                    |
 | :---------------- | :----------------------------------------------- | :------------------------------------------------------- |
@@ -69,13 +69,13 @@ The wizard configures your environment and starts the right servers:
 
    ```bash
    pnpm db:generate
-   pnpm db:migrate
+   pnpm db:push
    ```
 
    _(Optional)_ Run this only when a data-loss change is intentional, and only against a local development database (it passes `--accept-data-loss`):
 
    ```bash
-   pnpm db:migrate:force
+   pnpm db:push:force
    ```
 
 3. **Start services:**

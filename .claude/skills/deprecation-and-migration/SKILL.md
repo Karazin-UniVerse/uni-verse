@@ -5,6 +5,8 @@ description: Manages deprecation and migration. Use when removing old systems, A
 
 # Deprecation and Migration
 
+> **UniVerse scope.** Use this skill only for database schema changes and for endpoints that clients outside this repo call. Code inside the monorepo is migrated in one PR: update every call site and delete the old code, with no adapter, alias or shim (`docs/ai/code-style.md`). Expand and contract applies to Prisma migrations.
+
 ## Overview
 
 Code is a liability, not an asset. Every line of code has ongoing maintenance cost — bugs to fix, dependencies to update, security patches to apply, and new engineers to onboard. Deprecation is the discipline of removing code that no longer earns its keep, and migration is the process of moving users safely from the old to the new.

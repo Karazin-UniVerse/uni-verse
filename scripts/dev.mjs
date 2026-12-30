@@ -320,12 +320,12 @@ async function main() {
       });
 
       const runMigrate = await rl.question(
-        `\n${c.bold}Push schema to database ('pnpm db:migrate')?${c.reset} (Y/n): `,
+        `\n${c.bold}Push schema to database ('pnpm db:push')?${c.reset} (Y/n): `,
       );
 
       if (runMigrate.trim().toLowerCase() !== 'n') {
         try {
-          await runCommand('pnpm', ['db:migrate'], {
+          await runCommand('pnpm', ['db:push'], {
             DATABASE_URL: selectedDbUrl,
           });
           console.log(`${c.green}✔ Database schema synced successfully.${c.reset}`);

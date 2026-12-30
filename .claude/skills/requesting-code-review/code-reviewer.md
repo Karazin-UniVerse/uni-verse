@@ -87,8 +87,8 @@ Subagent (general-purpose):
     - All tests passing?
 
     **Production readiness:**
-    - Migration strategy if schema changed?
-    - Backward compatibility considered?
+    - Schema change ships with a Prisma migration that the live release can run on (`prisma-patterns` skill)?
+    - No compatibility aliases, re-export shims or wrappers left behind (`docs/ai/code-style.md`)?
     - Documentation complete?
     - No obvious bugs?
 
@@ -113,7 +113,7 @@ Subagent (general-purpose):
     #### Critical (Must Fix)
     [Bugs, security issues, data loss risks, broken functionality]
 
-    #### Important (Should Fix)
+    #### Major (Should Fix)
     [Architecture problems, missing features, poor error handling, test gaps]
 
     #### Minor (Nice to Have)
@@ -157,7 +157,7 @@ Subagent (general-purpose):
 - `[BASE_SHA]` — starting commit
 - `[HEAD_SHA]` — ending commit
 
-**Reviewer returns:** Strengths, Issues (Critical / Important / Minor), Recommendations, Assessment
+**Reviewer returns:** Strengths, Issues (Critical / Major / Minor), Recommendations, Assessment
 
 ## Example Output
 
@@ -169,7 +169,7 @@ Subagent (general-purpose):
 
 ### Issues
 
-#### Important
+#### Major
 1. **Missing help text in CLI wrapper**
    - File: index-conversations:1-31
    - Issue: No --help flag, users won't discover --concurrency
@@ -194,5 +194,5 @@ Subagent (general-purpose):
 
 **Ready to merge: With fixes**
 
-**Reasoning:** Core implementation is solid with good architecture and tests. Important issues (help text, date validation) are easily fixed and don't affect core functionality.
+**Reasoning:** Core implementation is solid with good architecture and tests. Major issues (help text, date validation) are easily fixed and don't affect core functionality.
 ```

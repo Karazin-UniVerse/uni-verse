@@ -5,7 +5,9 @@
 - Branch prefixes: `feature/`, `fix/`, `refactor/`, `chore/`, `hotfix/` followed by a descriptive name (for example `feature/user-auth`).
 - All working PRs target `develop`, never `main`.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/): `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `test:`.
-- Prefer smaller, focused PRs and commits.
+- **PR size.** Prefer small, focused PRs and commits. Aim for at most about 600 changed lines per PR or stack layer, not counting generated files, lockfiles and snapshots. If a PR is larger, say why in its description.
+- **Agent commits.** An agent creates a commit only after the human approves that commit. Approval of a plan, a phase or an earlier commit does not cover it, and a commit step in a skill or a plan does not replace it. Pushes: see [Hooks](#hooks).
+- **AI co-author trailer.** Optional. When an agent wrote most of a commit, you may add a `Co-authored-by:` trailer for it.
 - Agents must not force-push, including `--force`, `-f`, `--force-with-lease`, `--force-if-includes`, or a `+` refspec. Do not amend or rebase published commits as a way to avoid Grip; use follow-up commits and normal pushes. If a normal push is rejected, stop and ask the human rather than rewriting remote history.
 - Large changes ship as a stack of small PRs: each branch is cut from the previous one and each PR targets the branch below it; the first one targets `develop`. Manage the stack with `gh stack`: `gh stack init --base develop <branches…>` adopts existing branches (bottom to top), and `gh stack add <branch>` adds a layer. Agents must hand `gh stack push`, `gh stack submit`, `gh stack sync`, and rebasing of published layers to the human: these operations can force-push or rewrite published history. Publish approved follow-up commits only through normal `git push`; the force-push prohibition applies to wrappers too.
 - Specs (`docs/superpowers/specs/`) and implementation plans (`docs/superpowers/plans/`) are committed; the plan for a later PR of a stack may ship earlier in a docs PR.
@@ -32,7 +34,7 @@ Do not bypass the husky hooks with `--no-verify`, `HUSKY=0` or a `core.hooksPath
 
 ## Verification pipeline
 
-Run before committing or opening a PR. CI runs these checks too, except prettier, and more: see `.github/workflows/ci.yml`. Everything you run must pass with zero errors and zero warnings.
+While iterating, run only the tests of the package you changed (`pnpm --filter <package> test`). Run the full list below before saying a task is done, committing or opening a PR. CI runs these checks too, except prettier, and more: see `.github/workflows/ci.yml`. Everything you run must pass with zero errors and zero warnings.
 
 ```bash
 pnpm lint            # oxlint --deny-warnings
@@ -66,7 +68,7 @@ When modifying high-impact or security-sensitive components (such as grade calcu
 
 ### Database & API Migrations
 
-When migrating Prisma models or deprecating API endpoints, follow the `deprecation-and-migration` skill using expand-and-contract patterns to ensure zero downtime.
+Every change to `schema.prisma` ships with a Prisma migration in the same PR; how to create one: the `prisma-patterns` skill. When migrating Prisma models or deprecating API endpoints, follow the `deprecation-and-migration` skill using expand-and-contract patterns to ensure zero downtime.
 
 ## Documentation
 
