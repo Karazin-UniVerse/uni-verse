@@ -1,5 +1,7 @@
 # Test generation (plan → generate → heal)
 
+> **UniVerse:** we have no Playwright test suite (`@playwright/test` is not a dependency). Use this page to understand how actions become code; write the test itself with Vitest in `tests/e2e` or in the package. Do not create `specs/` or Playwright `*.spec.ts` files.
+
 End-to-end workflow for authoring and maintaining Playwright tests with `playwright-cli`. Every `playwright-cli` action emits the equivalent Playwright TypeScript, and that generated code is the raw material for every test. The sections below can be used independently:
 
 - **How generation works** — the core mechanic everything else relies on: actions become TypeScript, plus how to add assertions.
@@ -424,7 +426,7 @@ Only after the user answers, either update the spec (intentional change) or file
 ### 3.5 Iteration and giving up
 
 - Fix failures one at a time; rerun after each.
-- If after thorough investigation you are confident the test is correct but the app is wrong _and_ the user has confirmed it's a bug: mark the test `test.fixme(...)` with a comment pointing at the user's decision or issue link. Never silently skip.
+- If you are confident the test is correct but the app is wrong: stop and report the bug to the user with the failing step. Do not skip the test; `CONSTRAINTS.md` bans skipped tests.
 
 ---
 

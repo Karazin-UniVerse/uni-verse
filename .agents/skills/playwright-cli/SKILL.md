@@ -1,10 +1,12 @@
 ---
 name: playwright-cli
 description: Automate browser interactions, test web pages and work with Playwright tests.
-allowed-tools: Bash(playwright-cli:*) Bash(npx --no-install playwright:*) Bash(npm install -g @playwright/cli:*)
+allowed-tools: Bash(playwright-cli:*) Bash(npx --no-install playwright:*) Bash(pnpm --filter @universe/uni-hub exec playwright-cli:*)
 ---
 
 # Browser Automation with playwright-cli
+
+> **UniVerse:** use this skill to explore and debug. End-to-end tests live in `tests/e2e` (Vitest), and `@playwright/test` is not a dependency. Do not generate `specs/` or Playwright `*.spec.ts` files: turn findings into Vitest tests in `tests/e2e` or in the package.
 
 ## Quick start
 
@@ -349,17 +351,13 @@ playwright-cli kill-all
 
 ## Installation
 
-If global `playwright-cli` command is not available, try a local version via `npx --no-install playwright cli`:
+The CLI is a dev dependency of `uni-hub`. Where the examples say `playwright-cli`, run it like this, and do not install it globally:
 
 ```bash
-npx --no-install playwright --version
+pnpm --filter @universe/uni-hub exec playwright-cli open https://example.com
 ```
 
-When local version is available, use `npx --no-install playwright cli` in all commands (substituting `playwright-cli` where applicable). Otherwise, install `playwright-cli` as a global command:
-
-```bash
-npm install -g @playwright/cli@0.1.19
-```
+This runs in `packages/uni-hub`, so relative file names such as `auth.json` are created there.
 
 ## Example: Form submission
 

@@ -32,22 +32,9 @@ import { hash, compare } from 'bcrypt';
 const SALT_ROUNDS = 12;
 const hashedPassword = await hash(plaintext, SALT_ROUNDS);
 const isValid = await compare(plaintext, hashedPassword);
-
-// Session management
-const SESSION_SECRET = process.env.SESSION_SECRET;  // From environment, not code
-if (!SESSION_SECRET) throw new Error('SESSION_SECRET not configured');
-app.use(session({
-  secret: SESSION_SECRET,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,     // Not accessible via JavaScript
-    secure: true,       // HTTPS only
-    sameSite: 'lax',    // CSRF protection
-    maxAge: 24 * 60 * 60 * 1000,  // 24 hours
-  },
-}));
 ```
+
+Sessions are JWT cookies, set only in `setAuthCookies` (`packages/backend/auth/auth.controller.ts`): `httpOnly`, `sameSite: 'lax'`, and `secure` in production. Do not add a second session mechanism.
 
 ### Cross-Site Scripting (XSS)
 
@@ -66,68 +53,41 @@ const clean = DOMPurify.sanitize(userInput);
 ### Broken Access Control
 
 ```typescript
-import { z } from 'zod';
+// The DTO lists the only fields an owner may change. The global ValidationPipe
+// rejects every other field (ownerId, id, ...) with 400.
+export class UpdateTaskDto extends PartialType(CreateTaskDto) {}
 
-// The fields an owner may change. z.object drops every other key (ownerId, id, ...).
-const UpdateTaskSchema = z.object({
-  title: z.string().max(200).trim().min(1),
-  description: z.string().max(2000),
-  priority: z.enum(['low', 'medium', 'high']),
-}).partial();
+// Controller
+@Patch(':id')
+update(
+  @Param('id') taskId: string,
+  @GetUser('sub') userId: string,
+  @Body() dto: UpdateTaskDto,
+): Promise<TaskResponse> {
+  return this.tasksService.update(taskId, userId, dto);
+}
 
-// Always check authorization, not just authentication
-app.patch('/api/tasks/:id', authenticate, async (req, res) => {
-  const task = await taskService.findById(req.params.id);
+// Service: always check authorization, not just authentication
+async update(taskId: string, userId: string, dto: UpdateTaskDto): Promise<TaskResponse> {
+  const task = await this.prisma.task.findFirst({ where: { id: taskId, ownerId: userId } });
+
+  // The same 404 for a missing task and for someone else's task, so IDs cannot be probed.
   if (!task) {
-    return res.status(404).json({
-      error: { code: 'NOT_FOUND', message: 'Task not found' }
-    });
+    throw new NotFoundException('Task not found');
   }
 
-  // Check that the authenticated user owns this resource
-  if (task.ownerId !== req.user.id) {
-    return res.status(403).json({
-      error: { code: 'FORBIDDEN', message: 'Not authorized to modify this task' }
-    });
-  }
-
-  // Update only the allowed fields. Passing req.body through would let the
-  // caller set ownerId and move the task into another user's account.
-  const result = UpdateTaskSchema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(422).json({
-      error: { code: 'VALIDATION_ERROR', message: 'Invalid input' }
-    });
-  }
-  const updated = await taskService.update(req.params.id, result.data);
-  return res.json(updated);
-});
+  return this.prisma.task.update({ where: { id: taskId }, data: dto });
+}
 ```
+
+A request DTO must not contain `ownerId`, `id`, `role` or `status` unless the endpoint exists to change them.
 
 ### Security Misconfiguration
 
-```typescript
-// Security headers (use helmet for Express)
-import helmet from 'helmet';
-app.use(helmet());
+Headers and CORS are configured once, in `packages/backend/main.ts`. Change them there and do not add them per route:
 
-// Content Security Policy
-app.use(helmet.contentSecurityPolicy({
-  directives: {
-    defaultSrc: ["'self'"],
-    scriptSrc: ["'self'"],
-    styleSrc: ["'self'", "'unsafe-inline'"],  // Tighten if possible
-    imgSrc: ["'self'", 'data:', 'https:'],
-    connectSrc: ["'self'"],
-  },
-}));
-
-// CORS — restrict to known origins
-app.use(cors({
-  origin: process.env.ALLOWED_ORIGINS?.split(',') || 'http://localhost:3000',
-  credentials: true,
-}));
-```
+- **Headers:** `helmet()` runs first, so preflights and parser errors get the headers too. Recommended values: `docs/ai/references/security-checklist.md`.
+- **CORS:** `app.enableCors(getCorsConfig())`. The exact allowlist is built in `packages/backend/utils/cors.config.ts` from `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS`. Localhost is allowed only outside production; never add a fallback origin.
 
 ### Sensitive Data Exposure
 
@@ -184,59 +144,44 @@ The `range() !== 'unicast'` check covers loopback, link-local `169.254.169.254` 
 ### Schema Validation at Boundaries
 
 ```typescript
-import { z } from 'zod';
+import { IsIn, IsISO8601, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
-const CreateTaskSchema = z.object({
-  title: z.string().max(200).trim().min(1),
-  description: z.string().max(2000).optional(),
-  priority: z.enum(['low', 'medium', 'high']).default('medium'),
-  dueDate: z.string().datetime().optional(),
-});
+// Generic sample. In real code the limits and value sets are constants in @universe/core.
+const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
 
-// Validate at the route handler
-app.post('/api/tasks', async (req, res) => {
-  const result = CreateTaskSchema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(422).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Invalid input',
-        details: result.error.flatten(),
-      },
-    });
-  }
-  // result.data is now typed and validated
-  const task = await taskService.create(result.data);
-  return res.status(201).json(task);
-});
+export class CreateTaskDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  title: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  @IsIn(TASK_PRIORITIES)
+  priority: (typeof TASK_PRIORITIES)[number];
+
+  @IsOptional()
+  @IsISO8601()
+  dueDate?: string;
+}
+
+// Controller: the global ValidationPipe rejects bad input with 400 before this runs.
+@Post()
+create(@Body() dto: CreateTaskDto): Promise<TaskResponse> {
+  return this.tasksService.create(dto);
+}
 ```
+
+Do not wrap errors in a custom `{ error: { code, message } }` envelope: throw the matching Nest exception (`nestjs-patterns` skill).
 
 ### File Upload Safety
 
-```typescript
-import { fileTypeFromBuffer } from 'file-type';
-
-// Restrict file types and sizes
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_SIZE = 5 * 1024 * 1024; // 5MB
-
-// The client sends `file.name` and `file.mimetype`, so neither proves what the
-// file is. Detect the type from the content. This needs uploads in memory: with
-// `useTempFiles: true`, `file.data` is empty, so use
-// `fileTypeFromFile(file.tempFilePath)` instead.
-async function validateUpload(file: UploadedFile) {
-  if (file.size > MAX_SIZE) {
-    throw new ValidationError('File too large (max 5MB)');
-  }
-  const type = await fileTypeFromBuffer(file.data);
-  if (!type || !ALLOWED_TYPES.includes(type.mime)) {
-    throw new ValidationError('File type not allowed');
-  }
-  // HTML can follow the magic bytes of an image. Store and serve the file as this
-  // type, not as the claimed one, and with `X-Content-Type-Options: nosniff`.
-  return type;
-}
-```
+- Cap the size (for example 5 MB) before reading the file.
+- The client sends the file name and the `Content-Type`, so neither proves what the file is. Detect the type from the content (magic bytes) and allowlist it.
+- HTML can follow the magic bytes of an image. Store and serve the file as the detected type, not as the claimed one, and with `X-Content-Type-Options: nosniff`.
 
 ### Destructive Operations on Derived Paths
 
@@ -275,45 +220,10 @@ When you defer a fix, document the reason and set a review date.
 
 ## Rate Limiting
 
-```typescript
-import rateLimit from 'express-rate-limit';
+Use `@nestjs/throttler` guards, for example `CredentialsThrottlerGuard` (`packages/backend/auth/guards/`) with `CREDENTIALS_THROTTLE`. Do not add another limiter or an external rate-limit service.
 
-// General API rate limit
-app.use('/api/', rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100,                   // 100 requests per window
-  standardHeaders: true,
-  legacyHeaders: false,
-}));
-
-// Stricter limit for auth endpoints
-app.use('/api/auth/', rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,  // 10 attempts per 15 minutes
-}));
-```
-
-**Count in a shared store once there is more than one process.** `express-rate-limit` keeps its counters in process memory by default. Behind a load balancer each instance holds its own count, so the effective limit is `max × instances`; on serverless or edge runtimes a fresh invocation starts from zero, so the auth limit above may never fire. Pass a shared `store` (Redis via `rate-limit-redis`), or use an HTTP-based limiter that works where a long-lived TCP connection does not (for example `@upstash/ratelimit`):
-
-```typescript
-import { Ratelimit } from '@upstash/ratelimit';
-import { Redis } from '@upstash/redis';
-
-const authLimiter = new Ratelimit({
-  redis: Redis.fromEnv(),                       // UPSTASH_REDIS_REST_URL + _TOKEN
-  limiter: Ratelimit.slidingWindow(10, '15 m'), // 10 attempts per 15 minutes, across all instances
-});
-const { success } = await authLimiter.limit(`login:${req.ip}`);
-if (!success) return res.status(429).end();
-```
-
-**Key on the client, not the proxy.** Both limiters above key on `req.ip`. Behind a load balancer or reverse proxy, Express reports the proxy's address there until it is told about the proxy, so every user shares one counter: ten failed logins from anyone return 429 to everyone. Set `trust proxy` to the number of proxies in front of the app:
-
-```typescript
-app.set('trust proxy', 1); // one load balancer in front; match your hop count
-```
-
-Not `true`: that reads the leftmost `X-Forwarded-For` entry, which the client writes, so each request can claim a fresh IP and skip the limit. Leave it unset when clients connect directly. The session cookie's `secure: true` needs the same setting, or Express sees the proxy's plain-HTTP hop and never sends the cookie.
+- **Counters are in memory.** With more than one backend instance the effective limit is the configured one × the number of instances.
+- **Credentials are limited per login, not per IP.** `docs/tech-debt.md` explains why, and what has to change first. Do not switch the key to `req.ip`.
 
 ## Secrets Management
 

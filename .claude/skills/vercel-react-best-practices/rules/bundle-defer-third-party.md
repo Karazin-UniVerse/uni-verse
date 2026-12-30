@@ -29,6 +29,9 @@ export default function RootLayout({ children }) {
 **Correct (loads after hydration):**
 
 ```tsx
+// DeferredAnalytics.tsx
+'use client'
+
 import dynamic from 'next/dynamic'
 
 const Analytics = dynamic(
@@ -36,14 +39,25 @@ const Analytics = dynamic(
   { ssr: false }
 )
 
+export function DeferredAnalytics() {
+  return <Analytics />
+}
+```
+
+```tsx
+// layout.tsx stays a Server Component
+import { DeferredAnalytics } from './DeferredAnalytics'
+
 export default function RootLayout({ children }) {
   return (
     <html>
       <body>
         {children}
-        <Analytics />
+        <DeferredAnalytics />
       </body>
     </html>
   )
 }
 ```
+
+`ssr: false` works only in a Client Component; in a Server Component Next.js reports an error. A root layout is a Server Component, so the dynamic import lives in a small client wrapper.

@@ -232,13 +232,10 @@ playwright-cli run-code "async page => {
 ### Authentication State Reuse
 
 ```bash
-# Step 1: Login and save state
-playwright-cli open https://app.example.com/login
-playwright-cli snapshot
-playwright-cli fill e1 "user@example.com"
-playwright-cli fill e2 "password123"
-playwright-cli click e3
+# Step 1: The user logs in by hand in the visible window
+playwright-cli open https://app.example.com/login --headed
 
+# After the user says they are logged in:
 # Save the authenticated state
 playwright-cli state-save auth.json
 
@@ -271,5 +268,5 @@ playwright-cli open https://example.com
 - Never commit storage state files containing auth tokens or session data
 - Use only file names that `.gitignore` covers: `*auth-state*.json`, `auth.json`, `my-session.json` and `storage-state*.json`
 - Delete state files after automation completes and never share authentication-state files
-- Use environment variables for sensitive credentials
+- Let the user log in by hand; never type a real password in a command
 - By default, sessions run in-memory mode which is safer for sensitive operations

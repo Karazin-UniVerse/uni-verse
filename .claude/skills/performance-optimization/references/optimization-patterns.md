@@ -8,14 +8,18 @@ Checklists, measurement commands, TTFB diagnosis, and caching read/write strateg
 
 ```typescript
 // BAD: N+1 — one query per task for the owner
-const tasks = await db.tasks.findMany();
+const tasks = await this.prisma.task.findMany();
 for (const task of tasks) {
-  task.owner = await db.users.findUnique({ where: { id: task.ownerId } });
+  const owner = await this.prisma.user.findUnique({ where: { id: task.ownerId } });
 }
 
-// GOOD: Single query with join/include
-const tasks = await db.tasks.findMany({
-  include: { owner: true },
+// GOOD: one query; select only the fields the response needs
+const tasks = await this.prisma.task.findMany({
+  select: {
+    id: true,
+    title: true,
+    owner: { select: { id: true, name: true } },
+  },
 });
 ```
 
@@ -23,16 +27,20 @@ const tasks = await db.tasks.findMany({
 
 ```typescript
 // BAD: Fetching all records
-const allTasks = await db.tasks.findMany();
+const allTasks = await this.prisma.task.findMany();
 
-// GOOD: Paginated with limits. The unique `id` breaks ties, so rows that share a
+// GOOD: Cursor pagination. The unique `id` breaks ties, so rows that share a
 // createdAt are not repeated on one page and missing from the next.
-const tasks = await db.tasks.findMany({
-  take: 20,
-  skip: (page - 1) * 20,
+const rows = await this.prisma.task.findMany({
+  take: PAGE_SIZE + 1, // the extra row says whether a next page exists
+  ...(cursor && { skip: 1, cursor: { id: cursor } }),
   orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
 });
+const hasNextPage = rows.length > PAGE_SIZE;
+const tasks = rows.slice(0, PAGE_SIZE);
 ```
+
+Use offset pagination only where users jump to arbitrary pages (`prisma-patterns` skill).
 
 ## Queries That Ignore Their Index
 
@@ -73,16 +81,7 @@ Re-run `EXPLAIN ANALYZE` after. An index that did not change the plan is a rever
 
 The signature is distinctive: **every** endpoint slows at once, the slow time is spent waiting for a connection rather than executing, and the database reports mostly idle sessions.
 
-```typescript
-// BAD: a pool per request or per module — under serverless this multiplies
-// by instance count and exhausts the database's connection limit
-// GOOD: one pool per process, sized against the database's ceiling
-const pool = new Pool({
-  max: 10,                        // instances × max must stay under max_connections
-  idleTimeoutMillis: 30_000,
-  connectionTimeoutMillis: 5_000, // fail fast instead of queueing forever
-});
-```
+Inject the single `PrismaService` (`pg` adapter). Never create a second Prisma client or `pg` pool: each one opens its own connections (`prisma-patterns` skill). If the pool itself is too small or too large, instances × pool size must stay under the `max_connections` of the database.
 
 **Bigger is not faster.** A pool larger than what the database can execute concurrently just relocates the queue from your app to the database, where it is harder to see. When instance count is unbounded (serverless, autoscaling), a proxy that multiplexes connections (pgbouncer, RDS Proxy) is the fix, not a higher `max`.
 
@@ -217,33 +216,18 @@ const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 let cachedConfig: AppConfig | null = null;
 let cacheExpiry = 0;
 
-async function getAppConfig(): Promise<AppConfig> {
+// A method of the service
+async getAppConfig(): Promise<AppConfig> {
   if (cachedConfig && Date.now() < cacheExpiry) {
     return cachedConfig;
   }
-  cachedConfig = await db.config.findFirst();
+  cachedConfig = await this.prisma.config.findFirst();
   cacheExpiry = Date.now() + CACHE_TTL;
   return cachedConfig;
 }
-
-// HTTP caching headers for static assets
-app.use('/static', express.static('public', {
-  maxAge: '1y',           // Cache for 1 year
-  immutable: true,        // Never revalidate (use content hashing in filenames)
-}));
-
-// API response that depends on the viewer: `private` keeps it out of CDNs and proxies
-app.get('/api/me', authenticate, (req, res) => {
-  res.set('Cache-Control', 'private, max-age=300'); // 5 minutes, in this user's browser
-  res.json(req.user);
-});
-
-// Same response for every viewer: `public` lets a CDN share it, even if the request was authenticated
-app.get('/api/plans', async (req, res) => {
-  res.set('Cache-Control', 'public, max-age=300'); // 5 minutes
-  res.json(await planService.list());
-});
 ```
+
+A response that depends on the user is `Cache-Control: private` or `no-store`, never `public`, or a CDN can serve it to someone else.
 
 **Key design decides correctness.** Every input that changes the response belongs in the key: tenant, locale, permissions, feature flags. A key that omits the viewer is how one user's data gets served to another, and that ships as a performance win.
 

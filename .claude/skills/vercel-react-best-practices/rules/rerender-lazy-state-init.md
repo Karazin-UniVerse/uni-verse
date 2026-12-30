@@ -20,15 +20,6 @@ function FilteredList({ items }: { items: Item[] }) {
   // When query changes, buildSearchIndex runs again unnecessarily
   return <SearchResults index={searchIndex} query={query} />
 }
-
-function UserProfile() {
-  // JSON.parse runs on every render
-  const [settings, setSettings] = useState(
-    JSON.parse(localStorage.getItem('settings') || '{}')
-  )
-  
-  return <SettingsForm settings={settings} onChange={setSettings} />
-}
 ```
 
 **Correct (runs only once):**
@@ -41,18 +32,10 @@ function FilteredList({ items }: { items: Item[] }) {
   
   return <SearchResults index={searchIndex} query={query} />
 }
-
-function UserProfile() {
-  // JSON.parse runs only on initial render
-  const [settings, setSettings] = useState(() => {
-    const stored = localStorage.getItem('settings')
-    return stored ? JSON.parse(stored) : {}
-  })
-  
-  return <SettingsForm settings={settings} onChange={setSettings} />
-}
 ```
 
-Use lazy initialization when computing initial values from localStorage/sessionStorage, building data structures (indexes, maps), reading from the DOM, or performing heavy transformations.
+> **UniVerse:** do not read `localStorage` or other browser state in a `useState` initializer: it breaks SSR and causes hydration mismatches (`docs/ai/frontend.md`). Use a hook built on `useSyncExternalStore`, and `safeLocalStorage` for storage (`docs/ai/api-and-config.md`).
+
+Use lazy initialization when building data structures (indexes, maps) or performing heavy transformations.
 
 For simple primitives (`useState(0)`), direct references (`useState(props.value)`), or cheap literals (`useState({})`), the function form is unnecessary.

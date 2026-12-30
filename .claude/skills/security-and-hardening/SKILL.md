@@ -101,7 +101,7 @@ Patterns: [Misconfiguration](references/hardening-patterns.md#security-misconfig
 
 ### Input validation and uploads
 
-- Validate at the boundary with a schema: allowlisted shape, lengths, enums, formats. Reject with 422 and structured details; downstream code uses only the parsed, typed value.
+- Validate at the boundary with a schema: allowlisted shape, lengths, enums, formats. Reject with 400 through the global `ValidationPipe` (`nestjs-patterns` skill); downstream code uses only the parsed, typed value.
 - Uploads: cap size, detect the type from the content (magic bytes) and allowlist it. The extension and the `Content-Type` come from the client and prove nothing.
 
 Patterns: [Schema validation](references/hardening-patterns.md#schema-validation-at-boundaries), [File upload](references/hardening-patterns.md#file-upload-safety).
@@ -120,7 +120,7 @@ Why the check is weaker than it reads (marker self-attestation, check/use races)
 
 ### Rate limiting
 
-Limit the API generally and auth endpoints strictly (about 10 attempts per 15 minutes). Once more than one process serves traffic, in-memory counters silently become `max × instances`, or never fire on serverless: back the limiter with a shared store.
+Limit the API generally and auth endpoints strictly (`CREDENTIALS_THROTTLE`). Once more than one process serves traffic, in-memory counters silently become `max × instances`, or never fire on serverless: back the limiter with a shared store.
 
 Pattern: [Rate limiting](references/hardening-patterns.md#rate-limiting).
 
