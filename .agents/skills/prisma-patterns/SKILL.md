@@ -33,7 +33,7 @@ pnpm exec prisma migrate diff \
 ```
 
 - Do not compare with the tip of `develop`: the SQL would drop every column that was added there after you branched. In a stack, use the branch below instead of `origin/develop`.
-- If the schema changes again in the same PR, do not add a second migration from the same base: it would repeat the first one. If the first is not applied on the server yet, delete it, generate one migration for the whole PR and add any hand-written SQL again. If it is applied, keep it and set `BASE_SHA` to the commit that contains it.
+- If the schema changes again in the same PR, do not add a second migration from the same base: it would repeat the first one. If the first is not applied on the server yet, delete it, generate one migration for the whole PR and add any hand-written SQL again. If it is applied, keep it and set `BASE_SHA` to the commit that contains it. If `develop` was merged after that commit, the SQL also repeats `develop`'s schema changes: delete those statements, they already have their own migrations.
 - Read the SQL: it must contain only your change. A rename appears as a drop and an add, which loses data: write it by hand.
 - A new required column needs a default, because the live release inserts rows without it. If no default makes sense, add the column as optional and make it required in a later PR, once the live code always sets it and old rows are backfilled.
 - Dropping or renaming a column in use follows expand and contract (the `deprecation-and-migration` skill): the drop ships in a later PR, once no live code uses the column. Say so in the PR description.
