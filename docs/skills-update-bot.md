@@ -14,6 +14,6 @@ Not scheduled. This note says what is already known and what is still unverified
 
 - A scheduled GitHub Actions workflow that runs `npx skills update` (if our CLI version supports it), re-runs both sync scripts and opens a PR with a PR-creation action.
 - Renovate or Dependabot: likely a poor fit because the lock has hashes, not versions.
-- Microsoft APM (Agent Package Manager): copies skills into `.claude/skills/` and `.agents/skills/` from an `apm.yml` manifest. Open questions: whether it can update and open PRs on its own, how it pins versions, and the migration cost for 11 third-party skills.
+- Microsoft APM (Agent Package Manager): copies skills into `.claude/skills/` and `.agents/skills/` from an `apm.yml` manifest. Open questions: whether it can update and open PRs on its own, how it pins versions, and the migration cost for our third-party skills.
 
 **Decision needed:** which tool owns skill installation (`npx skills` today, APM as a candidate) before building any automation.

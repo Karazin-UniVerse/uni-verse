@@ -17,18 +17,19 @@ This is the reference. Adapt the patterns to your stack; keep the contract ident
 ```js
 #!/usr/bin/env node
 // floor-guard.mjs — diff-scoped enforcement of the CONSTRAINTS.md floor.
-// Usage: node floor-guard.mjs [--base <ref>]   (default base: origin/main)
+// Usage: node floor-guard.mjs [--base <ref>]   (default base: origin/develop)
 import { execFileSync } from 'node:child_process';
 
 const base = (() => {
   const i = process.argv.indexOf('--base');
-  return i > -1 ? process.argv[i + 1] : 'origin/main';
+  return i > -1 ? process.argv[i + 1] : 'origin/develop';
 })();
 
 // `git diff --no-index` exits 1 whenever the two sides differ, which is the normal case for a
 // new file, so that output is kept. Any other failure is null, and null never reads as clean.
+// Without maxBuffer, Node fails on output over 1 MiB, which a large diff exceeds.
 const git = (args, { diffExit = false } = {}) => {
-  try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+  try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: Infinity }); }
   catch (e) { return diffExit && e.status === 1 && typeof e.stdout === 'string' ? e.stdout : null; }
 };
 const bail = (msg) => { console.error('floor-guard: ' + msg); process.exit(2); };
@@ -111,13 +112,12 @@ const SKIPS = /\.(skip|todo)\b|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip
 // its like need a test name after them, so that `model.fit(X)` is not one.
 const FOCUS = /\b(?:it|test|describe|context|suite)(?:\.\w+)*\.only\b|(?<![.\w])f(?:it|describe|context)\s*\(?\s*['"`]/;
 
-// Pair added W/E exception rows with removed rows sharing the same ID to avoid flagging edits
-const getExceptionId = (t) => {
-  const m = t.match(/^\|\s*([WE]\d+)\s*\|/);
-  return m ? m[1] : null;
-};
-const removedExceptionIds = new Set(
-  removed.filter(({ file }) => isConstraints(file)).map(({ text }) => getExceptionId(text)).filter(Boolean)
+// An added W/E row with the ID, rule and path of a removed row is an edit. Any other added row is
+// a new exception, so a widened rule or path and a reused ID are flagged.
+const getExceptionKey = (t) =>
+  /^\|\s*[WE]\d+\s*\|/.test(t) ? t.split(/(?<!\\)\|/).slice(1, 4).map((cell) => cell.trim()).join('|') : null;
+const removedExceptionKeys = new Set(
+  removed.filter(({ file }) => isConstraints(file)).map(({ text }) => getExceptionKey(text)).filter(Boolean)
 );
 
 for (const l of added) {
@@ -125,8 +125,8 @@ for (const l of added) {
   if (!isDoc(file) && SUPPRESSIONS.test(text)) flag('silenced-checker', at(l));
   if (!isDoc(file) && STUBS.test(text)) flag('unfinished-work', at(l));
   if (isTest(file) && (SKIPS.test(text) || FOCUS.test(text))) flag('test-made-easier', at(l));
-  const exceptionId = isConstraints(file) ? getExceptionId(text) : null;
-  if (exceptionId && !removedExceptionIds.has(exceptionId)) flag('new-exception', at(l));
+  const exceptionKey = isConstraints(file) ? getExceptionKey(text) : null;
+  if (exceptionKey && !removedExceptionKeys.has(exceptionKey)) flag('new-exception', at(l));
 }
 
 // 2b. A test file deleted, or an assertion removed from a test file that still exists.
