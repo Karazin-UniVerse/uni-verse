@@ -109,12 +109,6 @@
       "skillPath": "skills/react-best-practices/SKILL.md",
       "computedHash": "4af3e95aa753e82f4415a716ca2c1cf920d38f788df4f0d9c01e62bf01dbc104"
     },
-    "vercel-react-native-skills": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/react-native-skills/SKILL.md",
-      "computedHash": "06fa20a9ad89eb6e9966f5889d94e5fdad32e9591ac5835a7c1dc1bc1a6a9a25"
-    },
     "vercel-react-view-transitions": {
       "source": "vercel-labs/agent-skills",
       "sourceType": "github",

@@ -55,8 +55,8 @@ no loader, read their `SKILL.md` files. Do not assume a slash-command namespace,
 install a missing skill, or substitute an imaginary alias. Report unavailable
 handoffs and their impact instead.
 
-1. Use `using-git-worktrees` to verify the designated workspace/branch and reuse
-   existing task isolation. Do not create a second worktree or switch scope
+1. Verify the designated workspace/branch and reuse existing task isolation.
+   Do not create a second worktree or switch scope
    against the user's workspace limits. Inspect the baseline and preserve
    unrelated work.
 2. Use `test-driven-development` at the agreed seams. Make only the scoped
