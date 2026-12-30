@@ -94,7 +94,8 @@ Subagent (general-purpose):
 
     ## Calibration
 
-    Categorize issues by actual severity. Not everything is Critical.
+    Categorize issues by actual severity, with the four levels defined in
+    `docs/ai/review.md`. Not everything is Critical.
     Acknowledge what was done well before listing issues — accurate praise
     helps the implementer trust the rest of the feedback.
 
@@ -111,13 +112,16 @@ Subagent (general-purpose):
     ### Issues
 
     #### Critical (Must Fix)
-    [Bugs, security issues, data loss risks, broken functionality]
+    [Data loss, security holes, broken main flow]
 
     #### Major (Should Fix)
-    [Architecture problems, missing features, poor error handling, test gaps]
+    [Wrong behavior, missing requirements, broken `CONSTRAINTS.md` rules]
 
-    #### Minor (Nice to Have)
-    [Code style, optimization opportunities, documentation polish]
+    #### Minor (Fix or Note)
+    [Maintainability, broken rules from `docs/ai`]
+
+    #### Nitpick (Never Blocks)
+    [Taste]
 
     For each issue:
     - File:line reference
@@ -157,7 +161,7 @@ Subagent (general-purpose):
 - `[BASE_SHA]` — starting commit
 - `[HEAD_SHA]` — ending commit
 
-**Reviewer returns:** Strengths, Issues (Critical / Major / Minor), Recommendations, Assessment
+**Reviewer returns:** Strengths, Issues (Critical / Major / Minor / Nitpick), Recommendations, Assessment
 
 ## Example Output
 

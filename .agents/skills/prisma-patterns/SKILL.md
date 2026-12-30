@@ -20,10 +20,11 @@ Adapted from the `prisma-patterns` skill of [everything-claude-code](https://git
 
 Every change to `schema.prisma` ships in the same PR with a migration in `packages/backend/prisma/migrations/`. It is applied by hand on the server before the PR is merged ([deployment](../../../docs/deployment.md#database-migrations)), so the live code must keep working on the new schema. `pnpm db:push` is for local databases only and records no migration.
 
-`prisma migrate dev` stops in a non-interactive shell, so an agent generates the SQL from the two versions of the schema. This needs no database. In Git Bash, from `packages/backend`:
+`prisma migrate dev` stops in a non-interactive shell, so an agent generates the SQL from two versions of the schema: the one your branch started from and yours. This needs no database. In Git Bash, from `packages/backend`:
 
 ```bash
-git show origin/develop:./prisma/schema.prisma > <temp folder>/base.prisma
+BASE_SHA=$(git merge-base origin/develop HEAD)
+git show "$BASE_SHA:./prisma/schema.prisma" > <temp folder>/base.prisma
 mkdir prisma/migrations/<YYYYMMDDHHMMSS>_<change>
 pnpm exec prisma migrate diff \
   --from-schema <temp folder>/base.prisma \
@@ -31,9 +32,9 @@ pnpm exec prisma migrate diff \
   --script --output prisma/migrations/<YYYYMMDDHHMMSS>_<change>/migration.sql
 ```
 
-- In a stack, compare with the branch below instead of `origin/develop`.
+- Do not compare with the tip of `develop`: the SQL would drop every column that was added there after you branched. In a stack, use the branch below instead of `origin/develop`.
 - Read the SQL. A rename appears as a drop and an add, which loses data: write it by hand.
-- A new required column on a table that has rows needs a default, or a backfill in the same migration.
+- A new required column needs a default, because the live release inserts rows without it. If no default makes sense, add the column as optional and make it required in a later PR, once the live code always sets it and old rows are backfilled.
 - Dropping or renaming a column in use follows expand and contract (the `deprecation-and-migration` skill): the drop ships in a later PR, once no live code uses the column. Say so in the PR description.
 - Use a timestamp later than the newest existing migration, and never edit a merged one.
 

@@ -41,7 +41,7 @@ Dispatch a `general-purpose` subagent, filling the template at [code-reviewer.md
 **3. Act on feedback:**
 - Fix Critical issues immediately
 - Fix Major issues before proceeding
-- Note Minor issues for later
+- Note Minor and Nitpick issues for later
 - Push back if reviewer is wrong (with reasoning)
 
 ## Common Rationalizations
