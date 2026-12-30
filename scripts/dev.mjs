@@ -319,11 +319,11 @@ async function main() {
         DATABASE_URL: selectedDbUrl,
       });
 
-      const runMigrate = await rl.question(
+      const runPush = await rl.question(
         `\n${c.bold}Push schema to database ('pnpm db:push')?${c.reset} (Y/n): `,
       );
 
-      if (runMigrate.trim().toLowerCase() !== 'n') {
+      if (runPush.trim().toLowerCase() !== 'n') {
         try {
           await runCommand('pnpm', ['db:push'], {
             DATABASE_URL: selectedDbUrl,

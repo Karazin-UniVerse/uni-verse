@@ -1,6 +1,6 @@
 # Domain: E-Dean Portal and Moodle Gateway
 
-Applies when working on the student portal (UniHub), shared domain contracts, grades, or gateway endpoints.
+Applies when working on the student portal (UniHub), shared domain contracts, grades, the timetable, or gateway endpoints.
 
 ## Moodle gateway (`@universe/backend`)
 

@@ -18,7 +18,7 @@ This skill provides an orchestration framework for parallelizing test writing, m
                       | - Selects batch (up to 5)   |
                       | - Spawns subagents          |
                       | - Runs prettier & linter    |
-                      | - Shows changes, then stops |
+                      | - Shows changes, then waits |
                       +--------------+--------------+
                                      |
          +-------------+-------------+-------------+-------------+
@@ -63,7 +63,7 @@ For each batch of files:
      pnpm --filter <pkg> typecheck
      pnpm lint
      ```
-5. **Show and Stop**: Show the changed files and stop. Commit only when the human approves that commit ([workflow](../../../docs/ai/workflow.md#branches-commits-pull-requests)), with a conventional message (e.g., `test(ui): add unit tests for una primitives`).
+5. **Show and Wait**: After each batch, show the changed files and wait for the human before starting the next one. Commit only when the human approves that commit ([workflow](../../../docs/ai/workflow.md#branches-commits-pull-requests)), with a conventional message (e.g., `test(ui): add unit tests for una primitives`).
 
 ---
 

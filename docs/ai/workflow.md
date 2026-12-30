@@ -68,7 +68,7 @@ When modifying high-impact or security-sensitive components (such as grade calcu
 
 ### Database & API Migrations
 
-Every change to `schema.prisma` ships with a Prisma migration in the same PR; how to create one: the `prisma-patterns` skill. When migrating Prisma models or deprecating API endpoints, follow the `deprecation-and-migration` skill using expand-and-contract patterns to ensure zero downtime.
+Every change to `schema.prisma` ships with a Prisma migration in the same PR; how to create one: the `prisma-patterns` skill. When migrating Prisma models or deprecating endpoints that clients outside this repo call, follow the `deprecation-and-migration` skill using expand-and-contract patterns to ensure zero downtime.
 
 ## Documentation
 

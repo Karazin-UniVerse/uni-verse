@@ -13,12 +13,12 @@ Adapted from the `prisma-patterns` skill of [everything-claude-code](https://git
 
 - Inject `PrismaService` (a `PrismaClient` with the `pg` adapter, provided by the global `PrismaModule`) into services, as [architecture](../../../docs/ai/architecture.md#backend-nestjs) requires. Never call `new PrismaClient()`: every instance opens its own connection pool.
 - Import types and enums from `@universe/database`, not from `@prisma/client`.
-- After editing `schema.prisma`, regenerate the client with `pnpm --filter @universe/backend db:generate`. A local database gets the schema through `pnpm db:push`; deployed databases get it only through the migrations in `prisma/migrations/`, applied with `pnpm db:migrate:deploy` by hand on the server, before the PR is merged (CI does not run it; see [deployment](../../../docs/deployment.md#database-migrations)). A schema change without a migration never reaches them, so every schema change includes one. With `pnpm db:push`, changes that would lose data, such as a drop, a rename or a new `NOT NULL` column without a default, are refused unless `pnpm db:push:force` (`--accept-data-loss`) is used, so call them out in the PR description.
+- After editing `schema.prisma`, regenerate the client with `pnpm --filter @universe/backend db:generate`. Update a local database with `pnpm db:push`. It refuses changes that would lose data, such as a drop, a rename or a new `NOT NULL` column without a default, unless you use `pnpm db:push:force` (`--accept-data-loss`), so call them out in the PR description. Deployed databases change only through migrations: see [Schema changes](#schema-changes).
 - Read an error code with `getPrismaErrorCode` from `utils/prisma-error.ts`; never compare `error.code` by hand. If you touch a hand-written check, switch it to the helper or list a follow-up in the PR description ([DRY](../../../docs/ai/code-style.md#reuse-before-writing-dry)).
 
 ## Schema changes
 
-Every change to `schema.prisma` ships in the same PR with a migration in `packages/backend/prisma/migrations/`. It is applied by hand on the server before the PR is merged ([deployment](../../../docs/deployment.md#database-migrations)), so the live code must keep working on the new schema. `pnpm db:push` is for local databases only and records no migration.
+Every change to `schema.prisma` ships in the same PR with a migration in `packages/backend/prisma/migrations/`. It is applied by hand on the server with `pnpm db:migrate:deploy` before the PR is merged (CI does not run it; see [deployment](../../../docs/deployment.md#database-migrations)), so the live code must keep working on the new schema. `pnpm db:push` is for local databases only and records no migration.
 
 `prisma migrate dev` stops in a non-interactive shell, so an agent generates the SQL from two versions of the schema: the one your branch started from and yours. This needs no database. In Git Bash, from `packages/backend`:
 
@@ -33,10 +33,11 @@ pnpm exec prisma migrate diff \
 ```
 
 - Do not compare with the tip of `develop`: the SQL would drop every column that was added there after you branched. In a stack, use the branch below instead of `origin/develop`.
-- If the schema changes again in the same PR, do not add a second migration from the same base: it would repeat the first one. If the first is not applied on the server yet, delete it, generate one migration for the whole PR and add any hand-written SQL again. If it is applied, keep it and set `BASE_SHA` to the commit that contains it. If `develop` was merged after that commit, the SQL also repeats `develop`'s schema changes: delete those statements, they already have their own migrations.
-- Read the SQL: it must contain only your change. A rename appears as a drop and an add, which loses data: write it by hand.
+- If the schema changes again in the same PR, do not add a second migration from the same base: it would repeat the first one. Ask the human whether the first one is applied on the server; do not assume. If it is not applied yet, delete it, generate one migration for the whole PR and add any hand-written SQL again. If it is applied, keep it and set `BASE_SHA` to the commit that contains it. If `develop` was merged after that commit, the SQL also repeats `develop`'s schema changes: delete those statements, they already have their own migrations.
+- If the file says `-- This is an empty migration.`, the database does not change: delete the folder and say so in the PR description.
+- Read the SQL: it must contain only your change. A rename appears as a drop and an add, which loses data. If the live release uses the old name, do not write a `RENAME` either: follow expand and contract (below), for tables as well as columns.
 - A new required column needs a default, because the live release inserts rows without it. If no default makes sense, add the column as optional and make it required in a later PR, once the live code always sets it and old rows are backfilled.
-- Dropping or renaming a column in use follows expand and contract (the `deprecation-and-migration` skill): the drop ships in a later PR, once no live code uses the column. Say so in the PR description.
+- Dropping or renaming a table or column in use follows expand and contract (the `deprecation-and-migration` skill): the drop ships in a later PR, once no live code uses the old name. Say so in the PR description.
 - Use a timestamp later than the newest existing migration, and never edit a merged one.
 
 ## Errors
@@ -58,10 +59,10 @@ Rely on the database constraint instead of check-then-insert: `@@unique([applica
 
 ## Queries
 
-- Order a list by the column the UI displays, with `id` as the last `orderBy` key.
+- Order a list by the value the user sees as its order (for example, the date on each row), not by a hidden column. Add `id` as the last `orderBy` key, so that rows with equal values do not shuffle between requests or pages.
 - `select` returns only the listed fields; `include` returns every scalar plus the relations. Prefer `select` on hot paths and wide tables, and nest `select` inside `include` (`include: { applicant: { select: { name: true, email: true } } }`) so a relation does not drag its whole row along.
 - Never load relations inside a loop (N+1). Use one `findMany` with `include` or `select`, or one `findMany` with `where: { id: { in: ids } }`.
-- Cursor pagination for feeds and large lists: take `limit + 1` rows, drop the extra one to learn whether a next page exists, and add a unique field (`id`) as the last `orderBy` key so rows with equal timestamps do not shuffle between pages. Use offset pagination only where users jump to arbitrary pages.
+- Cursor pagination for feeds and large lists: take `limit + 1` rows, and drop the extra one to learn whether a next page exists. Use offset pagination only where users jump to arbitrary pages.
 - Prefer the `*OrThrow` methods over manual null checks; a missing row then surfaces as `P2025`, which you translate once.
 
 ## Traps

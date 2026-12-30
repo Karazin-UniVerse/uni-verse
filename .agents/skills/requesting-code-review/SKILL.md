@@ -22,13 +22,14 @@ Dispatch a code reviewer subagent to catch issues before they cascade. The revie
 
 ## How to Request
 
-**1. Get git SHAs:**
+**1. Get the base SHA:**
 ```bash
 # Whole branch; in a stack, use the branch below instead of origin/develop.
 # To review one task of a plan, use the commit before that task.
 BASE_SHA=$(git merge-base origin/develop HEAD)
-HEAD_SHA=$(git rev-parse HEAD)
 ```
+
+The reviewer compares the working tree with this commit, so work that is not committed yet is reviewed too. If the tree holds unrelated changes, name the files to review in `[DESCRIPTION]`.
 
 **2. Dispatch code reviewer subagent:**
 
@@ -38,12 +39,11 @@ Dispatch a `general-purpose` subagent, filling the template at [code-reviewer.md
 - `[DESCRIPTION]` - Brief summary of what you built
 - `[PLAN_OR_REQUIREMENTS]` - What it should do
 - `[BASE_SHA]` - Starting commit
-- `[HEAD_SHA]` - Ending commit
 
 **3. Act on feedback:**
 - Fix Critical issues immediately
 - Fix Major issues before proceeding
-- Note Minor and Nitpick issues for later
+- Fix or note Minor issues; Nitpicks never block
 - Push back if reviewer is wrong (with reasoning)
 
 ## Common Rationalizations
