@@ -37,6 +37,7 @@ pnpm exec prisma migrate diff \
 - If the file says `-- This is an empty migration.`, the database does not change: delete the folder and say so in the PR description.
 - Read the SQL: it must contain only your change. A rename appears as a drop and an add, which loses data. If the live release uses the old name, do not write a `RENAME` either: follow expand and contract (below), for tables as well as columns.
 - A new required column needs a default in the database, because existing rows have no value for it and the live release inserts rows without it. Check that the SQL contains `DEFAULT`: `uuid()`, `cuid()` and `@updatedAt` are applied by Prisma Client and add none, while `dbgenerated("gen_random_uuid()")` and `now()` do. If no default makes sense, add the column as optional and make it required in a later PR, once the live code always sets it and old rows are backfilled.
+- If existing rows need a value in a new optional column, add the `UPDATE` that fills it to the same migration, as `20261216000000_add_opportunity_submitted_at` does.
 - Dropping or renaming a table or column in use follows expand and contract (the `deprecation-and-migration` skill): the drop ships in a later PR, once no live code uses the old name. Say so in the PR description.
 - Use a timestamp later than the newest existing migration, and never edit a merged one.
 
