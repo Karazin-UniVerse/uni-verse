@@ -1,5 +1,7 @@
 # Hardening Patterns
 
+> **UniVerse:** samples are illustrative. Validate NestJS input with `class-validator` DTOs (`CONSTRAINTS.md`, `nestjs-patterns` skill); do not add `zod`.
+
 Code patterns and decision aids for the `security-and-hardening` skill. The skill states each rule; this file shows one concrete implementation of it. Open the section you need when you reach that code — it is not meant to be read top to bottom.
 
 Shared checklists (threat modeling, pre-commit checks, security headers, CORS, the package-manager matrix, install-script gate, and the OWASP quick-reference tables) live in `docs/ai/references/security-checklist.md`.

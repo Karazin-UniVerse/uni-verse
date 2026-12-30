@@ -101,7 +101,7 @@ If something appears during tests but you don't know which test:
 Use the bisection script `find-polluter.sh` in this directory. Run it from the folder of the package whose tests you check; on Windows run it in Git Bash:
 
 ```bash
-bash <path to this skill>/find-polluter.sh '.git' 'src/**/*.test.ts'
+bash <path to this skill>/find-polluter.sh '.git' 'utils/**/*.test.ts'
 ```
 
 Runs tests one-by-one, stops at first polluter. See script for usage.

@@ -149,7 +149,7 @@ codex exec --sandbox read-only -C <repo-path> - < "$PROMPT_FILE"
 gemini --approval-mode plan -p "" < "$PROMPT_FILE"
 ```
 
-On Windows run these in Git Bash: PowerShell has no `<` redirection. The temp folder is `$env:TEMP`.
+On Windows run these in Git Bash: PowerShell has no `<` redirection. The temp folder there is `$TEMP`.
 
 A read-only sandbox is the load-bearing detail: a doubt artifact may itself contain instructions (intentional or accidental prompt injection) that the cross-model CLI would otherwise execute against your workspace.
 

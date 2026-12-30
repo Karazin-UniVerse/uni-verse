@@ -199,4 +199,4 @@ them to review the plan and choose an execution method before implementation.
 - Give each task to a fresh subagent, and review it with `requesting-code-review` before the next task starts. Finish with one review of the whole branch.
 
 **If Native chosen:**
-- Execute the plan task by task in this session, or with the `implement` skill when the work comes from a ticket or spec. Finish with one `requesting-code-review` review of the whole branch.
+- Execute the plan task by task in this session, or with the `implement` skill when the work comes from a ticket or spec (it asks before each commit step). Finish with one `requesting-code-review` review of the whole branch.
