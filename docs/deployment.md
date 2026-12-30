@@ -150,21 +150,27 @@ PR **before** merging it:
    drop or a rename in a later PR, once no live code uses the old schema.
 3. On the server, take a backup and apply the migrations of the PR's head commit.
    The live image does not contain them yet, so the commands download them and
-   mount them into it:
+   mount them into it. The parentheses make the block stop at the first error
+   without closing your shell:
 
    ```bash
+   (
+   set -euo pipefail
    cd /opt/universe
    SHA=<40-character head commit of the PR>
-   export IMAGE_TAG=$(cat .image-tag)
+   IMAGE_TAG=$(cat .image-tag)
+   export IMAGE_TAG
+   trap 'rm -rf "migrations-$SHA"' EXIT
    docker compose exec -T db pg_dump -U universe -Fc universe > backup-$(date +%F).dump
    mkdir "migrations-$SHA"
    curl -fsSL "https://codeload.github.com/Karazin-UniVerse/uni-verse/tar.gz/$SHA" |
      tar -xz -C "migrations-$SHA" --strip-components=5 "uni-verse-$SHA/packages/backend/prisma/migrations"
    docker compose run --rm -v "$PWD/migrations-$SHA:/app/packages/backend/prisma/migrations:ro" backend pnpm db:migrate:deploy
-   rm -r "migrations-$SHA"
+   echo "Migrations applied"
+   )
    ```
 
-4. Merge the PR only after `db:migrate:deploy` succeeds.
+4. Merge the PR only after the block prints `Migrations applied`.
 
 For a database created before migrations existed, compare its schema with the
 baseline migration and mark the baseline applied once with
