@@ -9,7 +9,7 @@ metadata:
 
 # Vercel React Best Practices
 
-> **UniVerse override.** Server state in `uni-hub` goes through TanStack Query (`useQuery`/`useMutation`) only: see `docs/ai/data-and-contracts.md`. Do not add SWR. Browser storage goes through `safeStorage` (`packages/uni-hub/services/api.storage.ts`), not direct `localStorage`. Copy the idea of a rule, not its code: samples are illustrative and do not follow `docs/ai/code-style.md`.
+> **UniVerse override.** Server state in `uni-hub` goes through TanStack Query (`useQuery`/`useMutation`) only: see `docs/ai/data-and-contracts.md`. Do not add SWR. Copy the idea of a rule, not its code: samples are illustrative and do not follow `docs/ai/code-style.md`.
 
 Comprehensive performance optimization guide for React and Next.js applications, maintained by Vercel. Contains 70 rules across 8 categories, prioritized by impact to guide automated refactoring and code generation.
 

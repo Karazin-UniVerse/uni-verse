@@ -30,17 +30,11 @@ Nest's built-in `BaseExceptionFilter` handles all errors (pentest finding 16). I
 
 ## Frontend (uni-hub)
 
-### Opportunity types are duplicated outside `@universe/core`
-
-`packages/uni-hub/types.ts` declares `OpportunityStatus`, `OpportunityLifecycle`, `OpportunityPaymentType`, `OpportunityAppStatus`, `Opportunity` and `OpportunityApplication` by hand. The backend uses the Prisma enums. Shared contracts belong in `@universe/core/types` (see [architecture](ai/architecture.md#packages-and-dependency-rules)).
-
-- **Fix:** move the contracts to `@universe/core/types`, make the backend DTOs and the frontend import the same types.
-
 ### Status values are string literals in the views
 
 Components and hooks compare against `'PAID'`, `'READY_FOR_REVIEW'`, `'ACCEPTED'`, `'WITHDRAWN'`, `'APPROVE'` and similar literals (`CatalogTab`, `MyApplicationsTab`, `ModerationQueueTab`, `ApplicationStatusBadge`, `useModeration`). Sub-tabs and nav keys already use const objects (`OPPORTUNITY_SUB_TAB`, `NAV_KEY`).
 
-- **Fix:** add const objects next to the shared types above (`OPPORTUNITY_STATUS`, `APPLICATION_STATUS`, `MODERATION_ACTION`) and replace the literals.
+- **Fix:** replace the literals with the const objects in `packages/core/constants/opportunities.ts` (`OPPORTUNITY_STATUS`, `OPPORTUNITY_PAYMENT_TYPE`, `OPPORTUNITY_APP_STATUS`, `OPPORTUNITY_MODERATE_ACTION`).
 
 ### Other places that read the access token
 
