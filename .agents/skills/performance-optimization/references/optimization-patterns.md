@@ -2,7 +2,7 @@
 
 Worked fixes for the anti-patterns named in Step 3 of the `performance-optimization` skill. The skill states the rule and the signature to look for; this file shows one concrete implementation. Open the section you need after Step 2 has identified the bottleneck — it is not meant to be read top to bottom.
 
-Checklists, measurement commands, TTFB diagnosis, and caching read/write strategies live in `../../../../docs/ai/references/performance-checklist.md`.
+Checklists, measurement commands, TTFB diagnosis, and caching read/write strategies live in `docs/ai/references/performance-checklist.md`.
 
 ## N+1 Queries (Backend)
 
@@ -25,11 +25,12 @@ const tasks = await db.tasks.findMany({
 // BAD: Fetching all records
 const allTasks = await db.tasks.findMany();
 
-// GOOD: Paginated with limits
+// GOOD: Paginated with limits. The unique `id` breaks ties, so rows that share a
+// createdAt are not repeated on one page and missing from the next.
 const tasks = await db.tasks.findMany({
   take: 20,
   skip: (page - 1) * 20,
-  orderBy: { createdAt: 'desc' },
+  orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
 });
 ```
 
@@ -231,8 +232,17 @@ app.use('/static', express.static('public', {
   immutable: true,        // Never revalidate (use content hashing in filenames)
 }));
 
-// Cache-Control for API responses
-res.set('Cache-Control', 'public, max-age=300'); // 5 minutes
+// API response that depends on the viewer: `private` keeps it out of CDNs and proxies
+app.get('/api/me', authenticate, (req, res) => {
+  res.set('Cache-Control', 'private, max-age=300'); // 5 minutes, in this user's browser
+  res.json(req.user);
+});
+
+// Same response for every viewer: `public` lets a CDN share it, even if the request was authenticated
+app.get('/api/plans', async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=300'); // 5 minutes
+  res.json(await planService.list());
+});
 ```
 
 **Key design decides correctness.** Every input that changes the response belongs in the key: tenant, locale, permissions, feature flags. A key that omits the viewer is how one user's data gets served to another, and that ships as a performance win.
@@ -247,4 +257,4 @@ res.set('Cache-Control', 'public, max-age=300'); // 5 minutes
 
 **Guard against the stampede.** A hot key expires, every concurrent request misses together, and the origin takes the full load at once, which is how a cache turns into an outage instead of preventing one. Serve stale while a single request recomputes (`stale-while-revalidate`), or coalesce concurrent misses behind one in-flight promise so N waiters cause one recompute.
 
-**Do not cache:** anything whose staleness is a correctness bug (balances, permissions, inventory at checkout), or per-user data under a key that does not identify the user. See `../../../../docs/ai/references/performance-checklist.md#caching-strategies` for request coalescing, write strategies, negative caching, and the cache checklist.
+**Do not cache:** anything whose staleness is a correctness bug (balances, permissions, inventory at checkout), or per-user data under a key that does not identify the user. See `docs/ai/references/performance-checklist.md#caching-strategies` for request coalescing, write strategies, negative caching, and the cache checklist.

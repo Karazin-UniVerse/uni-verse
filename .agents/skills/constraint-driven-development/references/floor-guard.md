@@ -7,7 +7,7 @@ This is the reference. Adapt the patterns to your stack; keep the contract ident
 ## Contract
 
 - **Input:** the diff between the merge base and the working tree (added *and* removed lines, plus untracked files). A guard that reads only `git diff` misses new files and staged-but-uncommitted work.
-- **Detects the five Step 6 moves:** a weakened threshold in `CONSTRAINTS.md`, a test made easier (`.skip`, a deleted test file, an assertion removed from a test that stayed), a silenced checker (a new suppression comment), unfinished work (a stub or empty `catch`), a new Exceptions row.
+- **Detects the five Step 6 moves:** a weakened threshold in `CONSTRAINTS.md`, a test made easier (`.skip`, `.only`, a deleted test file, an assertion removed from a test that stayed), a silenced checker (a new suppression comment), unfinished work (a stub or empty `catch`), a new Exceptions row.
 - **Exit codes:** `0` clean, `1` at least one floor violation (block the change), `2` the guard could not run (no merge base, not a git repo). Never let a `2` read as a `0`.
 - **Reports the rule and the location, never the matched secret value.** Redaction is not optional (Step 4).
 - **Tightening is silent, loosening is loud:** only surfaces moves that lower the bar.
@@ -17,18 +17,19 @@ This is the reference. Adapt the patterns to your stack; keep the contract ident
 ```js
 #!/usr/bin/env node
 // floor-guard.mjs — diff-scoped enforcement of the CONSTRAINTS.md floor.
-// Usage: node floor-guard.mjs [--base <ref>]   (default base: origin/main)
+// Usage: node floor-guard.mjs [--base <ref>]   (default base: origin/develop)
 import { execFileSync } from 'node:child_process';
 
 const base = (() => {
   const i = process.argv.indexOf('--base');
-  return i > -1 ? process.argv[i + 1] : 'origin/main';
+  return i > -1 ? process.argv[i + 1] : 'origin/develop';
 })();
 
 // `git diff --no-index` exits 1 whenever the two sides differ, which is the normal case for a
 // new file, so that output is kept. Any other failure is null, and null never reads as clean.
+// Without maxBuffer, Node fails on output over 1 MiB, which a large diff exceeds.
 const git = (args, { diffExit = false } = {}) => {
-  try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); }
+  try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: Infinity }); }
   catch (e) { return diffExit && e.status === 1 && typeof e.stdout === 'string' ? e.stdout : null; }
 };
 const bail = (msg) => { console.error('floor-guard: ' + msg); process.exit(2); };
@@ -59,13 +60,18 @@ const diff = tracked + '\n' + untracked;
 // Walk the diff. `---` and `+++` are file headers only between a file's `diff` line and its first
 // `@@` hunk; inside a hunk every line is content, so an added `++i` (shown as `+++i`) or a removed
 // `-- comment` is a change, not a header. Both headers name the file, so a deletion
-// (`+++ /dev/null`) keeps its name.
+// (`+++ /dev/null`) keeps its name. Each `@@ -old +new @@` header sets the line numbers, so a
+// finding can name its location without repeating the line's text.
 const added = [], removed = [], deleted = [];
-const pathOf = (s) => s.replace(/^[ab]\//, '');
-let file = '', oldFile = '', inHeader = false;
+const pathOf = (s) => s.replace(/^[ab]\//, '').replace(/\t$/, ''); // git ends a path with a space in a tab
+let file = '', oldFile = '', inHeader = false, oldLine = 0, newLine = 0;
 for (const line of diff.split('\n')) {
   if (line.startsWith('diff ')) inHeader = true;
-  else if (line.startsWith('@@')) inHeader = false;
+  else if (line.startsWith('@@')) {
+    inHeader = false;
+    const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    if (m) { oldLine = Number(m[1]); newLine = Number(m[2]); }
+  }
   else if (inHeader) {
     if (line.startsWith('--- ')) oldFile = pathOf(line.slice(4));
     else if (line.startsWith('+++ ')) {
@@ -74,47 +80,60 @@ for (const line of diff.split('\n')) {
       if (newFile === '/dev/null') deleted.push(file);
     }
   }
-  else if (line.startsWith('+')) added.push({ file, text: line.slice(1) });
-  else if (line.startsWith('-')) removed.push({ file, text: line.slice(1) });
+  else if (line.startsWith('+')) added.push({ file, line: newLine++, text: line.slice(1) });
+  else if (line.startsWith('-')) removed.push({ file, oldPath: oldFile, line: oldLine++, text: line.slice(1) });
+  else if (line.startsWith(' ')) { oldLine++; newLine++; } // context, e.g. from diff.interHunkContext
 }
 
+// A finding carries the file and line, never the line's text: a suppressed or TODO line is often
+// the one holding a secret-like value, and the report ends up in terminals and agent logs.
 const findings = [];
-const flag = (rule, f, detail = '') => findings.push({ rule, file: f, detail });
-const isTest = (f) => /\.(test|spec)\.|_test\.|test_|(^|\/)(tests?|__tests__)\//i.test(f);
+const flag = (rule, where) => findings.push({ rule, where });
+const at = (l) => `${l.file}:${l.line}`; // added line, numbered in the new file
+const atBase = (l) => `${l.oldPath}:${l.line} (removed)`; // removed line, named and numbered as in the base
+// A test file, by its name (app.test.js, app-test.js, app_test.go, test_app.py, AppTest.java) or
+// by its folder. In a folder only source files count, so tests/README.md and fixtures do not.
+const CODE = '\\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|scala|php|cs|swift|dart|exs?|c|cc|cpp|sh|bats)$';
+const TEST_FILE = new RegExp([
+  '\\.(?:test|spec)\\.', '_test\\.', '(?:^|/)test_', '-test' + CODE, '[-_]spec' + CODE,
+  '(?:Test|Tests|Spec)' + CODE, '(?:^|/)(?:tests?|__tests__|spec)/.*' + CODE,
+].join('|'));
+const isTest = (f) => TEST_FILE.test(f);
 const isConstraints = (f) => /CONSTRAINTS\.md$/.test(f);
 const isDoc = (f) => /\.(md|markdown|txt)$/i.test(f);
 
 // 1. Silenced checker — extend this list for your ecosystem.
-const SUPPRESSIONS = /@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore|# *noqa|# *type: *ignore|istanbul ignore|nosemgrep|gitleaks:allow|Stryker disable/;
+const SUPPRESSIONS = /oxlint-disable|stylelint-disable|@ts-expect-error|@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore|# *noqa|# *type: *ignore|istanbul ignore|nosemgrep|gitleaks:allow|Stryker disable/;
 // 4. Unfinished work.
 const STUBS = /throw new (Error|NotImplemented).*[Nn]ot implemented|catch\s*\(\w*\)\s*\{\s*\}|catch\s*\{\s*\}|\bTODO\b|\bpass\s*# *stub/;
 // 2. A test made easier (added skips).
 const SKIPS = /\.(skip|todo)\b|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(/;
+// The same from the other side: a focused test turns off every other test in its file. `fit` and
+// its like need a test name after them, so that `model.fit(X)` is not one.
+const FOCUS = /\b(?:it|test|describe|context|suite)(?:\.\w+)*\.only\b|(?<![.\w])f(?:it|describe|context)\s*\(?\s*['"`]/;
 
-// Pair added W/E exception rows with removed rows sharing the same ID to avoid flagging edits
-const getExceptionId = (t) => {
-  const m = t.match(/^\|\s*([WE]\d+)\s*\|/);
-  return m ? m[1] : null;
-};
-const removedExceptionIds = new Set(
-  removed.filter(({ file }) => isConstraints(file)).map(({ text }) => getExceptionId(text)).filter(Boolean)
+// An added W/E row with the ID, rule and path of a removed row is an edit. Any other added row is
+// a new exception, so a widened rule or path and a reused ID are flagged.
+const getExceptionKey = (t) =>
+  /^\|\s*[WE]\d+\s*\|/.test(t) ? t.split(/(?<!\\)\|/).slice(1, 4).map((cell) => cell.trim()).join('|') : null;
+const removedExceptionKeys = new Set(
+  removed.filter(({ file }) => isConstraints(file)).map(({ text }) => getExceptionKey(text)).filter(Boolean)
 );
 
-for (const { file, text } of added) {
-  if (!isDoc(file) && SUPPRESSIONS.test(text)) flag('silenced-checker', file);
-  if (!isDoc(file) && STUBS.test(text)) flag('unfinished-work', file);
-  if (isTest(file) && SKIPS.test(text)) flag('test-made-easier', file);
-  if (isConstraints(file) && /^\| *(W|E)\d+ *\|/.test(text)) {
-    const id = getExceptionId(text);
-    if (!id || !removedExceptionIds.has(id)) flag('new-exception', file, id ? `[id: ${id}]` : '');
-  }
+for (const l of added) {
+  const { file, text } = l;
+  if (!isDoc(file) && SUPPRESSIONS.test(text)) flag('silenced-checker', at(l));
+  if (!isDoc(file) && STUBS.test(text)) flag('unfinished-work', at(l));
+  if (isTest(file) && (SKIPS.test(text) || FOCUS.test(text))) flag('test-made-easier', at(l));
+  const exceptionKey = isConstraints(file) ? getExceptionKey(text) : null;
+  if (exceptionKey && !removedExceptionKeys.has(exceptionKey)) flag('new-exception', at(l));
 }
 
 // 2b. A test file deleted, or an assertion removed from a test file that still exists.
-for (const f of deleted) if (isTest(f)) flag('test-deleted', f, 'file deleted');
-for (const { file, text } of removed) {
-  if (isTest(file) && !deleted.includes(file) && /\b(expect|assert|should)\b/.test(text)) {
-    flag('assertion-removed', file);
+for (const f of deleted) if (isTest(f)) flag('test-deleted', `${f} (file deleted)`);
+for (const l of removed) {
+  if (isTest(l.file) && !deleted.includes(l.file) && /\b(expect|assert\w*|should)\b/.test(l.text)) {
+    flag('assertion-removed', atBase(l));
   }
 }
 
@@ -139,10 +158,11 @@ const MAX_BEFORE = /(<=|<|≤|at most|maximum|\bmax\b|no more than|under|below|n
 const MIN_AFTER = /^\s*\S*\s*(?:\|\s*)?(or more|or higher|must not fall|must not drop)/;
 const MAX_AFTER = /^\s*\S*\s*(?:\|\s*)?(or less|or lower|must not grow|must not exceed)/;
 const SEVERITY_LEVELS = { blocking: 3, error: 3, mandatory: 3, warn: 2, warning: 2, advisory: 1, info: 1, optional: 1 };
-const getSeverity = (t) => {
-  const m = t.match(/\b(blocking|mandatory|error|warn(?:ing)?|advisory|info|optional)\b/i);
-  return m ? SEVERITY_LEVELS[m[1].toLowerCase()] : null;
-};
+// Every severity word of a rule, last first: the severity column comes last, and the rule's own
+// text may say "error" or "warning" too.
+const getSeverities = (t) =>
+  [...t.matchAll(/\b(blocking|mandatory|error|warn(?:ing)?|advisory|info|optional)\b/gi)]
+    .map((m) => SEVERITY_LEVELS[m[1].toLowerCase()]).reverse();
 const thresholds = (t) => {
   const out = [], re = /\d+(?:\.\d+)?/g;
   let m;
@@ -160,7 +180,7 @@ const addedRules = added.filter((l) => isConstraints(l.file) && ruleKey(l.text) 
 for (const r of removedRules) {
   const a = addedRules.find((x) => ruleKey(x.text) === ruleKey(r.text));
   if (!a) {
-    if (!isException(r.text)) flag('rule-removed', r.file, r.text); // dropping an exception tightens: silent
+    if (!isException(r.text)) flag('rule-removed', atBase(r)); // dropping an exception tightens: silent
     continue;
   }
   const before = thresholds(r.text), after = thresholds(a.text);
@@ -178,17 +198,15 @@ for (const r of removedRules) {
     });
   }
   if (!verdict) {
-    const wasSev = getSeverity(r.text), nowSev = getSeverity(a.text);
-    if (wasSev !== null && nowSev !== null && nowSev < wasSev) {
-      verdict = 'severity-dropped';
-    }
+    const nowSev = getSeverities(a.text);
+    if (getSeverities(r.text).some((was, i) => (nowSev[i] ?? 0) < was)) verdict = 'severity-dropped';
   }
-  if (verdict) flag(verdict, r.file, `[key: ${ruleKey(r.text)}]`);
+  if (verdict) flag(verdict, `${atBase(r)} -> ${at(a)}`);
 }
 
 if (findings.length === 0) { console.log('floor-guard: clean'); process.exit(0); }
 console.error('floor-guard: ' + findings.length + ' floor violation(s):');
-for (const f of findings) console.error(`  [${f.rule}] ${f.file}${f.detail ? ': ' + f.detail : ''}`);
+for (const f of findings) console.error(`  [${f.rule}] ${f.where}`);
 if (findings.some((f) => f.rule === 'rule-removed')) {
   console.error('\nA rule-removed finding can also mean the rule\'s label changed: rename a rule in one commit and change its thresholds in another.');
 }
@@ -204,6 +222,6 @@ process.exit(1);
 
 ## Adapting it
 
-- **Patterns are the only stack-specific part.** Add your language's suppression and stub forms to the three regexes; the diff plumbing, the CONSTRAINTS.md checks, and the exit codes stay as-is.
+- **Patterns are the only stack-specific part.** Add your language's suppression, stub, skip and focus forms to the regexes; the diff plumbing, the CONSTRAINTS.md checks, and the exit codes stay as-is.
 - **A `.constraintsignore`** (one glob per line) lets you exempt a path the guard would otherwise flag; check each added line's file against it before flagging, so a genuine exception is a tracked file rather than a loosened rule.
 - **This is a starting point, not a finished tool.** It is deliberately regex-shallow: it catches the cheap-road-to-green moves agents actually make, not a determined human hiding a change. That is the right trade for a check that runs on every diff. Once you outgrow it, move to a real runner (Escalation Path level 3).

@@ -5,49 +5,49 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/api-and-interface-design/SKILL.md",
-      "computedHash": "6a92edd58e66f7b5576951c9c63e2ec2eb417e4c45980aa7c93db3d3023aeb05"
+      "computedHash": "347c29ab0f57dd191259fd9404c6e2bf47d89d594565ed552d9240ca449533ae"
     },
     "brainstorming": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/brainstorming/SKILL.md",
-      "computedHash": "b95dc657c5dd79caf7340ee6dead6faf2ce2d1cc613352a027fa8993966b41b7"
+      "computedHash": "5170968be0a2358f7b3271c53c56ff44b78313e8f3ec7679a4852f9a4ca571b6"
     },
     "browser-testing-with-devtools": {
       "source": "addyosmani/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/browser-testing-with-devtools/SKILL.md",
-      "computedHash": "e6d230846c6e34d324157aeeb6034a316853ac69561d4248ac18e14d4c0f2e4e"
+      "computedHash": "363a31cba5e2b1ca73a752d9fd1fedc686f2f83428a2eed29cdcf6a92e4669e3"
     },
     "code-simplification": {
       "source": "addyosmani/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/code-simplification/SKILL.md",
-      "computedHash": "e4c1f0c12274be9981e1301bfbb9b3112b63e2209413071728b132c9b4ee2f5b"
+      "computedHash": "e429c91954a307839c5ff8d1c6e76717bd484b837f909c3824bdeb6996a264a9"
     },
     "constraint-driven-development": {
       "source": "addyosmani/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/constraint-driven-development/SKILL.md",
-      "computedHash": "3d5170ba67bc4c784b5186b5d5cc9f10b852e128279c0310376ab3511aa0a140"
+      "computedHash": "270d01794eaec69c34c64614dd9f0b3e98c18d7cc05a71aa0b7a1ff78bf617e5"
     },
     "deprecation-and-migration": {
       "source": "addyosmani/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/deprecation-and-migration/SKILL.md",
-      "computedHash": "5b6d695fac255087957d27b7006d5aba2dcafbfed0dd3bae93b10ae3a7547568"
+      "computedHash": "bb002503b794feb7de7df1f468bebe896541d0f27aef02ef0fd226a5a86be361"
     },
     "doubt-driven-development": {
       "source": "addyosmani/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/doubt-driven-development/SKILL.md",
-      "computedHash": "8772323a9a5abedf379da0867b80b28aa589f385d9d078f3bbb18b2834bc4b72"
+      "computedHash": "3d93ec151c6aa070f30920eeee39d8783bb5ab4e83edc98fffdb3921c3491edb"
     },
     "frontend-design": {
       "source": "anthropics/skills",
       "sourceType": "github",
       "skillPath": "skills/frontend-design/SKILL.md",
-      "computedHash": "106acf230014cbb43ca34e6410371321b56ca742f9ee0442e8ec05bf02eb0384"
+      "computedHash": "89496d5dd00f4810205f351759594fc2742bf8eea85a2f2b2d1de59f4bd91576"
     },
     "interview-me": {
       "source": "addyosmani/agent-skills",
@@ -59,7 +59,7 @@
       "source": "addyosmani/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/performance-optimization/SKILL.md",
-      "computedHash": "34b859d9699de1a0bff77c3bcac83cfb4877a2e475b20a478c6f60dfb1866633"
+      "computedHash": "8a869645c8aa25fcf08dc12f89d9647827c9eaddeaa513ce867c6bdecd4dc6c7"
     },
     "receiving-code-review": {
       "source": "obra/superpowers",
@@ -71,25 +71,25 @@
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/requesting-code-review/SKILL.md",
-      "computedHash": "2abaeac1de432c76abda0ca7ba618901d2e94f8817b3650f9c523acea2d224f5"
+      "computedHash": "acfbd9ddcef34bbf414cba4091f7595688dd0da4ba814a39774d6a6a0e8f870e"
     },
     "security-and-hardening": {
       "source": "addyosmani/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/security-and-hardening/SKILL.md",
-      "computedHash": "765737c44b64475f0eb59ed0fe5a35191c9339ff17dc1b4665a2a8994ad2fbd9"
+      "computedHash": "ebb71b9cafe89fe90f2935f0b157b43d55b4a3443a043a9f6f88cb10768bcf1f"
     },
     "skill-creator": {
       "source": "anthropics/skills",
       "sourceType": "github",
       "skillPath": "skills/skill-creator/SKILL.md",
-      "computedHash": "7e3c9cd74e9e2b4828527a857170e86310f2dab5ea8030a9043df2c7e6c88857"
+      "computedHash": "5ea13a6d9f0d4bb694405d79acd00cadec0d21bb138c4dd10fcf3c500cb835c2"
     },
     "systematic-debugging": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/systematic-debugging/SKILL.md",
-      "computedHash": "3589907ee34dc8b1b7223a33fac98ab841a9e42f9960ab4433a832f0c6f00be0"
+      "computedHash": "80e8138e22f668def1b86ed40e34036941a49eb7c48e8f55bd6df3b85af0aebb"
     },
     "test-driven-development": {
       "source": "obra/superpowers",
@@ -101,25 +101,19 @@
       "source": "vercel-labs/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/composition-patterns/SKILL.md",
-      "computedHash": "575757e3e25761c8c562d6e395d29f0b76c98b1273c0bd72d88e6ab1bc9c7d42"
+      "computedHash": "0cb99a5d380ce763a488afb27ffeba8ec95f252d25cd6afa8834f4a676ff5859"
     },
     "vercel-react-best-practices": {
       "source": "vercel-labs/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/react-best-practices/SKILL.md",
-      "computedHash": "ca7b0c0c6e5f2750043f7f0cd72d16ac4e2abc48f9b5500d047a4b77a2506212"
-    },
-    "vercel-react-native-skills": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/react-native-skills/SKILL.md",
-      "computedHash": "41d24eafa7c3d82e270439808f7cfbc4d51aeb2d14f2809a2267c16275784d06"
+      "computedHash": "eddce1f53ac7bf3d8dc0e0b73f1f46869e3474d0927057056a98027ec4af6e34"
     },
     "vercel-react-view-transitions": {
       "source": "vercel-labs/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/react-view-transitions/SKILL.md",
-      "computedHash": "b1be40dfc6e714612020c7583b574cc4c92a1b5bc185a7dd3eea5c0123653d1c"
+      "computedHash": "6010f10175d182e88f8e3560e13fff75b40be4a7b7f959139d717c74e6fa9947"
     },
     "verification-before-completion": {
       "source": "obra/superpowers",
@@ -131,19 +125,13 @@
       "source": "vercel-labs/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/web-design-guidelines/SKILL.md",
-      "computedHash": "f3bc47f890f42a44db1007ab390709ec368e4b8c089baee6b0007182236ac474"
-    },
-    "writing-guidelines": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/writing-guidelines/SKILL.md",
-      "computedHash": "25aa3a33a97bddbcb1847ce4a6169106ec25e5b19b15b99c66e75ab383866ef2"
+      "computedHash": "1807144a592ddd784291b59caafe9629e29ba7adaa4536b0a9cd4f80dcffa196"
     },
     "writing-plans": {
       "source": "obra/superpowers",
       "sourceType": "github",
       "skillPath": "skills/writing-plans/SKILL.md",
-      "computedHash": "c2647b5bf067be353a893e5a39a632cbbeb7ad81e61fa5ae227ece5490029073"
+      "computedHash": "ed0d3fde7557143eed485f258e7099b70894879188e5421c4a14788c2630ef0c"
     }
   }
 }

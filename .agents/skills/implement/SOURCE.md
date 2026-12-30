@@ -17,7 +17,6 @@ nonexistent local skill names, and commit without a separate approval.
 | -------------------------------- | ---------------------------------------------- |
 | `brainstorming`                  | Classification and staged design approval      |
 | `writing-plans`                  | Architectural plan and execution-method review |
-| `using-git-worktrees`            | Workspace isolation and baseline               |
 | `test-driven-development`        | Red/green/refactor and behavioral coverage     |
 | `verification-before-completion` | Fresh checks and evidence-backed claims        |
 | `requesting-code-review`         | Independent review handoff                     |

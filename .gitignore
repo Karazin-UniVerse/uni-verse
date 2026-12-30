@@ -16,6 +16,8 @@ coverage
 ux_ui_audit.md
 .playwright/
 .playwright-cli/
+# Mockups and session key of the brainstorming visual companion
+.superpowers/
 # Playwright saved login state (playwright-cli storage-state.md)
 auth.json
 my-session.json

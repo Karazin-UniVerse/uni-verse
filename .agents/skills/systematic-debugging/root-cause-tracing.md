@@ -86,7 +86,7 @@ async function gitInit(directory: string) {
 
 **Run and capture:**
 ```bash
-npm test 2>&1 | grep 'DEBUG git init'
+pnpm --filter <package> test 2>&1 | grep 'DEBUG git init'
 ```
 
 **Analyze stack traces:**
@@ -98,10 +98,10 @@ npm test 2>&1 | grep 'DEBUG git init'
 
 If something appears during tests but you don't know which test:
 
-Use the bisection script `find-polluter.sh` in this directory:
+Use the bisection script `find-polluter.sh` in this directory. Run it from the folder of the package whose tests you check; on Windows run it in Git Bash:
 
 ```bash
-bash ./find-polluter.sh '.git' 'src/**/*.test.ts'
+bash <path to this skill>/find-polluter.sh '.git' 'utils/**/*.test.ts'
 ```
 
 Runs tests one-by-one, stops at first polluter. See script for usage.
