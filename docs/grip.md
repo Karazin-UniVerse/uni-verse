@@ -2,7 +2,16 @@
 
 [Grip](https://github.com/guilyx/grip) quizzes the **human developer** on their committed changes before allowing a local `git push` to complete. UniVerse uses Grip in **quiz mode** (`.grip.toml`) backed by an authenticated, quota-limited **team Gemini gateway** in NestJS (`/dev-tools/grip`).
 
-Grip pre-push checks are **mandatory** for all contributors pushing to this repository. Pushes are blocked until you enroll via `pnpm grip:setup` and defend your changes in the terminal quiz (scoring $\ge 70$).
+> [!IMPORTANT]
+> **Paused during prototype development.** `.husky/pre-push` is removed, so `git push` does not run Grip and enrollment is not needed. The scripts, configuration and gateway stay in place. Everything below describes how Grip works while the hook is enabled.
+
+### Re-enabling the hook
+
+Revert the commit that removed `.husky/pre-push`; it also restores the related documentation. Contributors whose enrollment has expired then run `pnpm grip:setup`.
+
+---
+
+While the hook is enabled, Grip pre-push checks are **mandatory** for all contributors pushing to this repository. Pushes are blocked until you enroll via `pnpm grip:setup` and defend your changes in the terminal quiz (scoring $\ge 70$).
 
 ---
 
