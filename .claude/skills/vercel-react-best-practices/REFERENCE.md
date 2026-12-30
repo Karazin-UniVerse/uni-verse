@@ -1,5 +1,7 @@
 # React Best Practices
 
+> **UniVerse override.** Server state in `uni-hub` goes through TanStack Query (`useQuery`/`useMutation`) only: see `docs/ai/data-and-contracts.md`. Do not add SWR. Copy the idea of a rule, not its code: samples are illustrative and do not follow `docs/ai/code-style.md`. Sections 4.1 and 4.3 recommend SWR: follow the note in each section instead.
+
 **Version 1.0.0**  
 Vercel Engineering  
 January 2026
@@ -1371,6 +1373,8 @@ Automatic deduplication and efficient data fetching patterns reduce redundant ne
 
 ### 4.1 Deduplicate Global Event Listeners
 
+> **UniVerse:** do not use `useSWRSubscription`; SWR is not a dependency. To share one browser listener, keep a module-level `Set` of callbacks: add the listener with the first callback and remove it with the last. Register the callback in `useEffect`; use `useSyncExternalStore` only when the listener provides a value to render, such as a media query. Neither hook shares a listener by itself.
+
 **Impact: LOW (single listener for N components)**
 
 Use `useSWRSubscription()` to share global event listeners across component instances.
@@ -1484,6 +1488,8 @@ useEffect(() => {
 **Don't use passive when:** implementing custom swipe gestures, custom zoom controls, or any listener that needs `preventDefault()`.
 
 ### 4.3 Use SWR for Automatic Deduplication
+
+> **Not for UniVerse:** use TanStack Query (`docs/ai/data-and-contracts.md`). Keep this section only as upstream reference.
 
 **Impact: MEDIUM-HIGH (automatic deduplication)**
 

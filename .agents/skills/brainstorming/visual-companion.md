@@ -57,7 +57,7 @@ without repeating it.
 
 **Note:** Pass the project root as `--project-dir` so mockups persist in `.superpowers/brainstorm/` and survive server restarts. Without it, files go to `/tmp` and get cleaned up. Remind the user to add `.superpowers/` to `.gitignore` if it's not already there.
 
-**Launching the server by platform:**
+**Launching the server by platform** (the scripts need a POSIX shell; on Windows run them in Git Bash):
 
 **Claude Code:**
 ```bash

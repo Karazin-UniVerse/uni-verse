@@ -1,5 +1,7 @@
 # Orchestration Patterns
 
+> **UniVerse:** in this file "this repo" means the upstream `addyosmani/agent-skills`. Its personas (`agents/`) and slash commands (`/review`, `/ship`, ...) are not installed here. Use the patterns, not the names.
+
 Reference catalog of agent orchestration patterns this repo endorses, plus anti-patterns to avoid. Read this before adding a new slash command that coordinates multiple personas, or before introducing a new persona that "wraps" existing ones.
 
 The governing rule: **the user (or a slash command) is the orchestrator. Personas do not invoke other personas.** Skills are mandatory hops inside a persona's workflow.
@@ -32,7 +34,7 @@ user → code-reviewer → report → user
 A slash command that wraps one persona with the project's skills. Saves the user from re-explaining the workflow every time.
 
 ```
-/review → code-reviewer (with code-review-and-quality skill) → report
+/review → code-reviewer (with requesting-code-review skill) → report
 ```
 
 **Use when:** the same single-persona invocation happens repeatedly with the same setup.

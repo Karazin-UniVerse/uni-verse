@@ -133,12 +133,6 @@
       "skillPath": "skills/web-design-guidelines/SKILL.md",
       "computedHash": "e00cb826cd805a59a39694dc005b3b1264dae306d62e1ddb9df37047e98dda78"
     },
-    "writing-guidelines": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/writing-guidelines/SKILL.md",
-      "computedHash": "e90462d4f801d823603b12c345ad0ff91a7489415274432681d21c7129123c26"
-    },
     "writing-plans": {
       "source": "obra/superpowers",
       "sourceType": "github",

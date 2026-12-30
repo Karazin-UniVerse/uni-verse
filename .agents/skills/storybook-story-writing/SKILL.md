@@ -95,11 +95,7 @@ export const Disabled: Story = {
   const Template = (args: any) => <Component {...args} />;
 
   // ✅ CORRECT: Strict component props typing
-  const Template = (args: React.ComponentProps<typeof Component>) => (
-    <div style={{ maxWidth: '400px' }}>
-      <Component {...args} />
-    </div>
-  );
+  const Template = (args: React.ComponentProps<typeof Component>) => <Component {...args} />;
   ```
 
 ### 2. Comprehensive Variation Coverage
@@ -111,7 +107,7 @@ Showcase all meaningful states:
 - **Edge Cases**: Long text content, minimal content, extreme dimensions.
 
 ### 3. Theme Toolbar Support
-- The repository provides a theme toolbar in `.storybook/preview.tsx` supporting `light`, `dark`, and `cyberpunk` themes via the `data-theme` attribute on the root document.
+- The repository provides a theme toolbar in `.storybook/preview.tsx`: it offers every theme in `APP_THEMES` (`@core/constants/themes`) and sets the `data-theme` attribute on the root document. Check your story in each of them.
 - Components and stories must rely on Una SCSS design tokens (`@universe/ui/vars.scss`) so they react smoothly to theme changes.
 
 ### 4. Interactive Components & Controlled State
@@ -129,7 +125,7 @@ Showcase all meaningful states:
 | **CSF2 `Template.bind({})`** | Deprecated legacy Storybook format | Use CSF3 object syntax `export const Story: StoryObj = { args: { ... } }` |
 | **`args: any` in templates** | Violates monorepo strict typing standard | Use `React.ComponentProps<typeof Component>` |
 | **Importing `Meta`/`StoryObj` from `@storybook/react`** | `@storybook/react` is not a dependency of `packages/ui`; the IDE cannot resolve it under strict pnpm | Import from the framework package: `@storybook/react-vite` (it re-exports the same types) |
-| **Hardcoding inline styles instead of tokens** | Breaks dark/cyberpunk theme rendering | Use Una CSS custom properties (`var(--...)`) |
+| **Hardcoding inline styles instead of tokens** | Breaks theme rendering | Use Una CSS custom properties (`var(--...)`) |
 
 ---
 

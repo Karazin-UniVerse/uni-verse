@@ -185,7 +185,7 @@ the old one            the app                  a later, separate deploy
 4. **Switch reads.** Point the app at `full_name`, keep writing both. Deploy and bake.
 5. **Contract.** Stop writing `name`, then — in a *separate, later* deploy — drop the column. If `name` is `NOT NULL`, make it nullable before the app stops writing it; otherwise every insert fails until the drop.
 
-Steps 1–4 are independently deployable and reversible: if step 4 misbehaves, roll the code back and `full_name` is still being populated. Step 5 is not: rows written after the app stops writing `name` have no value there, and the drop deletes the rest. Treat each phase as a thin vertical slice — see the `incremental-implementation` skill.
+Steps 1–4 are independently deployable and reversible: if step 4 misbehaves, roll the code back and `full_name` is still being populated. Step 5 is not: rows written after the app stops writing `name` have no value there, and the drop deletes the rest. Treat each phase as a thin vertical slice.
 
 **Rules:**
 - **Additive first, destructive last and alone.** Adds (new nullable column, new table, new index) are safe in any deploy; drops and renames get their own deploy *after* no code references the old shape.

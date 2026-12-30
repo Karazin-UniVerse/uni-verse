@@ -9,6 +9,8 @@ metadata:
 
 # Vercel React Best Practices
 
+> **UniVerse override.** Server state in `uni-hub` goes through TanStack Query (`useQuery`/`useMutation`) only: see `docs/ai/data-and-contracts.md`. Do not add SWR. Copy the idea of a rule, not its code: samples are illustrative and do not follow `docs/ai/code-style.md`.
+
 Comprehensive performance optimization guide for React and Next.js applications, maintained by Vercel. Contains 70 rules across 8 categories, prioritized by impact to guide automated refactoring and code generation.
 
 ## When to Apply
@@ -68,8 +70,8 @@ Reference these guidelines when:
 
 ### 4. Client-Side Data Fetching (MEDIUM-HIGH)
 
-- `client-swr-dedup` - Use SWR for automatic request deduplication
-- `client-event-listeners` - Deduplicate global event listeners
+- `client-swr-dedup` - **Not for this repo.** TanStack Query already deduplicates requests by query key; see `docs/ai/data-and-contracts.md`
+- `client-event-listeners` - Deduplicate global event listeners (ignore the `useSWRSubscription` sample)
 - `client-passive-event-listeners` - Use passive listeners for scroll
 - `client-localstorage-schema` - Version and minimize localStorage data
 

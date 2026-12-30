@@ -115,7 +115,7 @@ Vague name, tests mock not code
 **MANDATORY. Never skip.**
 
 ```bash
-npm test path/to/test.test.ts
+pnpm --filter <package> test path/to/file.test.ts
 ```
 
 Confirm:
@@ -170,7 +170,7 @@ Don't add features, refactor other code, or "improve" beyond the test.
 **MANDATORY.**
 
 ```bash
-npm test path/to/test.test.ts
+pnpm --filter <package> test path/to/file.test.ts
 ```
 
 Confirm:
@@ -184,8 +184,7 @@ Confirm:
 
 **"Other tests" means the project's suite, not just your file.** A
 green run of the test you wrote is not a green suite. Before you call
-the change done, run the project's test command (bare `pytest`,
-`npm test`, `cargo test` — whatever the repo uses) even when your task
+the change done, run the project's test command (`pnpm test`) even when your task
 named only one test file. A scope statement in your task bounds the
 deliverable, not your verification. Any failure that run shows —
 including one you didn't cause — goes in your report by name; a red
@@ -267,7 +266,7 @@ test('rejects empty email', async () => {
 
 **Verify RED**
 ```bash
-$ npm test
+$ pnpm --filter <package> test
 FAIL: expected 'Email required', got undefined
 ```
 
@@ -283,7 +282,7 @@ function submitForm(data: FormData) {
 
 **Verify GREEN**
 ```bash
-$ npm test
+$ pnpm --filter <package> test
 PASS
 ```
 
