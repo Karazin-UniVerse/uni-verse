@@ -219,7 +219,7 @@ The live authentication and pre-push loop was verified end-to-end:
    GRIP_GITHUB_PERMISSION_TOKEN=<github-permission-token>
    GRIP_TRUSTED_PROXY_ADDRESSES="127.0.0.1,::1" # adjust for load balancer / ingress
    ```
-5. **Database Migration**: Run `pnpm db:migrate` to push `GripSession`, `GripQuotaBucket`, and `GripLease` tables to PostgreSQL.
+5. **Database Migration**: Apply the Prisma migrations as described in [database migrations](deployment.md#database-migrations). The init migration creates the `GripSession`, `GripQuotaBucket`, and `GripLease` tables. Never run `pnpm db:migrate` against production: it runs `prisma db push`, not migrations.
 6. **Rollout Policy**: The production gateway must be enabled (`GRIP_GATEWAY_ENABLED=true`) alongside deployment. Because the pre-push check is mandatory across the repository, all contributors must enroll via `pnpm grip:setup` before pushing new code.
 
 ### Gemini key pool configuration

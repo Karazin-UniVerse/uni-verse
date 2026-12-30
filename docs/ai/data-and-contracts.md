@@ -11,11 +11,11 @@ Data that comes from `services/api.*` is server state: read it with `useQuery` a
 - **Loading and errors.** `isLoading` drives the first-load spinner; a refetch never shows it. When a load fails and nothing is cached, show an error state with a retry button; when a background refetch fails, keep showing the cached data. Never turn a failed request into an empty list.
 - **Client.** One `QueryClient` is created in `app/providers.tsx` with `staleTime` `QUERY_STALE_TIME_MS` and `retry: false`, because `request()` already retries twice. Enable a query only while its view is active (`enabled`).
 - **Session.** Cache entries are not scoped to a user, so the client is cleared (`queryClient.clear()`) whenever a session ends through `endSession` (logout, a 401 handled by the dashboard) and on every successful login, so one user never sees the previous user's data. Unlinking an external integration (Moodle) keeps the session and removes only that integration's queries.
-- **Tests.** `uni-hub` tests run in the vitest `node` environment without jsdom. Keep behavior in plain functions (loaders, `cache.ts`) and test them with a real `QueryClient`; test rendering with `renderToString`.
+- **Tests.** `uni-hub` tests run in vitest with Happy-DOM (`packages/uni-hub/vitest.config.mts`). Keep behavior in plain functions (loaders, `cache.ts`) and test them with a real `QueryClient`; test rendering with React Testing Library and the providers from `@uni-hub/utils/test-utils`. Procedure: the `unit-test-writing` skill.
 
 ## Shared API contracts
 
 - Domain contracts that more than one package uses live in `packages/core/types/<domain>.ts` and are imported by path (`@core/types/opportunities`, `@universe/core/types/opportunities`). `packages/core` forbids barrel files (`oxc/no-barrel-file`), so do not re-export a domain file from `types/index.ts`.
 - Closed sets of values (statuses, actions, payment types) are const objects with a derived type in `constants/<domain>.ts`: never a TS `enum`, never a union repeated in several packages.
 - Backend DTO classes `implements` the core request and response types. A value set that mirrors a Prisma enum gets a contract spec (`<module>.contracts.spec.ts`) that compares the Prisma values with the core constant.
-- The frontend never redeclares an API shape in `packages/uni-hub/types.ts`; it imports the core type.
+- The frontend never redeclares an API shape; it imports the core type.
