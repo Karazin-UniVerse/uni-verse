@@ -7,13 +7,13 @@ description: Use when writing or reviewing Prisma schema changes, queries, trans
 
 Prisma 7 on PostgreSQL. The schema is `packages/backend/prisma/schema.prisma`; the generated client is written to `packages/database/client` and imported as `@universe/database` (models, enums, the `Prisma` namespace).
 
-Adapted from the `prisma-patterns` skill of [everything-claude-code](https://github.com/affaan-m/everything-claude-code) (MIT, Copyright (c) 2026 Affaan Mustafa). Migration and deployment policy is deliberately out of scope: the team has not decided it, so do not infer one from this skill.
+Adapted from the `prisma-patterns` skill of [everything-claude-code](https://github.com/affaan-m/everything-claude-code) (MIT, Copyright (c) 2026 Affaan Mustafa). How to create a migration is deliberately out of scope: the team has not decided it, so ask instead of inferring a procedure from this skill.
 
 ## Project conventions
 
 - Inject `PrismaService` (a `PrismaClient` with the `pg` adapter, provided by the global `PrismaModule`) into services, as [architecture](../../../docs/ai/architecture.md#backend-nestjs) requires. Never call `new PrismaClient()`: every instance opens its own connection pool.
 - Import types and enums from `@universe/database`, not from `@prisma/client`.
-- After editing `schema.prisma`, regenerate the client with `pnpm --filter @universe/backend db:generate`. A local database gets the schema through `db:push`; deployed databases get it only through the migrations in `prisma/migrations/`, applied with `db:migrate:deploy` ([deployment](../../../docs/deployment.md#database-migrations)). With `db:push`, changes that would lose data, such as a drop, a rename or a new `NOT NULL` column without a default, are refused unless `db:push:force` (`--accept-data-loss`) is used, so call them out in the PR description.
+- After editing `schema.prisma`, regenerate the client with `pnpm --filter @universe/backend db:generate`. A local database gets the schema through `db:push`; deployed databases get it only through the migrations in `prisma/migrations/`, applied with `db:migrate:deploy` ([deployment](../../../docs/deployment.md#database-migrations)). A schema change without a migration never reaches them, so say in the PR description whether the PR includes one. With `db:push`, changes that would lose data, such as a drop, a rename or a new `NOT NULL` column without a default, are refused unless `db:push:force` (`--accept-data-loss`) is used, so call them out in the PR description.
 - Read an error code with `getPrismaErrorCode` from `utils/prisma-error.ts`; never compare `error.code` by hand. If you touch a hand-written check, switch it to the helper or list a follow-up in the PR description ([DRY](../../../docs/ai/code-style.md#reuse-before-writing-dry)).
 
 ## Errors

@@ -7,7 +7,7 @@ tags: client, swr, event-listeners, subscription
 
 ## Deduplicate Global Event Listeners
 
-> **UniVerse:** do not use `useSWRSubscription`; SWR is not a dependency. To share one browser listener, keep a module-level `Set` of callbacks: add the listener with the first subscriber, remove it with the last, and read it through `useSyncExternalStore`. The hook alone does not share: every component that calls it subscribes separately.
+> **UniVerse:** do not use `useSWRSubscription`; SWR is not a dependency. To share one browser listener, keep a module-level `Set` of callbacks: add the listener with the first callback and remove it with the last. Register the callback in `useEffect`; use `useSyncExternalStore` only when the listener provides a value to render, such as a media query. Neither hook shares a listener by itself.
 
 Use `useSWRSubscription()` to share global event listeners across component instances.
 
