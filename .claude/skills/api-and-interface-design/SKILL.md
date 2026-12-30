@@ -181,13 +181,21 @@ if (!(await db.exists(key))) {
 
 // ✓ let the unique constraint pick the winner
 try {
-  await db.insert({ actorId, key, state: 'in_progress', requestHash }); // unique on (actorId, key)
+  await db.insert({ key, state: 'in_progress', requestHash });
 } catch (e) {
-  if (isUniqueViolation(e)) return replayOrReject(actorId, key);
+  if (isUniqueViolation(e)) return replayOrReject(key);
   throw e;
 }
-const result = await chargeCard(amount);
-await db.update({ actorId, key, state: 'succeeded', response: result });
+let result;
+try {
+  result = await chargeCard(amount);
+} catch (e) {
+  // Declined: a final answer, so record it and let retries replay it.
+  // Anything else (timeout, dropped connection) is unknown: leave it in_progress to be resolved.
+  if (isDeclined(e)) await db.update({ key, state: 'failed', response: declinedResponse(e) });
+  throw e;
+}
+await db.update({ key, state: 'succeeded', response: result });
 ```
 
 The unique constraint *is* the mechanism. A store that cannot enforce uniqueness in one operation cannot back this.
