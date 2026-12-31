@@ -43,6 +43,8 @@ playwright-cli click e3
 
 Collect the generated code into a Playwright test:
 
+> **UniVerse:** this sample needs `@playwright/test`, so it does not run here: Vitest has no `page` fixture. In a component test, render the component with Testing Library and reuse the role and name from the generated locator: `page.getByRole('button', { name: 'Send' }).click()` becomes `user.click(screen.getByRole('button', { name: 'Send' }))`. See the `unit-test-writing` skill.
+
 ```typescript
 import { test, expect } from '@playwright/test';
 

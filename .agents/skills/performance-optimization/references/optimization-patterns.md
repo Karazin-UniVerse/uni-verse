@@ -30,10 +30,17 @@ const tasks = await this.prisma.task.findMany({
 const allTasks = await this.prisma.task.findMany();
 
 // GOOD: Cursor pagination. The unique `id` breaks ties, so rows that share a
-// createdAt are not repeated on one page and missing from the next.
+// createdAt are not repeated on one page and missing from the next. `last` holds
+// createdAt and id of the last row the client has. Prisma's `cursor` option
+// returns nothing once that row is deleted, so compare the values instead.
 const rows = await this.prisma.task.findMany({
   take: PAGE_SIZE + 1, // the extra row says whether a next page exists
-  ...(cursor && { skip: 1, cursor: { id: cursor } }),
+  where: last && {
+    OR: [
+      { createdAt: { lt: last.createdAt } },
+      { createdAt: last.createdAt, id: { lt: last.id } },
+    ],
+  },
   orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
 });
 const hasNextPage = rows.length > PAGE_SIZE;

@@ -199,8 +199,13 @@ For any feature that calls an LLM (chatbots, summarizers, agents, RAG):
 // Expected failure: the matching Nest exception, no custom envelope
 throw new NotFoundException('Task not found');
 
-// Unknown error: rethrow it. Nest answers with a generic 500 without the message or stack
+// Unknown error: rethrow it. Nest logs it and answers with a generic 500
 throw error;
+
+// Unless a library may throw a plain object with `statusCode` and `message` instead of
+// an Error: Nest sends that message to the client. Log it and throw a generic error
+this.logger.error(error);
+throw new InternalServerErrorException();
 
 // NEVER: the raw message can expose SQL, paths or other internals
 throw new InternalServerErrorException(error.message);
