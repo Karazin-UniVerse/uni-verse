@@ -30,12 +30,12 @@ Nest's built-in `BaseExceptionFilter` handles all errors (pentest finding 16). I
 
 ## Frontend (uni-hub)
 
-### Pages have no security headers
+### The page CSP is not enforced
 
-`helmet()` in `packages/backend/main.ts` covers only API responses. The pages come from Next.js, and neither `packages/uni-hub/next.config.ts` nor `deploy/Caddyfile` sets a CSP, HSTS, `X-Frame-Options` or `X-Content-Type-Options`.
+`headers()` in `packages/uni-hub/next.config.ts` sends the page CSP as `Content-Security-Policy-Report-Only`, so it blocks nothing. It has no reporting endpoint, so violations show only in the browser console. `script-src` allows `'unsafe-inline'`, which weakens it against XSS.
 
-- **Why deferred:** found while reviewing documentation (PR #513). A CSP needs testing with Next.js inline scripts, Google sign-in and `/storybook`.
-- **Fix:** add `headers()` to `next.config.ts`, starting with the headers that need no tuning, then a CSP in report-only mode.
+- **Why deferred:** pages with real Moodle data (courses, assignments, grades, avatars) have not been checked against the policy. Removing `'unsafe-inline'` needs nonces, which make every page render dynamically.
+- **Fix:** check those pages with a linked Moodle account, then rename the header to `Content-Security-Policy`. Decide on nonces separately.
 
 ### Status values are string literals in the views
 
