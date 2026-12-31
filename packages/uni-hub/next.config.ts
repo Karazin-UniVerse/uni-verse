@@ -39,7 +39,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   transpilePackages: ['@universe/ui', '@universe/core'],
-  async headers() {
+  async headers(): Promise<{ source: string; headers: typeof securityHeaders }[]> {
     return [
       {
         // Everything except the /api proxy: helmet() on the backend sets the headers there.

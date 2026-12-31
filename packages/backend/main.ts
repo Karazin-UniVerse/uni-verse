@@ -35,7 +35,10 @@ async function bootstrap() {
   // Keep the HSTS value equal to the one in packages/uni-hub/next.config.ts: /api shares its host, and browsers keep only the latest policy per host.
   app.use(
     helmet({
-      strictTransportSecurity: isProduction && { includeSubDomains: false },
+      strictTransportSecurity: isProduction && {
+        maxAge: 31536000,
+        includeSubDomains: false,
+      },
       contentSecurityPolicy: {
         directives: { upgradeInsecureRequests: isProduction ? [] : null },
       },

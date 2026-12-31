@@ -14,6 +14,21 @@ async function getHeaders(path: string, nodeEnv: string): Promise<Headers> {
   return response.headers;
 }
 
+const PRODUCTION_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client",
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: https://moodle.universemvp.tech",
+  "connect-src 'self' https://accounts.google.com/gsi/",
+  "frame-src 'self' https://accounts.google.com/gsi/",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 describe('security headers', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -29,7 +44,7 @@ describe('security headers', () => {
       expect(headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
       expect(headers.get('Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=()');
       expect(headers.get('Strict-Transport-Security')).toBe('max-age=31536000');
-      expect(headers.has('Content-Security-Policy-Report-Only')).toBe(true);
+      expect(headers.get('Content-Security-Policy-Report-Only')).toBe(PRODUCTION_CSP);
       expect(headers.has('Content-Security-Policy')).toBe(false);
     },
   );
@@ -39,6 +54,12 @@ describe('security headers', () => {
 
     expect(headers.has('X-Content-Type-Options')).toBe(false);
     expect(headers.has('Content-Security-Policy-Report-Only')).toBe(false);
+  });
+
+  it("allows 'unsafe-eval' in development", async () => {
+    const headers = await getHeaders('/', 'development');
+
+    expect(headers.get('Content-Security-Policy-Report-Only')).toContain("'unsafe-eval'");
   });
 
   it('sends no HSTS outside production', async () => {

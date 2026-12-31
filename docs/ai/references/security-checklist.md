@@ -123,6 +123,7 @@ These are general defaults. This repo differs on purpose; do not "fix" these val
 
 - **`X-Frame-Options: SAMEORIGIN`** on `uni-hub` pages (`packages/uni-hub/next.config.ts`): `DENY` breaks the Storybook iframe.
 - **HSTS without `includeSubDomains`** on pages and in `helmet()` (`packages/backend/main.ts`): other subdomains are not committed to HTTPS. Keep both values equal, because `/api` shares the host with the pages.
+- **The page CSP** is report-only and allows `'unsafe-inline'` scripts: see [tech debt](../../tech-debt.md#the-page-csp-is-not-enforced) before you enforce or tighten it.
 
 ## CORS Configuration
 
