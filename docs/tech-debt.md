@@ -35,7 +35,7 @@ Nest's built-in `BaseExceptionFilter` handles all errors (pentest finding 16). I
 `headers()` in `packages/uni-hub/next.config.ts` sends the page CSP as `Content-Security-Policy-Report-Only`, so it blocks nothing. It has no reporting endpoint, so violations show only in the browser console. `script-src` allows `'unsafe-inline'`, which weakens it against XSS.
 
 - **Why deferred:** pages with real Moodle data (courses, assignments, grades, avatars) have not been checked against the policy. Removing `'unsafe-inline'` needs nonces, which make every page render dynamically.
-- **Fix:** check those pages with a linked Moodle account, then rename the header to `Content-Security-Policy`. Decide on nonces separately.
+- **Fix:** check those pages with a linked Moodle account and read the avatar origin in `img-src` from an env variable (it is hardcoded, while the backend uses `MOODLE_BASEURL`), then rename the header to `Content-Security-Policy`. Decide on nonces separately.
 
 ### Status values are string literals in the views
 

@@ -32,6 +32,7 @@ const securityHeaders = [
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
   { key: 'Content-Security-Policy-Report-Only', value: contentSecurityPolicy },
   // Production only: `dev:https` would make the browser cache HSTS for localhost and block plain http://localhost.
+  // Keep the value equal to the helmet() one in packages/backend/main.ts.
   ...(isProduction ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }] : []),
 ];
 

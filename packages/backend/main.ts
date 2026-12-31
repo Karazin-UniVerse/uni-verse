@@ -32,9 +32,10 @@ async function bootstrap() {
   // First, so CORS preflights, parser errors and Swagger responses get the headers too.
   // Local dev serves Swagger over plain HTTP, which upgrade-insecure-requests would break.
   // No HSTS in dev: `dev:https` proxies these headers to https://localhost, and a cached HSTS would block plain http://localhost for a year.
+  // Keep the HSTS value equal to the one in packages/uni-hub/next.config.ts: /api shares its host, and browsers keep only the latest policy per host.
   app.use(
     helmet({
-      strictTransportSecurity: isProduction,
+      strictTransportSecurity: isProduction && { includeSubDomains: false },
       contentSecurityPolicy: {
         directives: { upgradeInsecureRequests: isProduction ? [] : null },
       },

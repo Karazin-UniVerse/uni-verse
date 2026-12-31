@@ -25,6 +25,9 @@ describe('security headers', () => {
       const headers = await getHeaders(path, 'production');
 
       expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
+      expect(headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+      expect(headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
+      expect(headers.get('Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=()');
       expect(headers.get('Strict-Transport-Security')).toBe('max-age=31536000');
       expect(headers.has('Content-Security-Policy-Report-Only')).toBe(true);
       expect(headers.has('Content-Security-Policy')).toBe(false);
