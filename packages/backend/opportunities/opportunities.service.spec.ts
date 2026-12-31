@@ -846,14 +846,10 @@ describe('OpportunitiesService', () => {
     });
 
     const approvalTime = new Date('2026-11-06T12:00:00Z');
-    const firstPublicationTime = new Date('2026-10-01T10:00:00Z');
 
-    it.each([
-      [null, approvalTime],
-      [firstPublicationTime, firstPublicationTime],
-    ])(
-      'should keep the first publication time on approval (previous: %s)',
-      async (publishedAt, expectedPublishedAt) => {
+    it.each([null, new Date('2026-10-01T10:00:00Z')])(
+      'should set publication time to the latest approval (previous: %s)',
+      async (publishedAt) => {
         jest.useFakeTimers().setSystemTime(approvalTime);
 
         try {
@@ -877,7 +873,7 @@ describe('OpportunitiesService', () => {
             expect.objectContaining({
               data: expect.objectContaining({
                 status: OpportunityStatus.PUBLISHED,
-                publishedAt: expectedPublishedAt,
+                publishedAt: approvalTime,
               }),
             }),
           );
