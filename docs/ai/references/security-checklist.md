@@ -126,7 +126,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 ## Data Protection
 
-- [ ] Sensitive fields excluded from API responses (`passwordHash`, `resetToken`, etc.)
+- [ ] Sensitive fields excluded from API responses (`password`, `token`, `refreshToken`)
 - [ ] Sensitive data not logged (passwords, tokens, full CC numbers)
 - [ ] PII encrypted at rest (if required by regulation)
 - [ ] HTTPS for all external communication
