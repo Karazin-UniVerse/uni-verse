@@ -35,4 +35,30 @@ describe('useMediaQuery hook', () => {
 
     expect(result.current).toBe(true);
   });
+
+  // Must match the narrower-than and wider-than mixins in packages/ui/breakpoints.scss.
+  it.each([
+    { comparison: 'less', expectedQuery: `(max-width: ${BREAKPOINTS.md - 1}px)` },
+    { comparison: 'wider', expectedQuery: `(min-width: ${BREAKPOINTS.md}px)` },
+  ] as const)(
+    'should query $expectedQuery for "$comparison" in both argument orders',
+    ({ comparison, expectedQuery }) => {
+      const matchMedia = vi.spyOn(window, 'matchMedia');
+
+      renderHook(() => [
+        useMediaQuery(comparison, BREAKPOINTS.md),
+        useMediaQuery(BREAKPOINTS.md, comparison),
+      ]);
+
+      expect(new Set(matchMedia.mock.calls.flat())).toEqual(new Set([expectedQuery]));
+    },
+  );
+
+  it('should pass a raw query string to matchMedia unchanged', () => {
+    const matchMedia = vi.spyOn(window, 'matchMedia');
+
+    renderHook(() => useMediaQuery('(max-width: 768px)'));
+
+    expect(matchMedia).toHaveBeenCalledWith('(max-width: 768px)');
+  });
 });

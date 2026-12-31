@@ -17,6 +17,11 @@ function resolveBreakpointPx(breakpoint: Breakpoint | number): number | null {
   return null;
 }
 
+// 'less' stops 1px below the breakpoint, like the narrower-than mixin, so it never overlaps 'wider'.
+function buildWidthQuery(comparison: MediaComparison, px: number): string {
+  return comparison === 'wider' ? `(min-width: ${px}px)` : `(max-width: ${px - 1}px)`;
+}
+
 function resolveQuery(arg1: string | number, arg2?: MediaComparison | Breakpoint | number): string {
   if (arg1 === 'less' || arg1 === 'wider') {
     const px =
@@ -25,7 +30,7 @@ function resolveQuery(arg1: string | number, arg2?: MediaComparison | Breakpoint
         : null;
 
     if (px !== null) {
-      return arg1 === 'wider' ? `(min-width: ${px}px)` : `(max-width: ${px}px)`;
+      return buildWidthQuery(arg1, px);
     }
   }
 
@@ -35,9 +40,7 @@ function resolveQuery(arg1: string | number, arg2?: MediaComparison | Breakpoint
       : null;
 
   if (px !== null) {
-    const comparison: MediaComparison = arg2 === 'wider' ? 'wider' : 'less';
-
-    return comparison === 'wider' ? `(min-width: ${px}px)` : `(max-width: ${px}px)`;
+    return buildWidthQuery(arg2 === 'wider' ? 'wider' : 'less', px);
   }
 
   return String(arg1);
