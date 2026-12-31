@@ -87,7 +87,7 @@ Patterns: [Injection](references/hardening-patterns.md#injection), [XSS](referen
 ### Authentication and sessions
 
 - Hash passwords with bcrypt (≥12 rounds), scrypt, or argon2. The session secret comes from the environment, never from code.
-- Session cookies are `httpOnly`, `secure`, and `sameSite: 'lax'` or `'strict'` (the CSRF defense; `'none'` sends the cookie on cross-site requests), with a bounded `maxAge`.
+- Session cookies are `httpOnly`, `secure`, and `sameSite: 'lax'` or `'strict'` (part of the CSRF defense, next to the global `CsrfGuard`; `'none'` sends the cookie on cross-site requests), with a bounded `maxAge`.
 
 Pattern: [Authentication](references/hardening-patterns.md#broken-authentication).
 
@@ -95,7 +95,7 @@ Pattern: [Authentication](references/hardening-patterns.md#broken-authentication
 
 - Security headers on every response (helmet or the framework equivalent); CSP starts from `default-src 'self'` and is tightened, not loosened.
 - CORS restricted to an explicit origin list from configuration. Never `*` with credentials.
-- Strip sensitive fields (`passwordHash`, reset tokens) before any response. Error bodies are generic; internals go to server logs only.
+- Select only the fields a response needs, so secrets (`password`, `token`, `refreshToken`) never leave the server. Error bodies are generic; internals go to server logs only.
 
 Patterns: [Misconfiguration](references/hardening-patterns.md#security-misconfiguration), [Sensitive data exposure](references/hardening-patterns.md#sensitive-data-exposure).
 

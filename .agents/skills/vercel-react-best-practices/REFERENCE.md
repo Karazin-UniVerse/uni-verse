@@ -2042,7 +2042,7 @@ Subscribe to derived boolean state instead of continuous values to reduce re-ren
 ```tsx
 function Sidebar() {
   const width = useWindowWidth()  // updates continuously
-  const isMobile = width < BREAKPOINTS.md
+  const isMobile = width <= BREAKPOINTS.md
   return <nav className={isMobile ? 'mobile' : 'desktop'} />
 }
 ```

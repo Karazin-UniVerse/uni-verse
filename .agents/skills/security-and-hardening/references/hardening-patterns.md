@@ -36,6 +36,8 @@ const isValid = await compare(plaintext, hashedPassword);
 
 Sessions are JWT cookies, set only in `setAuthCookies` (`packages/backend/auth/auth.controller.ts`): `httpOnly`, `sameSite: 'lax'`, and `secure` in production. Do not add a second session mechanism.
 
+CSRF: besides `sameSite`, the global `CsrfGuard` (`packages/backend/auth/guards/csrf.guard.ts`) rejects a foreign `Origin` or `Referer` and requires `X-Requested-With: XMLHttpRequest` on mutations authenticated by cookie. Do not bypass it.
+
 ### Cross-Site Scripting (XSS)
 
 ```typescript
@@ -94,21 +96,26 @@ async update(taskId: string, userId: string, dto: UpdateTaskDto): Promise<TaskRe
 
 A request DTO must not contain `ownerId`, `id`, `role` or `status` unless the endpoint exists to change them.
 
+This sample rejects `null`, so the owner cannot clear an optional column. If a field may be cleared, allow that on purpose: declare it `string | null` with `@IsOptional()` instead of `@ValidateIf`, as `paymentDetails` in `create-opportunity.dto.ts`, and write the `null` to the column.
+
 ### Security Misconfiguration
 
-Headers and CORS are configured once, in `packages/backend/main.ts`. Change them there and do not add them per route:
+API security headers and CORS are configured once, in `packages/backend/main.ts`. Change them there and do not add them per route:
 
 - **Headers:** `helmet()` runs first, so preflights and parser errors get the headers too. Recommended values: `docs/ai/references/security-checklist.md`.
 - **CORS:** `app.enableCors(getCorsConfig())`. The exact allowlist is built in `packages/backend/utils/cors.config.ts` from `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` and the hardcoded production origin `https://universemvp.tech`. Localhost is allowed only outside production. Do not hardcode more origins.
 
+This does not cover the `uni-hub` pages: a CSP against XSS there belongs in `headers()` of `packages/uni-hub/next.config.ts`, which sets none today (`docs/tech-debt.md`).
+
 ### Sensitive Data Exposure
 
 ```typescript
-// Never return sensitive fields in API responses
-function sanitizeUser(user: UserRecord): PublicUser {
-  const { passwordHash, resetToken, ...publicFields } = user;
-  return publicFields;
-}
+// Never return sensitive fields in API responses. List what may leave the server; do not
+// strip secrets from a full row (User holds `password`, `token` and `refreshToken`).
+const user = await this.prisma.user.findUniqueOrThrow({
+  where: { id: userId },
+  select: { id: true, email: true, name: true, roles: true },
+});
 
 // Use environment variables for secrets
 const API_KEY = process.env.STRIPE_API_KEY;
@@ -156,42 +163,38 @@ The `range() !== 'unicast'` check covers loopback, link-local `169.254.169.254` 
 ### Schema Validation at Boundaries
 
 ```typescript
-import { Transform } from 'class-transformer';
-import {
-  IsDateString,
-  IsIn,
-  IsNotEmpty,
-  IsString,
-  Matches,
-  MaxLength,
-  ValidateIf,
-} from 'class-validator';
-import { ISO_DATE_PATTERN } from '@universe/core/constants/date';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
+// Reuse these two. When a second module needs them, move them to packages/backend/utils/.
+import { IsIsoDate, Trim } from '../timetable/dto/decorators';
 
 // Generic sample. In real code the limits and value sets are constants in @universe/core.
 const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
 
 export class CreateTaskDto {
   // Trim first, so a title of spaces fails @IsNotEmpty().
-  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @ApiProperty({ maxLength: 200 })
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
   title: string;
 
   // May be left out, but not null: @IsOptional() would let null through.
+  @ApiPropertyOptional({ maxLength: 2000 })
   @ValidateIf((_, value) => value !== undefined)
   @IsString()
   @MaxLength(2000)
   description?: string;
 
+  @ApiProperty({ enum: TASK_PRIORITIES })
   @IsIn(TASK_PRIORITIES)
   priority: (typeof TASK_PRIORITIES)[number];
 
   // YYYY-MM-DD. The service converts it with new Date(): Prisma rejects the bare string.
+  @ApiPropertyOptional({ format: 'date' })
   @ValidateIf((_, value) => value !== undefined)
-  @Matches(ISO_DATE_PATTERN)
-  @IsDateString({ strict: true })
+  @IsIsoDate()
   dueDate?: string;
 }
 
@@ -251,6 +254,7 @@ Use `@nestjs/throttler`. Do not add a second limiter library.
 
 - **Never use the stock `ThrottlerGuard`.** It counts per `req.ip`, and browser requests reach the backend through the Next.js `/api` rewrite, so all users would share one limit. Extend it and override `getTracker` with a stable key, as `CredentialsThrottlerGuard` (login) and `FeedTokenThrottlerGuard` (token) do.
 - **Do not set `trust proxy` to `true` to fix that.** The client can then forge `X-Forwarded-For` and skip the limit. `docs/tech-debt.md` explains what an IP limit needs first.
+- **The caller must not be able to change the key to get a new bucket.** Use the authenticated `user.sub`, or the account under attack (the login). A key taken from other request input does not stop someone who tries many values.
 - **Counters are in memory.** With more than one backend instance the effective limit is the configured one × the number of instances. Before scaling out, give `@nestjs/throttler` a shared Redis storage; that is not a second limiter.
 
 ## Secrets Management
@@ -298,11 +302,13 @@ await db.query(sql);                                   // arbitrary query execut
 container.innerHTML = await llm.reply(userMessage);   // stored XSS, via the model
 
 // GOOD: model output is data — parse defensively, then validate, then encode
-let intent;
+// (plainToInstance from class-transformer, validateOrReject from class-validator)
+let intent: CommandDto;
 try {
-  intent = CommandSchema.parse(JSON.parse(await llm.replyJson(userMessage)));
+  intent = plainToInstance(CommandDto, JSON.parse(await llm.replyJson(userMessage)) as object);
+  await validateOrReject(intent, VALIDATION_PIPE_OPTIONS);
 } catch {
-  throw new ValidationError('unexpected model output'); // JSON.parse or schema failed
+  throw new BadGatewayException('Unexpected model output'); // JSON.parse or validation failed
 }
 await runAllowlistedAction(intent.action, intent.params);
 container.textContent = await llm.reply(userMessage);

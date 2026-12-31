@@ -221,7 +221,7 @@ async getAppConfig(): Promise<AppConfig> {
   if (cachedConfig && Date.now() < cacheExpiry) {
     return cachedConfig;
   }
-  cachedConfig = await this.prisma.config.findFirst();
+  cachedConfig = await this.prisma.config.findFirstOrThrow();
   cacheExpiry = Date.now() + CACHE_TTL;
   return cachedConfig;
 }

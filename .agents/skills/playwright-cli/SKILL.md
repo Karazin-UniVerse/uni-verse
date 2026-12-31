@@ -359,14 +359,22 @@ pnpm --filter @universe/uni-hub exec playwright-cli open https://example.com
 
 This runs in `packages/uni-hub`, so relative file names such as `auth.json` are created there.
 
+**Windows:** this command drops everything after the first newline of an argument, so the multi-line `run-code "async page => { ... }"` examples fail. Save the function to a file in your temp folder and pass its absolute path:
+
+```bash
+pnpm --filter @universe/uni-hub exec playwright-cli run-code --filename="<temp folder>/snippet.js"
+```
+
+When the CLI fails, pnpm also prints `Command "playwright-cli" not found`. The CLI is installed: read the lines above that message.
+
 ## Example: Form submission
 
 ```bash
 playwright-cli open https://example.com/form
 playwright-cli snapshot
 
-playwright-cli fill e1 "user@example.com"
-playwright-cli fill e2 "password123"
+playwright-cli fill e1 "Jane Doe"
+playwright-cli fill e2 "user@example.com"
 playwright-cli click e3
 playwright-cli snapshot
 playwright-cli close

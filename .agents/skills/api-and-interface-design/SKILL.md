@@ -81,6 +81,7 @@ interface APIError {
 // 403 → Authenticated but not authorized
 // 404 → Resource not found
 // 409 → Conflict (duplicate, version mismatch)
+// 422 → Idempotency key reused with a different payload (only this case, see section 6)
 // 500 → Server error (never expose internal details)
 ```
 

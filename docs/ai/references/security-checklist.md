@@ -121,18 +121,8 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 ## CORS Configuration
 
-```typescript
-// Restrictive (recommended)
-cors({
-  origin: ['https://yourdomain.com', 'https://app.yourdomain.com'],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-});
-
-// NEVER use in production:
-cors({ origin: '*' }); // Allows any origin
-```
+- [ ] The allowlist comes from `getCorsConfig()` (`packages/backend/utils/cors.config.ts`); a new origin goes to `CORS_ALLOWED_ORIGINS`, not into the code
+- [ ] No `origin: '*'`, and no request origin reflected without a check
 
 ## Data Protection
 
@@ -206,17 +196,14 @@ For any feature that calls an LLM (chatbots, summarizers, agents, RAG):
 ## Error Handling
 
 ```typescript
-// Production: generic error, no internals
-res.status(500).json({
-  error: { code: 'INTERNAL_ERROR', message: 'Something went wrong' },
-});
+// Expected failure: the matching Nest exception, no custom envelope
+throw new NotFoundException('Task not found');
 
-// NEVER in production:
-res.status(500).json({
-  error: err.message,
-  stack: err.stack, // Exposes internals
-  query: err.sql, // Exposes database details
-});
+// Unknown error: rethrow it. Nest answers with a generic 500 without the message or stack
+throw error;
+
+// NEVER: the raw message can expose SQL, paths or other internals
+throw new InternalServerErrorException(error.message);
 ```
 
 ## OWASP Top 10 Quick Reference
