@@ -38,7 +38,7 @@ Before reaching for controls, spend five minutes thinking like an attacker:
 - [ ] Passwords hashed with bcrypt (≥12 rounds), scrypt, or argon2
 - [ ] Session cookies: `httpOnly`, `secure`, `sameSite: 'lax'`
 - [ ] Session expiration configured (reasonable max-age)
-- [ ] Rate limiting on login endpoint (≤10 attempts per 15 minutes)
+- [ ] Rate limiting on login endpoint (`CREDENTIALS_THROTTLE`: 10 attempts per minute per login)
 - [ ] Password reset tokens: time-limited (≤1 hour), single-use
 - [ ] Account lockout after repeated failures (optional, with notification)
 - [ ] MFA supported for sensitive operations (optional but recommended)
@@ -121,22 +121,12 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 
 ## CORS Configuration
 
-```typescript
-// Restrictive (recommended)
-cors({
-  origin: ['https://yourdomain.com', 'https://app.yourdomain.com'],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
-});
-
-// NEVER use in production:
-cors({ origin: '*' }); // Allows any origin
-```
+- [ ] The allowlist comes from `getCorsConfig()` (`packages/backend/utils/cors.config.ts`); a new origin goes to `CORS_ALLOWED_ORIGINS`, not into the code
+- [ ] No `origin: '*'`, and no request origin reflected without a check
 
 ## Data Protection
 
-- [ ] Sensitive fields excluded from API responses (`passwordHash`, `resetToken`, etc.)
+- [ ] Sensitive fields excluded from API responses (`password`, `token`, `refreshToken`)
 - [ ] Sensitive data not logged (passwords, tokens, full CC numbers)
 - [ ] PII encrypted at rest (if required by regulation)
 - [ ] HTTPS for all external communication
@@ -206,17 +196,20 @@ For any feature that calls an LLM (chatbots, summarizers, agents, RAG):
 ## Error Handling
 
 ```typescript
-// Production: generic error, no internals
-res.status(500).json({
-  error: { code: 'INTERNAL_ERROR', message: 'Something went wrong' },
-});
+// Expected failure: the matching Nest exception, no custom envelope
+throw new NotFoundException('Task not found');
 
-// NEVER in production:
-res.status(500).json({
-  error: err.message,
-  stack: err.stack, // Exposes internals
-  query: err.sql, // Exposes database details
-});
+// Unknown error: rethrow it. Nest logs it and answers with a generic 500
+throw error;
+
+// Unless a library may throw a plain object with `statusCode` and `message`, or an
+// `http-errors` style Error (`status`, `statusCode`, `expose: true`): Nest sends that message
+// to the client. Throw a generic error, and log only safe fields: the object can hold tokens
+this.logger.error(`Library call failed with status ${error.statusCode}`);
+throw new InternalServerErrorException();
+
+// NEVER: the raw message can expose SQL, paths or other internals
+throw new InternalServerErrorException(error.message);
 ```
 
 ## OWASP Top 10 Quick Reference

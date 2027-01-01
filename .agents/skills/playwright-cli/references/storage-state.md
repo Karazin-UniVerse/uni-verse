@@ -19,11 +19,14 @@ playwright-cli state-save my-auth-state.json
 ### Restore Storage State
 
 ```bash
+# Open first: state-load needs a running browser
+playwright-cli open
+
 # Load storage state from file
 playwright-cli state-load my-auth-state.json
 
-# Reload page to apply cookies
-playwright-cli open https://example.com
+# Navigate with goto: another open would start a clean browser
+playwright-cli goto https://example.com
 ```
 
 ### Storage State File Format
@@ -232,19 +235,18 @@ playwright-cli run-code "async page => {
 ### Authentication State Reuse
 
 ```bash
-# Step 1: Login and save state
-playwright-cli open https://app.example.com/login
-playwright-cli snapshot
-playwright-cli fill e1 "user@example.com"
-playwright-cli fill e2 "password123"
-playwright-cli click e3
+# Step 1: The user logs in by hand in the visible window
+playwright-cli open https://app.example.com/login --headed
 
+# After the user says they are logged in:
 # Save the authenticated state
 playwright-cli state-save auth.json
 
-# Step 2: Later, restore state and skip login
+# Step 2: Later, restore state and skip login.
+# Open first: state-load needs a running browser, and a later open starts a clean one.
+playwright-cli open
 playwright-cli state-load auth.json
-playwright-cli open https://app.example.com/dashboard
+playwright-cli goto https://app.example.com/dashboard
 # Already logged in!
 ```
 
@@ -260,9 +262,10 @@ playwright-cli state-save my-session.json
 
 # ... later, in a new session ...
 
-# Restore state
+# Restore state (open first, then load, then goto)
+playwright-cli open
 playwright-cli state-load my-session.json
-playwright-cli open https://example.com
+playwright-cli goto https://example.com
 # Cookies and localStorage are restored!
 ```
 
@@ -271,5 +274,5 @@ playwright-cli open https://example.com
 - Never commit storage state files containing auth tokens or session data
 - Use only file names that `.gitignore` covers: `*auth-state*.json`, `auth.json`, `my-session.json` and `storage-state*.json`
 - Delete state files after automation completes and never share authentication-state files
-- Use environment variables for sensitive credentials
+- Let the user log in by hand; never type a real password in a command
 - By default, sessions run in-memory mode which is safer for sensitive operations

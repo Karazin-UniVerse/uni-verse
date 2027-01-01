@@ -32,22 +32,11 @@ import { hash, compare } from 'bcrypt';
 const SALT_ROUNDS = 12;
 const hashedPassword = await hash(plaintext, SALT_ROUNDS);
 const isValid = await compare(plaintext, hashedPassword);
-
-// Session management
-const SESSION_SECRET = process.env.SESSION_SECRET;  // From environment, not code
-if (!SESSION_SECRET) throw new Error('SESSION_SECRET not configured');
-app.use(session({
-  secret: SESSION_SECRET,
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,     // Not accessible via JavaScript
-    secure: true,       // HTTPS only
-    sameSite: 'lax',    // CSRF protection
-    maxAge: 24 * 60 * 60 * 1000,  // 24 hours
-  },
-}));
 ```
+
+Sessions are JWT cookies, set only in `setAuthCookies` (`packages/backend/auth/auth.controller.ts`): `httpOnly`, `sameSite: 'lax'`, and `secure` in production. Do not add a second session mechanism.
+
+CSRF: besides `sameSite`, the global `CsrfGuard` (`packages/backend/auth/guards/csrf.guard.ts`) rejects a foreign `Origin` or `Referer` and requires `X-Requested-With: XMLHttpRequest` on mutations authenticated by cookie. Do not bypass it.
 
 ### Cross-Site Scripting (XSS)
 
@@ -66,77 +55,67 @@ const clean = DOMPurify.sanitize(userInput);
 ### Broken Access Control
 
 ```typescript
-import { z } from 'zod';
+import { PartialType } from '@nestjs/swagger';
 
-// The fields an owner may change. z.object drops every other key (ownerId, id, ...).
-const UpdateTaskSchema = z.object({
-  title: z.string().max(200).trim().min(1),
-  description: z.string().max(2000),
-  priority: z.enum(['low', 'medium', 'high']),
-}).partial();
+// The DTO lists the only fields an owner may change. The global ValidationPipe
+// rejects every other field (ownerId, id, ...) with 400. Without the option,
+// PartialType lets null through every rule, and Prisma then fails with a 500.
+export class UpdateTaskDto extends PartialType(CreateTaskDto, { skipNullProperties: false }) {}
 
-// Always check authorization, not just authentication
-app.patch('/api/tasks/:id', authenticate, async (req, res) => {
-  const task = await taskService.findById(req.params.id);
-  if (!task) {
-    return res.status(404).json({
-      error: { code: 'NOT_FOUND', message: 'Task not found' }
+// Controller
+@Patch(':id')
+update(
+  @Param('id') taskId: string,
+  @GetUser('sub') userId: string,
+  @Body() dto: UpdateTaskDto,
+): Promise<TaskResponse> {
+  return this.tasksService.update(taskId, userId, dto);
+}
+
+// Service: always check authorization, not just authentication. The owner is part of
+// the write itself, so nothing can change between a check and the update.
+async update(taskId: string, userId: string, dto: UpdateTaskDto): Promise<TaskResponse> {
+  const { dueDate, ...fields } = dto;
+
+  try {
+    return await this.prisma.task.update({
+      where: { id: taskId, ownerId: userId },
+      data: { ...fields, dueDate: dueDate ? new Date(dueDate) : undefined },
+      select: { id: true, title: true }, // only the fields of TaskResponse, never the whole row
     });
-  }
+  } catch (error) {
+    // The same 404 for a missing task and for someone else's task, so IDs cannot be probed.
+    if (getPrismaErrorCode(error) === PRISMA_ERROR_CODE.RECORD_NOT_FOUND) {
+      throw new NotFoundException('Task not found');
+    }
 
-  // Check that the authenticated user owns this resource
-  if (task.ownerId !== req.user.id) {
-    return res.status(403).json({
-      error: { code: 'FORBIDDEN', message: 'Not authorized to modify this task' }
-    });
+    throw error;
   }
-
-  // Update only the allowed fields. Passing req.body through would let the
-  // caller set ownerId and move the task into another user's account.
-  const result = UpdateTaskSchema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(422).json({
-      error: { code: 'VALIDATION_ERROR', message: 'Invalid input' }
-    });
-  }
-  const updated = await taskService.update(req.params.id, result.data);
-  return res.json(updated);
-});
+}
 ```
+
+A request DTO must not contain `ownerId`, `id`, `role` or `status` unless the endpoint exists to change them.
+
+This sample rejects `null`, so the owner cannot clear an optional column. If a field may be cleared, allow that on purpose: declare it `string | null` with `@IsOptional()` instead of `@ValidateIf`, as `paymentDetails` in `create-opportunity.dto.ts`, and write the `null` to the column.
 
 ### Security Misconfiguration
 
-```typescript
-// Security headers (use helmet for Express)
-import helmet from 'helmet';
-app.use(helmet());
+API security headers and CORS are configured once, in `packages/backend/main.ts`. Change them there and do not add them per route:
 
-// Content Security Policy
-app.use(helmet.contentSecurityPolicy({
-  directives: {
-    defaultSrc: ["'self'"],
-    scriptSrc: ["'self'"],
-    styleSrc: ["'self'", "'unsafe-inline'"],  // Tighten if possible
-    imgSrc: ["'self'", 'data:', 'https:'],
-    connectSrc: ["'self'"],
-  },
-}));
+- **Headers:** `helmet()` runs first, so preflights and parser errors get the headers too. Recommended values: `docs/ai/references/security-checklist.md`.
+- **CORS:** `app.enableCors(getCorsConfig())`. The exact allowlist is built in `packages/backend/utils/cors.config.ts` from `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` and the hardcoded production origin `https://universemvp.tech`. Localhost is allowed only outside production. Do not hardcode more origins.
 
-// CORS — restrict to known origins
-app.use(cors({
-  origin: process.env.ALLOWED_ORIGINS?.split(',') || 'http://localhost:3000',
-  credentials: true,
-}));
-```
+This does not cover the `uni-hub` pages: a CSP against XSS there belongs in `headers()` of `packages/uni-hub/next.config.ts`, which sets none today (`docs/tech-debt.md`).
 
 ### Sensitive Data Exposure
 
 ```typescript
-// Never return sensitive fields in API responses
-function sanitizeUser(user: UserRecord): PublicUser {
-  const { passwordHash, resetToken, ...publicFields } = user;
-  return publicFields;
-}
+// Never return sensitive fields in API responses. List what may leave the server; do not
+// strip secrets from a full row (User holds `password`, `token` and `refreshToken`).
+const user = await this.prisma.user.findUniqueOrThrow({
+  where: { id: userId },
+  select: { id: true, email: true, name: true, roles: true },
+});
 
 // Use environment variables for secrets
 const API_KEY = process.env.STRIPE_API_KEY;
@@ -184,59 +163,55 @@ The `range() !== 'unicast'` check covers loopback, link-local `169.254.169.254` 
 ### Schema Validation at Boundaries
 
 ```typescript
-import { z } from 'zod';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
+// Reuse these two. When a second module needs them, move them to packages/backend/utils/.
+import { IsIsoDate, Trim } from '../../timetable/dto/decorators';
 
-const CreateTaskSchema = z.object({
-  title: z.string().max(200).trim().min(1),
-  description: z.string().max(2000).optional(),
-  priority: z.enum(['low', 'medium', 'high']).default('medium'),
-  dueDate: z.string().datetime().optional(),
-});
+// Generic sample. In real code the limits and value sets are constants in @universe/core.
+const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
 
-// Validate at the route handler
-app.post('/api/tasks', async (req, res) => {
-  const result = CreateTaskSchema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(422).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Invalid input',
-        details: result.error.flatten(),
-      },
-    });
-  }
-  // result.data is now typed and validated
-  const task = await taskService.create(result.data);
-  return res.status(201).json(task);
-});
+export class CreateTaskDto {
+  // Trim first, so a title of spaces fails @IsNotEmpty().
+  @ApiProperty({ maxLength: 200 })
+  @Trim()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  title: string;
+
+  // May be left out, but not null: @IsOptional() would let null through.
+  @ApiPropertyOptional({ maxLength: 2000 })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
+  @ApiProperty({ enum: TASK_PRIORITIES })
+  @IsIn(TASK_PRIORITIES)
+  priority: (typeof TASK_PRIORITIES)[number];
+
+  // YYYY-MM-DD. The service converts it with new Date(): Prisma rejects the bare string.
+  @ApiPropertyOptional({ format: 'date' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsIsoDate()
+  dueDate?: string;
+}
+
+// Controller: the global ValidationPipe rejects bad input with 400 before this runs.
+@Post()
+create(@GetUser('sub') userId: string, @Body() dto: CreateTaskDto): Promise<TaskResponse> {
+  return this.tasksService.create(userId, dto);
+}
 ```
+
+Do not wrap errors in a custom `{ error: { code, message } }` envelope: throw the matching Nest exception (`nestjs-patterns` skill).
 
 ### File Upload Safety
 
-```typescript
-import { fileTypeFromBuffer } from 'file-type';
-
-// Restrict file types and sizes
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_SIZE = 5 * 1024 * 1024; // 5MB
-
-// The client sends `file.name` and `file.mimetype`, so neither proves what the
-// file is. Detect the type from the content. This needs uploads in memory: with
-// `useTempFiles: true`, `file.data` is empty, so use
-// `fileTypeFromFile(file.tempFilePath)` instead.
-async function validateUpload(file: UploadedFile) {
-  if (file.size > MAX_SIZE) {
-    throw new ValidationError('File too large (max 5MB)');
-  }
-  const type = await fileTypeFromBuffer(file.data);
-  if (!type || !ALLOWED_TYPES.includes(type.mime)) {
-    throw new ValidationError('File type not allowed');
-  }
-  // HTML can follow the magic bytes of an image. Store and serve the file as this
-  // type, not as the claimed one, and with `X-Content-Type-Options: nosniff`.
-  return type;
-}
-```
+- Cap the size (for example 5 MB) before reading the file.
+- The client sends the file name and the `Content-Type`, so neither proves what the file is. Detect the type from the content (magic bytes) and allowlist it.
+- HTML can follow the magic bytes of an image. Store and serve the file as the detected type, not as the claimed one, and with `X-Content-Type-Options: nosniff`.
 
 ### Destructive Operations on Derived Paths
 
@@ -275,45 +250,12 @@ When you defer a fix, document the reason and set a review date.
 
 ## Rate Limiting
 
-```typescript
-import rateLimit from 'express-rate-limit';
+Use `@nestjs/throttler`. Do not add a second limiter library.
 
-// General API rate limit
-app.use('/api/', rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100,                   // 100 requests per window
-  standardHeaders: true,
-  legacyHeaders: false,
-}));
-
-// Stricter limit for auth endpoints
-app.use('/api/auth/', rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,  // 10 attempts per 15 minutes
-}));
-```
-
-**Count in a shared store once there is more than one process.** `express-rate-limit` keeps its counters in process memory by default. Behind a load balancer each instance holds its own count, so the effective limit is `max × instances`; on serverless or edge runtimes a fresh invocation starts from zero, so the auth limit above may never fire. Pass a shared `store` (Redis via `rate-limit-redis`), or use an HTTP-based limiter that works where a long-lived TCP connection does not (for example `@upstash/ratelimit`):
-
-```typescript
-import { Ratelimit } from '@upstash/ratelimit';
-import { Redis } from '@upstash/redis';
-
-const authLimiter = new Ratelimit({
-  redis: Redis.fromEnv(),                       // UPSTASH_REDIS_REST_URL + _TOKEN
-  limiter: Ratelimit.slidingWindow(10, '15 m'), // 10 attempts per 15 minutes, across all instances
-});
-const { success } = await authLimiter.limit(`login:${req.ip}`);
-if (!success) return res.status(429).end();
-```
-
-**Key on the client, not the proxy.** Both limiters above key on `req.ip`. Behind a load balancer or reverse proxy, Express reports the proxy's address there until it is told about the proxy, so every user shares one counter: ten failed logins from anyone return 429 to everyone. Set `trust proxy` to the number of proxies in front of the app:
-
-```typescript
-app.set('trust proxy', 1); // one load balancer in front; match your hop count
-```
-
-Not `true`: that reads the leftmost `X-Forwarded-For` entry, which the client writes, so each request can claim a fresh IP and skip the limit. Leave it unset when clients connect directly. The session cookie's `secure: true` needs the same setting, or Express sees the proxy's plain-HTTP hop and never sends the cookie.
+- **Never use the stock `ThrottlerGuard`.** It counts per `req.ip`, and browser requests reach the backend through the Next.js `/api` rewrite, so all users would share one limit. Extend it and override `getTracker` with a stable key, as `CredentialsThrottlerGuard` (login) and `FeedTokenThrottlerGuard` (token) do.
+- **Do not set `trust proxy` to `true` to fix that.** The client can then forge `X-Forwarded-For` and skip the limit. `docs/tech-debt.md` explains what an IP limit needs first.
+- **The caller must not be able to change the key to get a new bucket.** Use the authenticated `user.sub`, or the account under attack (the login). A key taken from other request input does not stop someone who tries many values.
+- **Counters are in memory.** With more than one backend instance the effective limit is the configured one × the number of instances. Before scaling out, give `@nestjs/throttler` a shared Redis storage; that is not a second limiter.
 
 ## Secrets Management
 
@@ -360,11 +302,13 @@ await db.query(sql);                                   // arbitrary query execut
 container.innerHTML = await llm.reply(userMessage);   // stored XSS, via the model
 
 // GOOD: model output is data — parse defensively, then validate, then encode
-let intent;
+// (plainToInstance from class-transformer, validateOrReject from class-validator)
+let intent: CommandDto;
 try {
-  intent = CommandSchema.parse(JSON.parse(await llm.replyJson(userMessage)));
+  intent = plainToInstance(CommandDto, JSON.parse(await llm.replyJson(userMessage)) as object);
+  await validateOrReject(intent, VALIDATION_PIPE_OPTIONS);
 } catch {
-  throw new ValidationError('unexpected model output'); // JSON.parse or schema failed
+  throw new BadGatewayException('Unexpected model output'); // JSON.parse or validation failed
 }
 await runAllowlistedAction(intent.action, intent.params);
 container.textContent = await llm.reply(userMessage);

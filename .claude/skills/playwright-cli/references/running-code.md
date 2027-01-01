@@ -216,17 +216,11 @@ playwright-cli run-code "async page => {
 ## Complex Workflows
 
 ```bash
-# Login and save state
-# NOTE: Add auth.json to .gitignore, never share state files containing secrets, and clean up after use.
-playwright-cli run-code "async page => {
-  await page.goto('https://example.com/login');
-  await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
-  await page.getByRole('textbox', { name: 'Password' }).fill('secret');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.waitForURL('**/dashboard');
-  await page.context().storageState({ path: 'auth.json' });
-  return 'Login successful';
-}"
+# Log in and save state: the user logs in by hand in the visible window,
+# so the password never reaches the agent.
+playwright-cli open https://example.com/login --headed
+# After the user says they are logged in:
+playwright-cli state-save auth.json
 
 # Scrape data from multiple pages
 playwright-cli run-code "async page => {
@@ -240,4 +234,4 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-> **Security Note:** Generated authentication-state files such as `auth.json` contain sensitive session tokens. Always add `auth.json` to `.gitignore`, never commit or share state files, and delete them after automation is complete.
+> **Security Note:** Never put a password in a command or a snippet. Generated authentication-state files such as `auth.json` contain sensitive session tokens. Always add `auth.json` to `.gitignore`, never commit or share state files, and delete them after automation is complete.

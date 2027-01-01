@@ -1,5 +1,7 @@
 # Running Playwright Tests
 
+> **UniVerse:** we have no Playwright test suite (`@playwright/test` is not a dependency). Our tests run on Vitest and Jest: `pnpm test`. This page applies only to a workspace that already has Playwright Test.
+
 To run Playwright tests, use the `npx playwright test` command, or a package manager script. To avoid opening the interactive html report, use `PLAYWRIGHT_HTML_OPEN=never` environment variable.
 
 ```bash

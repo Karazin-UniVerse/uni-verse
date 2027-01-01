@@ -108,6 +108,8 @@ playwright-cli open https://example.com --profile=/path/to/profile
 
 ## Attaching to a Running Browser
 
+> **Profile isolation.** `attach --cdp` and `attach --extension` drive the user's own browser with their logged-in sessions. Use them only when the user asks, name the browser and profile first, and never act on accounts beyond the task. The default in-memory profile is the safe choice.
+
 Use `attach` to connect to a browser that is already running, instead of launching a new one.
 
 ### Attach by channel name

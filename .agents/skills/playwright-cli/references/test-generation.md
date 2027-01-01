@@ -1,5 +1,7 @@
 # Test generation (plan → generate → heal)
 
+> **UniVerse:** we have no Playwright test suite (`@playwright/test` is not a dependency). Use this page to understand how actions become code; write the test itself with Vitest in `tests/e2e` or in the package. Do not create `specs/` or Playwright `*.spec.ts` files.
+
 End-to-end workflow for authoring and maintaining Playwright tests with `playwright-cli`. Every `playwright-cli` action emits the equivalent Playwright TypeScript, and that generated code is the raw material for every test. The sections below can be used independently:
 
 - **How generation works** — the core mechanic everything else relies on: actions become TypeScript, plus how to add assertions.
@@ -17,42 +19,44 @@ Every action you perform with `playwright-cli` generates corresponding Playwrigh
 
 ```bash
 # Start a session
-playwright-cli open https://example.com/login
+playwright-cli open https://example.com/contact
 
 # Take a snapshot to see elements
 playwright-cli snapshot
-# Output shows: e1 [textbox "Email"], e2 [textbox "Password"], e3 [button "Sign In"]
+# Output shows: e1 [textbox "Name"], e2 [textbox "Email"], e3 [button "Send"]
 
 # Fill form fields - generates code automatically
-playwright-cli fill e1 "user@example.com"
+playwright-cli fill e1 "Jane Doe"
+# Ran Playwright code:
+# await page.getByRole('textbox', { name: 'Name' }).fill('Jane Doe');
+
+playwright-cli fill e2 "user@example.com"
 # Ran Playwright code:
 # await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
 
-playwright-cli fill e2 "password123"
-# Ran Playwright code:
-# await page.getByRole('textbox', { name: 'Password' }).fill('password123');
-
 playwright-cli click e3
 # Ran Playwright code:
-# await page.getByRole('button', { name: 'Sign In' }).click();
+# await page.getByRole('button', { name: 'Send' }).click();
 ```
 
 ### Building a test file
 
 Collect the generated code into a Playwright test:
 
+> **UniVerse:** this sample needs `@playwright/test`, so it does not run here: Vitest has no `page` fixture. In a component test, render the component with Testing Library and reuse the role and name from the generated locator: `page.getByRole('button', { name: 'Send' }).click()` becomes `user.click(screen.getByRole('button', { name: 'Send' }))`. See the `unit-test-writing` skill.
+
 ```typescript
 import { test, expect } from '@playwright/test';
 
-test('login flow', async ({ page }) => {
+test('contact form', async ({ page }) => {
   // Generated code from playwright-cli session:
-  await page.goto('https://example.com/login');
+  await page.goto('https://example.com/contact');
+  await page.getByRole('textbox', { name: 'Name' }).fill('Jane Doe');
   await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
-  await page.getByRole('textbox', { name: 'Password' }).fill('password123');
-  await page.getByRole('button', { name: 'Sign In' }).click();
+  await page.getByRole('button', { name: 'Send' }).click();
 
   // Add assertions
-  await expect(page).toHaveURL(/.*dashboard/);
+  await expect(page).toHaveURL(/.*thank-you/);
 });
 ```
 
@@ -153,11 +157,7 @@ test -f playwright.config.ts || test -f playwright.config.js
 npx --no-install playwright --version
 ```
 
-If there is no Playwright install, bootstrap one and let the user pick the defaults:
-
-```bash
-npm init playwright@latest
-```
+This repo has no `playwright.config`, so stop here: do not bootstrap one with `npm init playwright`. Explore with `playwright-cli open` and write Vitest tests. Sections 1.2 to 3 apply only to a workspace that already has Playwright Test.
 
 ### 1.2 Prerequisite: seed test
 
@@ -324,21 +324,21 @@ Collect the generated code and write the test file at the path given in the spec
 // seed: tests/seed.spec.ts
 import { test, expect } from '../fixtures'; // or '@playwright/test' if no fixtures file
 
-test.describe('Signing in and out', () => {
-  test('should sign in', async ({ page }) => {
+test.describe('Newsletter', () => {
+  test('should subscribe', async ({ page }) => {
     // 1. Navigate to the application
     // (handled by the seed fixture)
 
-    // 2. Type 'John Doe' into the username field
-    await page.getByRole('textbox', { name: 'username' }).fill('John Doe');
+    // 2. Type 'John Doe' into the name field
+    await page.getByRole('textbox', { name: 'name' }).fill('John Doe');
 
-    // 3. Type password
-    await page.getByRole('textbox', { name: 'password' }).fill('TestPassword');
+    // 3. Type 'user@example.com' into the email field
+    await page.getByRole('textbox', { name: 'email' }).fill('user@example.com');
 
     // 4. Press Enter to submit
-    await page.getByRole('textbox', { name: 'password' }).press('Enter');
+    await page.getByRole('textbox', { name: 'email' }).press('Enter');
 
-    await expect(page.getByRole('heading')).toContainText('Welcome, John Doe!');
+    await expect(page.getByRole('heading')).toContainText('Thank you, John Doe!');
   });
 });
 ```
@@ -424,7 +424,7 @@ Only after the user answers, either update the spec (intentional change) or file
 ### 3.5 Iteration and giving up
 
 - Fix failures one at a time; rerun after each.
-- If after thorough investigation you are confident the test is correct but the app is wrong _and_ the user has confirmed it's a bug: mark the test `test.fixme(...)` with a comment pointing at the user's decision or issue link. Never silently skip.
+- If you are confident the test is correct but the app is wrong: stop and report the bug to the user with the failing step. Do not skip the test; `CONSTRAINTS.md` bans skipped tests.
 
 ---
 

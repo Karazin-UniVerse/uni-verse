@@ -87,7 +87,7 @@ Patterns: [Injection](references/hardening-patterns.md#injection), [XSS](referen
 ### Authentication and sessions
 
 - Hash passwords with bcrypt (≥12 rounds), scrypt, or argon2. The session secret comes from the environment, never from code.
-- Session cookies are `httpOnly`, `secure`, and `sameSite: 'lax'` or `'strict'` (the CSRF defense; `'none'` sends the cookie on cross-site requests), with a bounded `maxAge`.
+- Session cookies are `httpOnly`, `secure`, and `sameSite: 'lax'` or `'strict'` (part of the CSRF defense, next to the global `CsrfGuard`; `'none'` sends the cookie on cross-site requests), with a bounded `maxAge`.
 
 Pattern: [Authentication](references/hardening-patterns.md#broken-authentication).
 
@@ -95,13 +95,13 @@ Pattern: [Authentication](references/hardening-patterns.md#broken-authentication
 
 - Security headers on every response (helmet or the framework equivalent); CSP starts from `default-src 'self'` and is tightened, not loosened.
 - CORS restricted to an explicit origin list from configuration. Never `*` with credentials.
-- Strip sensitive fields (`passwordHash`, reset tokens) before any response. Error bodies are generic; internals go to server logs only.
+- Select only the fields a response needs, so secrets (`password`, `token`, `refreshToken`) never leave the server. Error bodies are generic; internals go to server logs only.
 
 Patterns: [Misconfiguration](references/hardening-patterns.md#security-misconfiguration), [Sensitive data exposure](references/hardening-patterns.md#sensitive-data-exposure).
 
 ### Input validation and uploads
 
-- Validate at the boundary with a schema: allowlisted shape, lengths, enums, formats. Reject with 422 and structured details; downstream code uses only the parsed, typed value.
+- Validate at the boundary with a schema: allowlisted shape, lengths, enums, formats. Reject with 400 through the global `ValidationPipe` (`nestjs-patterns` skill); downstream code uses only the parsed, typed value.
 - Uploads: cap size, detect the type from the content (magic bytes) and allowlist it. The extension and the `Content-Type` come from the client and prove nothing.
 
 Patterns: [Schema validation](references/hardening-patterns.md#schema-validation-at-boundaries), [File upload](references/hardening-patterns.md#file-upload-safety).
@@ -120,7 +120,7 @@ Why the check is weaker than it reads (marker self-attestation, check/use races)
 
 ### Rate limiting
 
-Limit the API generally and auth endpoints strictly (about 10 attempts per 15 minutes). Once more than one process serves traffic, in-memory counters silently become `max × instances`, or never fire on serverless: back the limiter with a shared store.
+Limit the API generally and auth endpoints strictly (`CREDENTIALS_THROTTLE`: 10 attempts per minute per login). Once more than one process serves traffic, in-memory counters silently become `max × instances`, or never fire on serverless: back the limiter with a shared store.
 
 Pattern: [Rate limiting](references/hardening-patterns.md#rate-limiting).
 

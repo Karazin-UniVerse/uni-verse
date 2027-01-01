@@ -60,6 +60,8 @@ interface TaskAPI {
 
 ### 2. Consistent Error Semantics
 
+> **UniVerse:** in `packages/backend` throw the matching Nest exception and validate with `class-validator` DTOs and the global `ValidationPipe` (`nestjs-patterns` skill). Do not copy the `{ error: { code, message } }` envelope, `zod` or the Express handlers from the samples below.
+
 Pick one error strategy and use it everywhere:
 
 ```typescript
@@ -74,12 +76,12 @@ interface APIError {
 }
 
 // Status code mapping
-// 400 → Client sent invalid data
+// 400 → Client sent invalid data (failed validation included)
 // 401 → Not authenticated
 // 403 → Authenticated but not authorized
 // 404 → Resource not found
 // 409 → Conflict (duplicate, version mismatch)
-// 422 → Validation failed (semantically invalid)
+// 422 → Idempotency key reused with a different payload (only this case, see section 6)
 // 500 → Server error (never expose internal details)
 ```
 
@@ -94,7 +96,7 @@ Trust internal code. Validate at system edges where external input enters:
 app.post('/api/tasks', async (req, res) => {
   const result = CreateTaskSchema.safeParse(req.body);
   if (!result.success) {
-    return res.status(422).json({
+    return res.status(400).json({
       error: {
         code: 'VALIDATION_ERROR',
         message: 'Invalid task data',

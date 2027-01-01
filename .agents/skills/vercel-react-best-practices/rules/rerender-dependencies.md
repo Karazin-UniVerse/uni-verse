@@ -28,15 +28,15 @@ useEffect(() => {
 **For derived state, compute outside effect:**
 
 ```tsx
-// Incorrect: runs on width=767, 766, 765...
+// Incorrect: runs on every width change
 useEffect(() => {
-  if (width < 768) {
+  if (width < BREAKPOINTS.md) {
     enableMobileMode()
   }
 }, [width])
 
 // Correct: runs only on boolean transition
-const isMobile = width < 768
+const isMobile = width < BREAKPOINTS.md
 useEffect(() => {
   if (isMobile) {
     enableMobileMode()

@@ -531,6 +531,9 @@ export default function RootLayout({ children }) {
 **Correct: loads after hydration**
 
 ```tsx
+// DeferredAnalytics.tsx
+'use client'
+
 import dynamic from 'next/dynamic'
 
 const Analytics = dynamic(
@@ -538,17 +541,28 @@ const Analytics = dynamic(
   { ssr: false }
 )
 
+export function DeferredAnalytics() {
+  return <Analytics />
+}
+```
+
+```tsx
+// layout.tsx stays a Server Component
+import { DeferredAnalytics } from './DeferredAnalytics'
+
 export default function RootLayout({ children }) {
   return (
     <html>
       <body>
         {children}
-        <Analytics />
+        <DeferredAnalytics />
       </body>
     </html>
   )
 }
 ```
+
+`ssr: false` works only in a Client Component; in a Server Component Next.js reports an error. A root layout is a Server Component, so the dynamic import lives in a small client wrapper.
 
 ### 2.4 Dynamic Imports for Heavy Components
 
@@ -569,6 +583,8 @@ function CodePanel({ code }: { code: string }) {
 **Correct: Monaco loads on demand**
 
 ```tsx
+'use client'
+
 import dynamic from 'next/dynamic'
 
 const MonacoEditor = dynamic(
@@ -580,6 +596,8 @@ function CodePanel({ code }: { code: string }) {
   return <MonacoEditor value={code} />
 }
 ```
+
+`ssr: false` works only in a Client Component; in a Server Component Next.js reports an error.
 
 ### 2.5 Prefer Statically Analyzable Paths
 
@@ -1896,15 +1914,15 @@ useEffect(() => {
 **For derived state, compute outside effect:**
 
 ```tsx
-// Incorrect: runs on width=767, 766, 765...
+// Incorrect: runs on every width change
 useEffect(() => {
-  if (width < 768) {
+  if (width < BREAKPOINTS.md) {
     enableMobileMode()
   }
 }, [width])
 
 // Correct: runs only on boolean transition
-const isMobile = width < 768
+const isMobile = width < BREAKPOINTS.md
 useEffect(() => {
   if (isMobile) {
     enableMobileMode()
@@ -2024,7 +2042,7 @@ Subscribe to derived boolean state instead of continuous values to reduce re-ren
 ```tsx
 function Sidebar() {
   const width = useWindowWidth()  // updates continuously
-  const isMobile = width < 768
+  const isMobile = width < BREAKPOINTS.md
   return <nav className={isMobile ? 'mobile' : 'desktop'} />
 }
 ```
@@ -2033,7 +2051,7 @@ function Sidebar() {
 
 ```tsx
 function Sidebar() {
-  const isMobile = useMediaQuery('(max-width: 767px)')
+  const isMobile = useMediaQuery('less', BREAKPOINTS.md)
   return <nav className={isMobile ? 'mobile' : 'desktop'} />
 }
 ```
@@ -2133,15 +2151,6 @@ function FilteredList({ items }: { items: Item[] }) {
   // When query changes, buildSearchIndex runs again unnecessarily
   return <SearchResults index={searchIndex} query={query} />
 }
-
-function UserProfile() {
-  // JSON.parse runs on every render
-  const [settings, setSettings] = useState(
-    JSON.parse(localStorage.getItem('settings') || '{}')
-  )
-  
-  return <SettingsForm settings={settings} onChange={setSettings} />
-}
 ```
 
 **Correct: runs only once**
@@ -2154,19 +2163,11 @@ function FilteredList({ items }: { items: Item[] }) {
   
   return <SearchResults index={searchIndex} query={query} />
 }
-
-function UserProfile() {
-  // JSON.parse runs only on initial render
-  const [settings, setSettings] = useState(() => {
-    const stored = localStorage.getItem('settings')
-    return stored ? JSON.parse(stored) : {}
-  })
-  
-  return <SettingsForm settings={settings} onChange={setSettings} />
-}
 ```
 
-Use lazy initialization when computing initial values from localStorage/sessionStorage, building data structures (indexes, maps), reading from the DOM, or performing heavy transformations.
+> **UniVerse:** do not read `localStorage` or other browser state in a `useState` initializer: it breaks SSR and causes hydration mismatches (`docs/ai/frontend.md`). Use a hook built on `useSyncExternalStore`, and `safeLocalStorage` for storage (`docs/ai/api-and-config.md`).
+
+Use lazy initialization when building data structures (indexes, maps) or performing heavy transformations.
 
 For simple primitives (`useState(0)`), direct references (`useState(props.value)`), or cheap literals (`useState({})`), the function form is unnecessary.
 

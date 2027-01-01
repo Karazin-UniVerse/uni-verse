@@ -30,6 +30,13 @@ Nest's built-in `BaseExceptionFilter` handles all errors (pentest finding 16). I
 
 ## Frontend (uni-hub)
 
+### Pages have no security headers
+
+`helmet()` in `packages/backend/main.ts` covers only API responses. The pages come from Next.js, and neither `packages/uni-hub/next.config.ts` nor `deploy/Caddyfile` sets a CSP, HSTS, `X-Frame-Options` or `X-Content-Type-Options`.
+
+- **Why deferred:** found while reviewing documentation (PR #513). A CSP needs testing with Next.js inline scripts, Google sign-in and `/storybook`.
+- **Fix:** add `headers()` to `next.config.ts`, starting with the headers that need no tuning, then a CSP in report-only mode.
+
 ### Status values are string literals in the views
 
 Components and hooks compare against `'PAID'`, `'READY_FOR_REVIEW'`, `'ACCEPTED'`, `'WITHDRAWN'`, `'APPROVE'` and similar literals (`CatalogTab`, `MyApplicationsTab`, `ModerationQueueTab`, `ApplicationStatusBadge`, `useModeration`). Sub-tabs and nav keys already use const objects (`OPPORTUNITY_SUB_TAB`, `NAV_KEY`).
