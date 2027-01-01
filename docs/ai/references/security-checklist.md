@@ -202,9 +202,10 @@ throw new NotFoundException('Task not found');
 // Unknown error: rethrow it. Nest logs it and answers with a generic 500
 throw error;
 
-// Unless a library may throw a plain object with `statusCode` and `message` instead of
-// an Error: Nest sends that message to the client. Log it and throw a generic error
-this.logger.error(error);
+// Unless a library may throw a plain object with `statusCode` and `message`, or an
+// `http-errors` style Error (`status`, `statusCode`, `expose: true`): Nest sends that message
+// to the client. Throw a generic error, and log only safe fields: the object can hold tokens
+this.logger.error(`Library call failed with status ${error.statusCode}`);
 throw new InternalServerErrorException();
 
 // NEVER: the raw message can expose SQL, paths or other internals
