@@ -23,7 +23,7 @@ Adapted from the `api-and-interface-design` skill of [addyosmani/agent-skills](h
 | Who calls it | How to change it |
 | --- | --- |
 | Only our own packages, which is almost every endpoint | Change it in place and update every consumer in the same PR, including the mock API for Lighthouse (`scripts/lhci-api.cjs`). No old field kept "just in case", no `v2` |
-| Something outside this repo, such as calendar apps that read `GET /timetable/calendar/feed/:token` | Only add to it. To change or remove anything, use `deprecation-and-migration` |
+| Something outside this repo: calendar apps read `GET /timetable/calendar/feed/:token`, and the Grip CLI calls `/dev-tools/grip/v1/chat/completions`, which follows the OpenAI format | Only add to it. To change or remove anything, use `deprecation-and-migration` |
 
 People also depend on what a contract does not promise: list order, error text, `null` or a missing field. For an outside caller, treat those as part of the contract too.
 
@@ -31,7 +31,7 @@ People also depend on what a contract does not promise: list order, error text, 
 
 Agree on the types before the service exists. The frontend and the backend can then be built separately, and the compiler reports when they drift apart. Work in this order:
 
-1. Closed sets of values and limits in `packages/core/constants/<domain>.ts`.
+1. Closed sets of values and limits in `packages/core/constants/<domain>.ts`. If a set is also a Prisma enum, add it to `<module>.contracts.spec.ts`, which fails when the two differ.
 2. Request and response types in `packages/core/types/<domain>.ts`.
 3. The DTO that `implements` the request type, then the controller and the service.
 4. The method in `packages/uni-hub/services/api.<domain>.ts`, then the query or mutation.
@@ -94,28 +94,34 @@ When a result has several forms, use a union with a field that tells them apart,
 | Delete or switch off | `DELETE` | `DELETE /opportunities/:id/favorite` |
 
 - A state change gets its own action because it has its own permission, checks and notifications. Do not let a general update accept `status`.
-- Some older endpoints differ: `PUT /opportunities/:id` takes a partial body. Follow the table in new code and leave those as they are.
-- An endpoint that `uni-hub` calls always answers with a JSON body, also after `DELETE`. `ApiClient` parses every successful answer as JSON, so an empty 204 looks like a failure.
+- Name fields in camelCase, booleans with `is`, `has` or `can`, and paths of several words in kebab-case (`reschedule-requests`).
+- Some older endpoints differ. In `opportunities`, `PUT /:id` takes a partial body, some state changes use `PUT`, and some wrong states answer 400 instead of 409. Follow this skill in new code and leave those as they are.
+- An endpoint that `uni-hub` calls answers with a JSON body, also after `DELETE`. `ApiClient.request()` parses every successful answer as JSON, so an empty 204 looks like a failure. Only file downloads differ: they go through `requestBlob()`.
 - Put fixed paths before `:id` in the controller. Otherwise `GET /opportunities/my` is read as the ID `my`.
 
 ### Partial updates
 
-Decide for each field what a missing value and `null` mean: missing leaves the field unchanged, and `null` clears it. Only a nullable column may accept `null`. Build the DTO with `PartialType(CreateDto, { skipNullProperties: false })`, as `UpdateOpportunityDto` does. Without that option, `null` skips validation on every field and a required column fails with a 500. The option does not cover a field marked `@IsOptional()`, which still accepts `null`: use `@IsOptional()` only when `null` is allowed, and `@ValidateIf((_, value) => value !== undefined)` when it is not.
+Decide for each field what a missing value and `null` mean: missing leaves the field unchanged, and `null` clears it. Only a nullable column may accept `null`. Two things are needed to keep `null` out of the other columns, where it would fail with a 500:
+
+- Build the DTO with `PartialType(CreateDto, { skipNullProperties: false })`. Without that option, `null` skips validation on every field.
+- In the create DTO, use `@IsOptional()` only when `null` is allowed, and `@ValidateIf((_, value) => value !== undefined)` when it is not. The option above does not change a field that is already `@IsOptional()`.
+
+`UpdateOpportunityDto` has the option, but its `tags` and `acceptsApplications` are still `@IsOptional()` and accept `null`. Do not copy that part.
 
 ## Errors
 
-Throw Nest exceptions. The body is Nest's own `{ statusCode, message, error }`, with no envelope of ours.
+Throw Nest exceptions with a text message. The body is then Nest's own `{ statusCode, message, error }`, with no envelope of ours. An object passed to the exception replaces the whole body, as some timetable errors do, and `ApiClient` reads only `message` from it. Use an object only when a caller really needs the extra fields, and put their type in core.
 
 | Status | When |
 | --- | --- |
 | 400 | The input is invalid. The global `ValidationPipe` does this; we do not use 422 for validation |
 | 401 | Not signed in, or the session expired. The frontend refreshes the session and tries again |
-| 403 | Signed in, but the role does not allow it |
+| 403 | Signed in, but the role does not allow it, or the caller can see the record but may not do this with it |
 | 404 | The record does not exist, or the caller should not learn that it exists |
 | 409 | The request is valid but does not fit the current state: a duplicate, a wrong status, or someone else changed the record first |
 | 429 | Too many requests |
 
-If the screen must react to a particular error, the message is part of the contract. `uni-hub` compares it with a constant, so add that constant to `<DOMAIN>_ERROR` in `packages/core/constants/<domain>.ts` and use it on both sides. Otherwise rewording the message breaks the screen and no check notices.
+If the screen must react to a particular error, the message is part of the contract. `uni-hub` looks for a known text in it, so add that text to `<DOMAIN>_ERROR` in `packages/core/constants/<domain>.ts` and use the constant on both sides. Otherwise rewording the message breaks the screen and no check notices. On the client, the error text ends with the status, such as ` (HTTP 409)`, so `===` does not match: do it as `getOpportunityErrorMessage` does, where the constant is also the translation key.
 
 List every status the endpoint can return with `@ApiResponse`.
 
@@ -131,14 +137,14 @@ Filter and sort on the server when the list has pages, because the browser sees 
 
 ## Writes that arrive twice
 
-A user can double-click, and a reply can be lost after the server has saved the change. Decide what the second request does. Take the first option that fits:
+A user can double-click, a reply can be lost after the server has saved the change, and a client may send a failed request again by itself. Check what ours does in [API clients](../../../docs/ai/api-and-config.md#api-clients) when you add the client method. Decide what the second request does. Take the first option that fits:
 
 1. **The write sets a value.** Repeating `PUT /opportunities/:id/favorite` changes nothing, so there is nothing to add.
 2. **The record may exist only once.** Add a unique constraint and turn `P2002` into a 409 with a constant from `<DOMAIN>_ERROR`. Checking first and inserting after is not enough: two requests can both pass the check.
-3. **The change depends on what the user saw.** Send that value back and put it in the `where` of the update, as `updateApplicationStatus` does with `reapplyCount`. If the record has changed since, answer 409.
+3. **The change depends on what the user saw.** Send that value back and put it in the `where` of the update, as `updateApplicationStatus` does with `reapplyCount`. If the record has changed since, Prisma finds no row and throws `P2025`. Here that means 409, not the usual 404.
 4. **A repeat would do real harm and none of the above fits**, for example a call to an outside system that cannot be undone: use an idempotency key. Read [references/idempotency-keys.md](references/idempotency-keys.md) first.
 
-If a repeat only creates a harmless extra draft, it is fine to accept that. Say so in the PR description. What the client does is in [API clients](../../../docs/ai/api-and-config.md#api-clients) and "Double submit" in [data and contracts](../../../docs/ai/data-and-contracts.md#server-state-tanstack-query).
+If a repeat only creates a harmless extra draft, it is fine to accept that. Say so in the PR description. For double clicks, see "Double submit" in [data and contracts](../../../docs/ai/data-and-contracts.md#server-state-tanstack-query).
 
 ## Data from outside
 
@@ -147,6 +153,7 @@ Moodle answers, calendar files and model output are input, even when our own ser
 ## Before you finish
 
 - [ ] The request and response types are in `@universe/core`, and the DTO `implements` the request type.
+- [ ] A value set that is also a Prisma enum is in the contract spec.
 - [ ] The response holds only what the caller needs, with dates as strings.
 - [ ] Missing and `null` are defined for every optional field.
 - [ ] Every error the screen reacts to has a constant in core.

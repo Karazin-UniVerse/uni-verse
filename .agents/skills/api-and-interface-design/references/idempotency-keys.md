@@ -11,65 +11,36 @@ The key stands for what the user wants to do, not for one attempt to do it.
 - The client creates it once, when the user starts the action, and sends the same value on every retry in the `Idempotency-Key` header. A value created inside the retry code is new each time and protects nothing.
 - If the server starts the action, build the key from IDs that do not change, for example `submission:<assignmentId>:<userId>:<attempt>`.
 - Do not build it from the content alone. Two identical requests can both be intended.
+- Check the header like any other input: a missing or too long key is a 400. Keep the maximum length as a constant in core.
 
-Keep the key unique per user with `@@unique([actorId, key])`, so one user can never receive another user's stored answer.
+## Store it
 
-## Claim it before doing the work
+One table, with one row per key: the user, the key, a hash of the request, the state and the answer.
 
-Insert the key first and let the constraint pick the winner. Reading first and inserting after lets two requests through.
+- **Unique per user:** `@@unique([actorId, key])`, so one user can never receive another user's stored answer.
+- **The hash covers the whole request:** the operation, the IDs from the path and the validated body. With a hash of the body alone, the same key sent for another record would return the first record's answer.
+- **States:** `IN_PROGRESS`, `SUCCEEDED` and `FAILED`, as a Prisma enum.
+- **The stored answer is a JSON column**, so Prisma returns it without a type. Map it to the response type when you read it.
 
-```typescript
-async runOnce(claim: IdempotencyClaim, effect: () => Promise<SubmissionResult>): Promise<SubmissionResult> {
-  const { actorId, key, requestHash } = claim;
-  const where = { actorId_key: { actorId, key } };
+## Handle a request
 
-  try {
-    await this.prisma.idempotencyKey.create({
-      data: { actorId, key, requestHash, state: 'IN_PROGRESS' },
-    });
-  } catch (error) {
-    if (getPrismaErrorCode(error) === 'P2002') {
-      return this.replayOrReject(claim);
-    }
+1. **Insert the key as `IN_PROGRESS` and let the constraint pick the winner.** Reading first and inserting after lets two requests through. Save this row before the outside call, so that a crash leaves a trace.
+2. **If the insert fails with `PRISMA_ERROR_CODE.UNIQUE_CONSTRAINT`**, read the existing row and do not repeat the work:
 
-    throw error;
-  }
+   | Existing row | Answer |
+   | --- | --- |
+   | The hash is different | 422. The client reused the key by mistake. This is the only place we use that status |
+   | `IN_PROGRESS` | 409. Do not let it through because the first request "seems stuck" |
+   | `SUCCEEDED` or `FAILED` | The stored answer, success or refusal |
 
-  const result = await effect();
+3. **Otherwise make the outside call**, and never inside a database transaction: it would hold the transaction open, and Prisma closes it after 5 seconds by default.
+4. **Save the result:**
+   - It worked: `SUCCEEDED` with the answer.
+   - The outside system clearly refused: `FAILED` with the refusal.
+   - You cannot tell, for example after a timeout: leave `IN_PROGRESS`. The change may have been made.
 
-  await this.prisma.idempotencyKey.update({ where, data: { state: 'SUCCEEDED', response: result } });
+## Before it goes live
 
-  return result;
-}
-
-private async replayOrReject({ actorId, key, requestHash }: IdempotencyClaim): Promise<SubmissionResult> {
-  const existing = await this.prisma.idempotencyKey.findUniqueOrThrow({
-    where: { actorId_key: { actorId, key } },
-  });
-
-  if (existing.requestHash !== requestHash) {
-    throw new UnprocessableEntityException('Idempotency key reused with a different request');
-  }
-
-  if (existing.state !== 'SUCCEEDED') {
-    throw new ConflictException('The first request has not finished');
-  }
-
-  return existing.response;
-}
-```
-
-- **Do not put `effect` inside a transaction.** It calls an outside system, and our transactions time out after 5 seconds. The claim must also be saved before the call, so that a crash leaves a trace.
-- **The same key with another body is a client bug.** Answer 422. This is the only place we use that status.
-- **A second request while the first is running gets 409.** Do not let it through because the first one "seems stuck".
-
-## When the result is unknown
-
-A call can succeed, fail, or time out without telling you which. In the sample, an error from `effect` leaves the key `IN_PROGRESS`, and every retry gets 409. That is right for a timeout: the change may have been made.
-
-Two things are still needed before this goes live:
-
-- **A final refusal.** If the outside system clearly said no, store that answer with the state `FAILED` and return it on a retry.
-- **A way out of `IN_PROGRESS`.** Ask the outside system what happened, or let an administrator decide. Never clear the key on a timer alone.
-
-Keep keys longer than the longest time in which a retry can still arrive.
+- Plan a way out of `IN_PROGRESS`: ask the outside system what happened, or let an administrator decide. Never clear the key on a timer alone.
+- Keep keys longer than the longest time in which a retry can still arrive.
+- Test two requests at the same moment, the same key with another body and with another record, a refusal, and a timeout.
