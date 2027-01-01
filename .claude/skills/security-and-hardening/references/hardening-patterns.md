@@ -105,7 +105,7 @@ API security headers and CORS are configured once, in `packages/backend/main.ts`
 - **Headers:** `helmet()` runs first, so preflights and parser errors get the headers too. Recommended values: `docs/ai/references/security-checklist.md`.
 - **CORS:** `app.enableCors(getCorsConfig())`. The exact allowlist is built in `packages/backend/utils/cors.config.ts` from `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` and the hardcoded production origin `https://universemvp.tech`. Localhost is allowed only outside production. Do not hardcode more origins.
 
-This does not cover the `uni-hub` pages: a CSP against XSS there belongs in `headers()` of `packages/uni-hub/next.config.ts`, which sets none today (`docs/tech-debt.md`).
+This does not cover the `uni-hub` pages: their headers are set in `headers()` of `packages/uni-hub/next.config.ts`. The CSP there is report-only and is not enforced yet (`docs/tech-debt.md`).
 
 ### Sensitive Data Exposure
 
