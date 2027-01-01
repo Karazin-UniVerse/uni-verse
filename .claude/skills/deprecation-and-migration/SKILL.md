@@ -1,9 +1,11 @@
 ---
 name: deprecation-and-migration
-description: Manages deprecation and migration. Use when removing old systems, APIs, or features. Use when migrating users from one implementation to another. Use when migrating a database schema in production, such as renaming or dropping a column without downtime (expand/contract). Use when deciding whether to maintain or sunset existing code.
+description: Manages deprecation and migration. Use when migrating a database schema in production, such as renaming or dropping a column without downtime (expand/contract). Use when changing, deprecating or removing an API endpoint that clients outside this repo call. Do not use for code inside the monorepo, which is migrated in one PR.
 ---
 
 # Deprecation and Migration
+
+> **UniVerse scope.** Use this skill only for database schema changes and for endpoints that clients outside this repo call. Code inside the monorepo is migrated in one PR: update every call site and delete the old code, with no adapter, alias or shim (`docs/ai/code-style.md`). Expand and contract applies to Prisma migrations. We have no down migrations: where this skill asks for one, take a backup before applying (`docs/deployment.md`) and correct a mistake with a new migration.
 
 ## Overview
 

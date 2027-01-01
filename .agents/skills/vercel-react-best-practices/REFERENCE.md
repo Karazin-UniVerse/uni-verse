@@ -1,6 +1,6 @@
 # React Best Practices
 
-> **UniVerse override.** Server state in `uni-hub` goes through TanStack Query (`useQuery`/`useMutation`) only: see `docs/ai/data-and-contracts.md`. Do not add SWR. Copy the idea of a rule, not its code: samples are illustrative and do not follow `docs/ai/code-style.md`. Sections 4.1 and 4.3 recommend SWR: follow the note in each section instead.
+> **UniVerse override.** Server state in `uni-hub` goes through TanStack Query (`useQuery`/`useMutation`) only: see `docs/ai/data-and-contracts.md`. Do not add SWR. Copy the idea of a rule, not its code: samples are illustrative and do not follow `docs/ai/code-style.md`. Where any rule or sample disagrees with "SSR safety and hydration" in `docs/ai/frontend.md` (for example, reading `localStorage` in a `useState` initializer), that section wins. Sections 4.1 and 4.3 recommend SWR: follow the note in each section instead.
 
 **Version 1.0.0**  
 Vercel Engineering  

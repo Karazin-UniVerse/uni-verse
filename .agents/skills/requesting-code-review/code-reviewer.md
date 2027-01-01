@@ -20,14 +20,15 @@ Subagent (general-purpose):
 
     [PLAN_OR_REQUIREMENTS]
 
-    ## Git Range to Review
+    ## Changes to Review
 
-    **Base:** [BASE_SHA]
-    **Head:** [HEAD_SHA]
+    Everything since [BASE_SHA], including uncommitted changes and new
+    untracked files.
 
     ```bash
-    git diff --stat [BASE_SHA]..[HEAD_SHA]
-    git diff [BASE_SHA]..[HEAD_SHA]
+    git diff --stat [BASE_SHA]
+    git diff [BASE_SHA]
+    git ls-files --others --exclude-standard  # untracked: read the ones that belong to this work
     ```
 
     ## The spec is a vision document
@@ -87,14 +88,15 @@ Subagent (general-purpose):
     - All tests passing?
 
     **Production readiness:**
-    - Migration strategy if schema changed?
-    - Backward compatibility considered?
+    - Schema change ships with a Prisma migration that the live release can run on (`prisma-patterns` skill)?
+    - No compatibility aliases, re-export shims or wrappers left behind (`docs/ai/code-style.md`)?
     - Documentation complete?
     - No obvious bugs?
 
     ## Calibration
 
-    Categorize issues by actual severity. Not everything is Critical.
+    Categorize issues by actual severity, with the four levels defined in
+    `docs/ai/review.md`. Not everything is Critical.
     Acknowledge what was done well before listing issues — accurate praise
     helps the implementer trust the rest of the feedback.
 
@@ -111,13 +113,16 @@ Subagent (general-purpose):
     ### Issues
 
     #### Critical (Must Fix)
-    [Bugs, security issues, data loss risks, broken functionality]
+    [Data loss, security holes, broken main flow]
 
-    #### Important (Should Fix)
-    [Architecture problems, missing features, poor error handling, test gaps]
+    #### Major (Should Fix)
+    [Wrong behavior, missing requirements, broken `CONSTRAINTS.md` rules]
 
-    #### Minor (Nice to Have)
-    [Code style, optimization opportunities, documentation polish]
+    #### Minor (Fix or Note)
+    [Maintainability, broken rules from `docs/ai`]
+
+    #### Nitpick (Never Blocks)
+    [Taste]
 
     For each issue:
     - File:line reference
@@ -155,9 +160,8 @@ Subagent (general-purpose):
 - `[DESCRIPTION]` — brief summary of what was built
 - `[PLAN_OR_REQUIREMENTS]` — what it should do (plan file path, task text, or requirements)
 - `[BASE_SHA]` — starting commit
-- `[HEAD_SHA]` — ending commit
 
-**Reviewer returns:** Strengths, Issues (Critical / Important / Minor), Recommendations, Assessment
+**Reviewer returns:** Strengths, Issues (Critical / Major / Minor / Nitpick), Recommendations, Assessment
 
 ## Example Output
 
@@ -169,7 +173,7 @@ Subagent (general-purpose):
 
 ### Issues
 
-#### Important
+#### Major
 1. **Missing help text in CLI wrapper**
    - File: index-conversations:1-31
    - Issue: No --help flag, users won't discover --concurrency
@@ -194,5 +198,5 @@ Subagent (general-purpose):
 
 **Ready to merge: With fixes**
 
-**Reasoning:** Core implementation is solid with good architecture and tests. Important issues (help text, date validation) are easily fixed and don't affect core functionality.
+**Reasoning:** Core implementation is solid with good architecture and tests. Major issues (help text, date validation) are easily fixed and don't affect core functionality.
 ```

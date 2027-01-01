@@ -23,7 +23,7 @@ Evaluate the change strictly against these failure modes:
 
 ## Output requirements
 
-- Rate findings by severity.
+- Rate every finding with one of four levels and no other labels: **Critical** (data loss, security hole, broken main flow), **Major** (wrong behavior, a missing requirement or a broken `CONSTRAINTS.md` rule), **Minor** (maintainability or a rule in `docs/ai`), **Nitpick** (taste; never blocks a merge).
 - For every issue, quote the exact lines, explain the concrete maintenance burden, and provide a simpler, direct replacement snippet.
 - Prefer NO finding over a weak or speculative nitpick. If the code is clean, simple and matches the intent, output exactly: "LGTM - No architectural bloat detected."
 

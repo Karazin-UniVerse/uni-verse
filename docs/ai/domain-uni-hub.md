@@ -1,6 +1,6 @@
 # Domain: E-Dean Portal and Moodle Gateway
 
-Applies when working on the student portal (UniHub), shared domain contracts, grades, or gateway endpoints.
+Applies when working on the student portal (UniHub), shared domain contracts, grades, the timetable, or gateway endpoints.
 
 ## Moodle gateway (`@universe/backend`)
 
@@ -12,6 +12,10 @@ Applies when working on the student portal (UniHub), shared domain contracts, gr
 - Every domain has its own file in `packages/core/types/` (`@universe/core/types/opportunities`). The older entities (`StudentProfile`, `CurriculumItem`, `GradeRecord`, …) still come from `@universe/core/types`; when you change one of them, move it to its own `types/<domain>.ts` file.
 - Grade constants and calculation contracts (`CONTROL_TYPES`, `TRADITIONAL_GRADES`, `TraditionalGrade`, `ControlType`, `EctsGrade`, `GradeAccumulationParams`, `GradeAccumulationResult`) come from `@universe/core/constants/grades` (or `@universe/core/utils/grades` for calculations).
 - Alias and re-export rules: [code-style](code-style.md).
+
+## Timetable
+
+- Format timetable timestamps (a date with a time) with `timeZone: TIMETABLE_TIME_ZONE` (`constants/timetable` in `@universe/core`), never in the browser's time zone. A calendar date without a time (`YYYY-MM-DD`) is formatted in UTC, as `formatDateLabel` does.
 
 ## Portal navigation (`packages/uni-hub`)
 

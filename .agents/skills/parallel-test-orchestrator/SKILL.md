@@ -1,6 +1,6 @@
 ---
 name: parallel-test-orchestrator
-description: Orchestrates parallel frontend unit test generation and migration across multiple test files in batches of up to 5 concurrent subagents with isolated file ownership, quality verification, and atomic commit management.
+description: Orchestrates parallel frontend unit test generation and migration across multiple test files in batches of up to 5 concurrent subagents with isolated file ownership and quality verification.
 ---
 
 # Parallel Test Orchestrator Skill
@@ -18,7 +18,7 @@ This skill provides an orchestration framework for parallelizing test writing, m
                       | - Selects batch (up to 5)   |
                       | - Spawns subagents          |
                       | - Runs prettier & linter    |
-                      | - Makes atomic git commits  |
+                      | - Shows changes, then waits |
                       +--------------+--------------+
                                      |
          +-------------+-------------+-------------+-------------+
@@ -31,7 +31,7 @@ This skill provides an orchestration framework for parallelizing test writing, m
 
 ### Strict Isolation Rules:
 1. **One File Per Subagent**: Each subagent has strict, exclusive ownership over **one single test file** (e.g. `ComponentA.test.tsx`). No two subagents may ever touch or modify the same file.
-2. **Subagents NEVER Commit or Rename via Git**: Subagents MUST NOT run `git add`, `git commit`, `git mv`, `git push`, or `pnpm skills:sync`. Only the parent orchestrator executes git commands (including any `.test.ts` to `.test.tsx` `git mv` renames prior to spawning subagents) and repository-level sync commands.
+2. **Subagents NEVER Commit or Rename via Git**: Subagents MUST NOT run `git add`, `git commit`, `git mv`, `git push`, or `pnpm skills:sync`. Only the parent orchestrator executes git commands (including any approved `.test.ts` to `.test.tsx` `git mv` renames prior to spawning subagents) and repository-level sync commands.
 3. **Subagents Verify Locally**: Each subagent must run Vitest and Oxlint targeting exclusively its assigned file:
    ```bash
    pnpm --filter <pkg> test <TestName> --run
@@ -49,7 +49,7 @@ This skill provides an orchestration framework for parallelizing test writing, m
 ## Orchestrator Loop
 
 For each batch of files:
-1. **Batch Selection & Pre-Batch Git Renames**: Group remaining untested or unmigrated components into batches of up to 5 items. If any legacy `.test.ts` file in the batch requires JSX, the parent orchestrator runs `git mv path/to/File.test.ts path/to/File.test.tsx` before spawning subagents.
+1. **Batch Selection & Pre-Batch Git Renames**: Group remaining untested or unmigrated components into batches of up to 5 items. If any legacy `.test.ts` file in the batch requires JSX, show the rename list to the human; once they approve it, the parent orchestrator runs `git mv path/to/File.test.ts path/to/File.test.tsx` before spawning subagents.
 2. **Launch Subagents**: Spawn one subagent per batch item (up to 5) in parallel using the environment's subagent tool.
 3. **Await Completion**: Subagents run asynchronously in the background. Wait for automatic completion notifications without polling in a loop.
 4. **Post-Batch Quality Verification**:
@@ -63,7 +63,7 @@ For each batch of files:
      pnpm --filter <pkg> typecheck
      pnpm lint
      ```
-5. **Atomic Commit**: Stage modified test files and commit using conventional commits (e.g., `test(ui): add unit tests for una primitives`).
+5. **Show and Wait**: After each batch, show the changed files and wait for the human before starting the next one. Commit only when the human approves that commit ([workflow](../../../docs/ai/workflow.md#branches-commits-pull-requests)), with a conventional message (e.g., `test(ui): add unit tests for una primitives`).
 
 ---
 
