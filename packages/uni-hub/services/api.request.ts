@@ -548,7 +548,8 @@ async function executeRequest<T>(
   parseResponse?: (response: Response) => Promise<T>,
 ): Promise<{ data: T }> {
   const {
-    retries = DEFAULT_RETRIES,
+    // A failed write may already be applied, so only reads are repeated by default.
+    retries = (requestOptions.method ?? 'GET') === 'GET' ? DEFAULT_RETRIES : 0,
     timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS,
     ...options
   } = requestOptions;

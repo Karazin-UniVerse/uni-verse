@@ -18,7 +18,6 @@ export class AuthApi extends ApiClient {
       const response = await this.request<AuthResponse>(`/auth/${AUTH_ROUTES.LOGIN}`, {
         method: 'POST',
         body: JSON.stringify({ email, password }),
-        retries: 0,
       });
 
       if (response.data?.user) {
@@ -40,7 +39,6 @@ export class AuthApi extends ApiClient {
       const response = await this.request<GoogleAuthResponse>(`/auth/${AUTH_ROUTES.GOOGLE}`, {
         method: 'POST',
         body: JSON.stringify({ idToken }),
-        retries: 0,
       });
 
       if (response.data?.user) {
@@ -67,7 +65,6 @@ export class AuthApi extends ApiClient {
       {
         method: 'POST',
         body: JSON.stringify({ username, password }),
-        retries: 0,
       },
       (data) => {
         if (!data?.user) {
@@ -90,7 +87,6 @@ export class AuthApi extends ApiClient {
       `/auth/${AUTH_ROUTES.MOODLE_UNLINK}`,
       {
         method: 'POST',
-        retries: 0,
       },
       (data) => {
         if (!data?.user) {
@@ -110,7 +106,7 @@ export class AuthApi extends ApiClient {
 
     await this.runWithAuthCookieLock(async () => {
       assertSessionBoundary(generation, 'logout');
-      await this.request(`/auth/${AUTH_ROUTES.LOGOUT}`, { method: 'POST', retries: 0 });
+      await this.request(`/auth/${AUTH_ROUTES.LOGOUT}`, { method: 'POST' });
       assertSessionBoundary(generation, 'logout');
       clearUserSessionStorage();
     });

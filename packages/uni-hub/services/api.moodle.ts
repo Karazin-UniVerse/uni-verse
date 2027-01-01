@@ -12,6 +12,12 @@ import type {
 } from '@core/types/moodle';
 import { ApiClient, buildQueryString, type RequestOptions } from './api.request';
 
+// Longer than the backend's own wait for Moodle (MOODLE_TIMEOUT, 15 s), so its answer arrives first.
+const SUBMIT_REQUEST_TIMEOUT_MS = 20_000;
+// Gives a slow connection time to send the largest file the backend accepts (10 MB request body).
+// The Next.js proxy still drops a request after 30 s without traffic.
+const UPLOAD_REQUEST_TIMEOUT_MS = 60_000;
+
 export interface GetAssignmentsParams {
   dateFrom?: number;
   dateTo?: number;
@@ -69,6 +75,7 @@ export class MoodleApi extends ApiClient {
     return this.request<unknown>(`/moodle/assignments/${assignId}/submission`, {
       method: 'POST',
       body: JSON.stringify({ text, fileItemId }),
+      timeoutMs: SUBMIT_REQUEST_TIMEOUT_MS,
     });
   }
 
@@ -76,6 +83,7 @@ export class MoodleApi extends ApiClient {
     return this.request<UploadedFile[]>('/moodle/files/upload', {
       method: 'POST',
       body: JSON.stringify({ filename, filebase64 }),
+      timeoutMs: UPLOAD_REQUEST_TIMEOUT_MS,
     });
   }
 
