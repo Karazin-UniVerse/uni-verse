@@ -1,12 +1,6 @@
 {
   "version": 1,
   "skills": {
-    "api-and-interface-design": {
-      "source": "addyosmani/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/api-and-interface-design/SKILL.md",
-      "computedHash": "347c29ab0f57dd191259fd9404c6e2bf47d89d594565ed552d9240ca449533ae"
-    },
     "brainstorming": {
       "source": "obra/superpowers",
       "sourceType": "github",
