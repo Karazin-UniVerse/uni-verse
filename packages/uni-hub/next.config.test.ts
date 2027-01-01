@@ -35,7 +35,7 @@ describe('security headers', () => {
   });
 
   it.each(['/', '/wall', '/storybook', '/storybook/iframe.html', '/apiary'])(
-    'sets them on %s',
+    'should set them on %s',
     async (path) => {
       const headers = await getHeaders(path, 'production');
 
@@ -49,20 +49,20 @@ describe('security headers', () => {
     },
   );
 
-  it.each(['/api', '/api/auth/me'])('leaves %s to helmet on the backend', async (path) => {
+  it.each(['/api', '/api/auth/me'])('should leave %s to helmet on the backend', async (path) => {
     const headers = await getHeaders(path, 'production');
 
     expect(headers.has('X-Content-Type-Options')).toBe(false);
     expect(headers.has('Content-Security-Policy-Report-Only')).toBe(false);
   });
 
-  it("allows 'unsafe-eval' in development", async () => {
+  it("should allow 'unsafe-eval' in development", async () => {
     const headers = await getHeaders('/', 'development');
 
     expect(headers.get('Content-Security-Policy-Report-Only')).toContain("'unsafe-eval'");
   });
 
-  it('sends no HSTS outside production', async () => {
+  it('should send no HSTS outside production', async () => {
     const headers = await getHeaders('/', 'development');
 
     expect(headers.has('X-Content-Type-Options')).toBe(true);
