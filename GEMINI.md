@@ -300,7 +300,7 @@ const isDesktop = useMediaQuery('wider', BREAKPOINTS.lg);
 
 ```ts
 // ❌ FORBIDDEN
-const [isMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 768);
+const [isMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
 
 // ✅ CORRECT
 const isMobile = useMediaQuery('less', BREAKPOINTS.md);

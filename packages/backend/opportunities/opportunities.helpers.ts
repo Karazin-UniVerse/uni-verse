@@ -182,7 +182,7 @@ export async function applyModerationInTransaction(
           : null,
       moderationComment: isApprove ? null : dto.comment,
       ...(isApprove && {
-        publishedAt: opportunity.publishedAt ?? new Date(),
+        publishedAt: new Date(),
         publishedTitle: opportunity.title,
         publishedPaymentType: opportunity.paymentType,
       }),
