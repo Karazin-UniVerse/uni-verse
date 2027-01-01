@@ -23,7 +23,7 @@ Adapted from the `api-and-interface-design` skill of [addyosmani/agent-skills](h
 | Who calls it | How to change it |
 | --- | --- |
 | Only our own packages, which is almost every endpoint | Change it in place and update every consumer in the same PR, including the mock API for Lighthouse (`scripts/lhci-api.cjs`). No old field kept "just in case", no `v2` |
-| Something outside this repo: calendar apps read `GET /timetable/calendar/feed/:token`, and the Grip CLI calls `/dev-tools/grip/v1/chat/completions`, which follows the OpenAI format | Only add to it. To change or remove anything, use `deprecation-and-migration` |
+| Something outside this repo: calendar apps read `GET /timetable/calendar/feed/:token`, and the Grip CLI calls `/dev-tools/grip/v1/chat/completions`, which follows the OpenAI format | Only add to it, and make every new request field optional. To change or remove anything, use `deprecation-and-migration` |
 
 People also depend on what a contract does not promise: list order, error text, `null` or a missing field. For an outside caller, treat those as part of the contract too.
 
@@ -137,11 +137,11 @@ Filter and sort on the server when the list has pages, because the browser sees 
 
 ## Writes that arrive twice
 
-A user can double-click, a reply can be lost after the server has saved the change, and a client may send a failed request again by itself. Check what ours does in [API clients](../../../docs/ai/api-and-config.md#api-clients) when you add the client method. Decide what the second request does. Take the first option that fits:
+A user can double-click, a reply can be lost after the server has saved the change, and a client may send a failed request again by itself. Check what ours does in [API clients](../../../docs/ai/api-and-config.md#api-clients) when you add the client method. Decide what the second request does. Take the first option that fits. Options 1 to 3 protect only our database: if the write also calls an outside system and repeating that call would do harm, go straight to option 4.
 
 1. **The write sets a value.** Repeating `PUT /opportunities/:id/favorite` changes nothing, so there is nothing to add.
 2. **The record may exist only once.** Add a unique constraint and turn `P2002` into a 409 with a constant from `<DOMAIN>_ERROR`. Checking first and inserting after is not enough: two requests can both pass the check.
-3. **The change depends on what the user saw.** Send that value back and put it in the `where` of the update, as `updateApplicationStatus` does with `reapplyCount`. If the record has changed since, Prisma finds no row and throws `P2025`. Here that means 409, not the usual 404.
+3. **The change depends on what the user saw.** Send back every value the decision relies on and put them in the `where` of the update. For example, `updateApplicationStatus` takes `reapplyCount`, which catches an application that was withdrawn and sent again, but not other changes. If a value has changed since, Prisma finds no row and throws `P2025`. Here that means 409, not the usual 404.
 4. **A repeat would do real harm and none of the above fits**, for example a call to an outside system that cannot be undone: use an idempotency key. Read [references/idempotency-keys.md](references/idempotency-keys.md) first.
 
 If a repeat only creates a harmless extra draft, it is fine to accept that. Say so in the PR description. For double clicks, see "Double submit" in [data and contracts](../../../docs/ai/data-and-contracts.md#server-state-tanstack-query).
