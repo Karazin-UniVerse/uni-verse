@@ -166,7 +166,7 @@ The `range() !== 'unicast'` check covers loopback, link-local `169.254.169.254` 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsNotEmpty, IsString, MaxLength, ValidateIf } from 'class-validator';
 // Reuse these two. When a second module needs them, move them to packages/backend/utils/.
-import { IsIsoDate, Trim } from '../timetable/dto/decorators';
+import { IsIsoDate, Trim } from '../../timetable/dto/decorators';
 
 // Generic sample. In real code the limits and value sets are constants in @universe/core.
 const TASK_PRIORITIES = ['low', 'medium', 'high'] as const;
