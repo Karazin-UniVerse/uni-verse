@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { countFailedAttempts, REQUEST_FAILURES } from '@uni-hub/utils/test-requests';
 import { notificationsApi } from './api.notifications';
 
 function mockFetchResponse(data: unknown): void {
@@ -11,6 +12,15 @@ function mockFetchResponse(data: unknown): void {
 describe('NotificationsApi', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe.each(REQUEST_FAILURES)('after $failure', ({ respond }) => {
+    it.each<[string, () => Promise<unknown>]>([
+      ['markAsRead', () => notificationsApi.markAsRead('id')],
+      ['markAllAsRead', () => notificationsApi.markAllAsRead()],
+    ])('should send %s once', async (_name, send) => {
+      expect(await countFailedAttempts(send, respond)).toBe(1);
+    });
   });
 
   it('getMyNotifications sends GET to /notifications', async () => {

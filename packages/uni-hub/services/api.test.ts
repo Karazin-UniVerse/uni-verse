@@ -3,6 +3,7 @@ import { buildQueryString, authApi, moodleApi, ApiClient, getErrorMessage } from
 import { resetRefreshPromiseForTests } from './api.request';
 import { clearUserSessionStorage, saveSessionUser } from './api.session';
 import { STORAGE_KEYS } from '@core/constants/storage';
+import { countFailedAttempts, REQUEST_FAILURES } from '@uni-hub/utils/test-requests';
 
 describe('UniHub API Service', () => {
   const originalFetch = global.fetch;
@@ -369,6 +370,38 @@ describe('UniHub API Service', () => {
       expect(fetchMock.mock.calls[1][1]?.body).toContain('lab1.pdf');
     });
 
+    describe.each(REQUEST_FAILURES)('after $failure', ({ respond }) => {
+      it.each<[string, () => Promise<unknown>]>([
+        ['submitAssignment', () => moodleApi.submitAssignment(412, 'Done text')],
+        ['uploadFile', () => moodleApi.uploadFile('lab1.pdf', 'base64-data')],
+      ])('should send %s once', async (_name, send) => {
+        expect(await countFailedAttempts(send, respond)).toBe(1);
+      });
+    });
+
+    it.each<[string, number, () => Promise<unknown>]>([
+      ['submitAssignment', 20_000, () => moodleApi.submitAssignment(412, 'Done text')],
+      ['uploadFile', 60_000, () => moodleApi.uploadFile('lab1.pdf', 'base64-data')],
+    ])('should give up on %s only after %i ms', async (_name, timeoutMs, send) => {
+      vi.useFakeTimers();
+      global.fetch = vi.fn(() => new Promise<Response>(() => undefined));
+
+      try {
+        const onSettled = vi.fn();
+        const rejection = expect(send().finally(onSettled)).rejects.toThrow(
+          `Request timed out after ${timeoutMs}ms`,
+        );
+
+        await vi.advanceTimersByTimeAsync(timeoutMs - 1);
+        expect(onSettled).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1);
+        await rejection;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('retries a failed request twice by default', async () => {
       vi.useFakeTimers();
       global.fetch = vi.fn().mockRejectedValue(new Error('network down'));
@@ -459,6 +492,42 @@ describe('UniHub API Service', () => {
       expect(fetchCalls[0][0]).toContain('/moodle/courses');
       expect(fetchCalls[1][0]).toContain('/auth/refresh');
       expect(fetchCalls[2][0]).toContain('/moodle/courses');
+    });
+
+    it('should send a write again after a 401 and a session refresh', async () => {
+      mockStorage.isLoggedIn = 'true';
+
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 401,
+          statusText: 'Unauthorized',
+          json: async () => ({ statusCode: 401, message: 'Unauthorized' }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ user: refreshedSessionUser }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true }),
+        } as Response);
+
+      global.fetch = fetchMock;
+
+      await expect(moodleApi.submitAssignment(412, 'Done text')).resolves.toEqual({
+        data: { success: true },
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock.mock.calls[0][0]).toContain('/moodle/assignments/412/submission');
+      expect(fetchMock.mock.calls[1][0]).toContain('/auth/refresh');
+      expect(fetchMock.mock.calls[2][0]).toBe(fetchMock.mock.calls[0][0]);
+      expect(fetchMock.mock.calls[2][1]?.method).toBe('POST');
+      expect(fetchMock.mock.calls[2][1]?.body).toBe(fetchMock.mock.calls[0][1]?.body);
     });
 
     it('deduplicates concurrent 401 requests to a single /auth/refresh call', async () => {

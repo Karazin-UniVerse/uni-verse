@@ -6,10 +6,32 @@ import type {
   UpdateOpportunityRequest,
 } from '@core/types/opportunities';
 import type { OpportunityTag } from '@core/constants/tags';
+import { countFailedAttempts, REQUEST_FAILURES } from '@uni-hub/utils/test-requests';
 
 describe('OpportunitiesApi', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe.each(REQUEST_FAILURES)('after $failure', ({ respond }) => {
+    it.each<[string, () => Promise<unknown>]>([
+      ['createOpportunity', () => opportunitiesApi.createOpportunity({} as never)],
+      ['updateOpportunity', () => opportunitiesApi.updateOpportunity('id', {})],
+      ['deleteOpportunity', () => opportunitiesApi.deleteOpportunity('id')],
+      ['changeStatus', () => opportunitiesApi.changeStatus('id', 'READY_FOR_REVIEW')],
+      ['changeLifecycle', () => opportunitiesApi.changeLifecycle('id', 'ACTIVE')],
+      ['moderate', () => opportunitiesApi.moderate('id', 'APPROVE')],
+      ['apply', () => opportunitiesApi.apply('id', {} as never)],
+      ['withdrawApplication', () => opportunitiesApi.withdrawApplication('id')],
+      [
+        'updateApplicationStatus',
+        () => opportunitiesApi.updateApplicationStatus('id', {} as never),
+      ],
+      ['setFavorite (add)', () => opportunitiesApi.setFavorite('id', true)],
+      ['setFavorite (remove)', () => opportunitiesApi.setFavorite('id', false)],
+    ])('should send %s once', async (_name, send) => {
+      expect(await countFailedAttempts(send, respond)).toBe(1);
+    });
   });
 
   it.each<{ tags: OpportunityTag[]; expected: string[] }>([

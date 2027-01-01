@@ -31,22 +31,12 @@ import type {
   UpdateTeachingAssignmentRequest,
 } from '@core/types/timetable';
 import { trimTrailingSlashes } from '@uni-hub/utils/url';
-import { ApiClient, buildQueryString, type RequestOptions } from './api.request';
+import { ApiClient, buildQueryString } from './api.request';
 import { API_BASE_URL } from './api.config';
 
 const GENERATE_REQUEST_TIMEOUT_BUFFER_MS = 10_000;
 
 export class TimetableApi extends ApiClient {
-  // Timetable writes are not idempotent: a retry after a lost response would apply them twice.
-  protected override request<T>(
-    endpoint: string,
-    requestOptions: RequestOptions = {},
-  ): Promise<{ data: T }> {
-    const isRead = (requestOptions.method ?? 'GET') === 'GET';
-
-    return super.request<T>(endpoint, isRead ? requestOptions : { retries: 0, ...requestOptions });
-  }
-
   async previewReschedule(
     payload: RescheduleProposalInput,
   ): Promise<{ data: ReschedulePreviewResponse }> {
