@@ -54,6 +54,14 @@ describe('useMediaQuery hook', () => {
     },
   );
 
+  it('should default to "less" when the comparison is omitted', () => {
+    const matchMedia = vi.spyOn(window, 'matchMedia');
+
+    renderHook(() => useMediaQuery(BREAKPOINTS.md));
+
+    expect(matchMedia).toHaveBeenCalledWith(`(max-width: ${BREAKPOINTS.md - 1}px)`);
+  });
+
   it('should pass a raw query string to matchMedia unchanged', () => {
     const matchMedia = vi.spyOn(window, 'matchMedia');
 

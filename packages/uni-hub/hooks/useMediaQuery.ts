@@ -51,7 +51,8 @@ function resolveQuery(arg1: string | number, arg2?: MediaComparison | Breakpoint
  * Supports readable syntax:
  *   useMediaQuery('less', BREAKPOINTS.md)
  *   useMediaQuery('wider', BREAKPOINTS.lg)
- * as well as raw media query strings like useMediaQuery('(max-width: 768px)').
+ * 'less' excludes the breakpoint itself; 'wider' includes it.
+ * Also supports raw media query strings like useMediaQuery('(max-width: 768px)').
  * Avoids window resize thrashing and handles SSR gracefully.
  */
 export function useMediaQuery(
