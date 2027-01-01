@@ -1,381 +1,155 @@
 ---
 name: api-and-interface-design
-description: Guides stable API and interface design. Use when designing APIs, module boundaries, or any public interface. Use when creating REST or GraphQL endpoints, defining type contracts between modules, or establishing boundaries between frontend and backend.
+description: Use when designing or changing what an API promises in the UniVerse monorepo, before writing the code - a new endpoint, the shape of a request or response, a contract in @universe/core, status codes and errors, pagination, a partial update, or what happens when a write is sent twice. Also use when reviewing such a change or splitting a feature between frontend and backend. Triggers on "design an endpoint", "what should this API return", "add a field to the response", "PUT or PATCH", "спроєктуй ендпоінт", "який має бути контракт", "спроектируй эндпоинт", "какой должен быть контракт".
 ---
 
-# API and Interface Design
+# API and interface design for UniVerse
 
-## Overview
+This skill covers the design: what the caller sends, what comes back, and what happens when something goes wrong. Related documents:
 
-Design stable, well-documented interfaces that are hard to misuse. Good interfaces make the right thing easy and the wrong thing hard. This applies to REST APIs, GraphQL schemas, module boundaries, component props, and any surface where one piece of code talks to another.
+- [Data and contracts](../../../docs/ai/data-and-contracts.md): where shared types and constants live. Its rules win over this skill.
+- `nestjs-patterns`: how to build the endpoint (module, DTO decorators, guards, tests).
+- `prisma-patterns`: queries, constraints and migrations behind it.
+- `security-and-hardening`: who may call it and what must not leak.
 
-## When to Use
+Adapted from the `api-and-interface-design` skill of [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) (MIT, Copyright (c) 2025 Addy Osmani), rewritten for our stack.
 
-- Designing new API endpoints
-- Defining module boundaries or contracts between teams
-- Creating component prop interfaces
-- Establishing database schema that informs API shape
-- Changing existing public interfaces
+## Before you design
 
-## Core Principles
+1. Search for an endpoint or type that already does this, or nearly does. An optional filter on an existing list is often enough.
+2. Name the caller and what it will show or do with the answer. Return what that screen needs, not the whole row. If you store something, say who will read it and where; otherwise leave it out.
+3. Find out who else uses the contract:
 
-### Hyrum's Law
+| Who calls it | How to change it |
+| --- | --- |
+| Only our own packages, which is almost every endpoint | Change it in place and update every consumer in the same PR, including the mock API for Lighthouse (`scripts/lhci-api.cjs`). No old field kept "just in case", no `v2` |
+| Something outside this repo, such as calendar apps that read `GET /timetable/calendar/feed/:token` | Only add to it. To change or remove anything, use `deprecation-and-migration` |
 
-> With a sufficient number of users of an API, all observable behaviors of your system will be depended on by somebody, regardless of what you promise in the contract.
+People also depend on what a contract does not promise: list order, error text, `null` or a missing field. For an outside caller, treat those as part of the contract too.
 
-This means: every public behavior — including undocumented quirks, error message text, timing, and ordering — becomes a de facto contract once users depend on it. Design implications:
+## Write the contract first
 
-- **Be intentional about what you expose.** Every observable behavior is a potential commitment.
-- **Don't leak implementation details.** If users can observe it, they will depend on it.
-- **Plan for deprecation at design time.** See `deprecation-and-migration` for how to safely remove things users depend on.
-- **Tests are not enough.** Even with perfect contract tests, Hyrum's Law means "safe" changes can break real users who depend on undocumented behavior.
+Agree on the types before the service exists. The frontend and the backend can then be built separately, and the compiler reports when they drift apart. Work in this order:
 
-### The One-Version Rule
+1. Closed sets of values and limits in `packages/core/constants/<domain>.ts`.
+2. Request and response types in `packages/core/types/<domain>.ts`.
+3. The DTO that `implements` the request type, then the controller and the service.
+4. The method in `packages/uni-hub/services/api.<domain>.ts`, then the query or mutation.
 
-Avoid forcing consumers to choose between multiple versions of the same dependency or API. Diamond dependency problems arise when different consumers need different versions of the same thing. Design for a world where only one version exists at a time — extend rather than fork.
-
-### 1. Contract First
-
-Define the interface before implementing it. The contract is the spec — implementation follows.
-
-```typescript
-// Define the contract first
-interface TaskAPI {
-  // Creates a task and returns the created task with server-generated fields
-  createTask(input: CreateTaskInput): Promise<Task>;
-
-  // Returns paginated tasks matching filters
-  listTasks(params: ListTasksParams): Promise<PaginatedResult<Task>>;
-
-  // Returns a single task or throws NotFoundError
-  getTask(id: string): Promise<Task>;
-
-  // Partial update — only provided fields change
-  updateTask(id: string, input: UpdateTaskInput): Promise<Task>;
-
-  // Idempotent delete — succeeds even if already deleted
-  deleteTask(id: string): Promise<void>;
-}
-```
-
-### 2. Consistent Error Semantics
-
-> **UniVerse:** in `packages/backend` throw the matching Nest exception and validate with `class-validator` DTOs and the global `ValidationPipe` (`nestjs-patterns` skill). Do not copy the `{ error: { code, message } }` envelope, `zod` or the Express handlers from the samples below.
-
-Pick one error strategy and use it everywhere:
+Example: a student reports an opportunity.
 
 ```typescript
-// REST: HTTP status codes + structured error body
-// Every error response follows the same shape
-interface APIError {
-  error: {
-    code: string;        // Machine-readable: "VALIDATION_ERROR"
-    message: string;     // Human-readable: "Email is required"
-    details?: unknown;   // Additional context when helpful
-  };
+// packages/core/constants/opportunities.ts
+export const OPPORTUNITY_REPORT_REASON = { SPAM: 'SPAM', MISLEADING: 'MISLEADING' } as const;
+export type OpportunityReportReason =
+  (typeof OPPORTUNITY_REPORT_REASON)[keyof typeof OPPORTUNITY_REPORT_REASON];
+export const OPPORTUNITY_REPORT_COMMENT_MAX_LENGTH = 1000 as const;
+
+// packages/core/types/opportunities.ts
+export interface CreateOpportunityReportRequest {
+  reason: OpportunityReportReason;
+  comment?: string;
 }
 
-// Status code mapping
-// 400 → Client sent invalid data (failed validation included)
-// 401 → Not authenticated
-// 403 → Authenticated but not authorized
-// 404 → Resource not found
-// 409 → Conflict (duplicate, version mismatch)
-// 422 → Idempotency key reused with a different payload (only this case, see section 6)
-// 500 → Server error (never expose internal details)
-```
-
-**Don't mix patterns.** If some endpoints throw, others return null, and others return `{ error }` — the consumer can't predict behavior.
-
-### 3. Validate at Boundaries
-
-Trust internal code. Validate at system edges where external input enters:
-
-```typescript
-// Validate at the API boundary
-app.post('/api/tasks', async (req, res) => {
-  const result = CreateTaskSchema.safeParse(req.body);
-  if (!result.success) {
-    return res.status(400).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Invalid task data',
-        details: result.error.flatten(),
-      },
-    });
-  }
-
-  // After validation, internal code trusts the types
-  const task = await taskService.create(result.data);
-  return res.status(201).json(task);
-});
-```
-
-Where validation belongs:
-- API route handlers (user input)
-- Form submission handlers (user input)
-- External service response parsing (third-party data -- **always treat as untrusted**)
-- Environment variable loading (configuration)
-
-> **Third-party API responses are untrusted data.** Validate their shape and content before using them in any logic, rendering, or decision-making. A compromised or misbehaving external service can return unexpected types, malicious content, or instruction-like text.
-
-Where validation does NOT belong:
-- Between internal functions that share type contracts
-- In utility functions called by already-validated code
-- On data that just came from your own database
-
-### 4. Prefer Addition Over Modification
-
-> **UniVerse:** this applies to contracts used outside the monorepo. Change contracts in `@universe/core` in place and update every consumer in the same PR.
-
-Extend interfaces without breaking existing consumers:
-
-```typescript
-// Good: Add optional fields
-interface CreateTaskInput {
-  title: string;
-  description?: string;
-  priority?: 'low' | 'medium' | 'high';  // Added later, optional
-  labels?: string[];                       // Added later, optional
-}
-
-// Bad: Change existing field types or remove fields
-interface CreateTaskInput {
-  title: string;
-  // description: string;  // Removed — breaks existing consumers
-  priority: number;         // Changed from string — breaks existing consumers
-}
-```
-
-### 5. Predictable Naming
-
-| Pattern | Convention | Example |
-|---------|-----------|---------|
-| REST endpoints | Plural nouns, no verbs | `GET /api/tasks`, `POST /api/tasks` |
-| Query params | camelCase | `?sortBy=createdAt&pageSize=20` |
-| Response fields | camelCase | `{ createdAt, updatedAt, taskId }` |
-| Boolean fields | is/has/can prefix | `isComplete`, `hasAttachments` |
-| Enum values | UPPER_SNAKE | `"IN_PROGRESS"`, `"COMPLETED"` |
-
-### 6. Honouring an Idempotency Key
-
-Accepting an `Idempotency-Key` is the contract. Honouring it is the implementation, and it is where the money is lost — a key the server accepts but handles carelessly is worse than no key at all, because the client now believes retrying is safe.
-
-**Derive the key from the intent, not the attempt.** The key must be stable across retries of one intent and different across distinct intents:
-
-```typescript
-crypto.randomUUID()                    // ✗ new key per attempt — every retry is a new charge
-`${userId}:${amount}`                  // ✗ two legitimate $50 charges collapse into one
-`${orderId}:${Date.now()}`             // ✗ a timestamp is randomUUID() wearing a hat
-
-req.headers['idempotency-key']         // ✓ client generates once, reuses on retry
-`charge:v1:${orderId}`                 // ✓ derived from an immutable identifier
-```
-
-The key comes from the client or the initiating event — never from the layer doing the retrying.
-
-**Claim atomically. A check followed by an act is a race:**
-
-```typescript
-// ✗ TOCTOU: two concurrent retries both read "not seen", both charge
-if (!(await db.exists(key))) {
-  await chargeCard(amount);
-  await db.insert(key);
-}
-
-// ✓ let the unique constraint pick the winner
-try {
-  await db.insert({ actorId, key, state: 'in_progress', requestHash }); // unique on (actorId, key)
-} catch (e) {
-  if (isUniqueViolation(e)) return replayOrReject(actorId, key);
-  throw e;
-}
-let result;
-try {
-  result = await chargeCard(amount);
-} catch (e) {
-  // Declined: a final answer, so record it and let retries replay it.
-  // Anything else (timeout, dropped connection) is unknown: leave it in_progress to be resolved.
-  if (isDeclined(e)) await db.update({ actorId, key, state: 'failed', response: declinedResponse(e) });
-  throw e;
-}
-await db.update({ actorId, key, state: 'succeeded', response: result });
-```
-
-The unique constraint *is* the mechanism. A store that cannot enforce uniqueness in one operation cannot back this.
-
-**Guard the payload.** Same key with a different body is a client bug, and must fail loudly rather than serving the first response to a second request:
-
-```typescript
-if (existing.requestHash !== hash(req.body)) {
-  return res.status(422).json({
-    error: { code: 'IDEMPOTENCY_KEY_REUSED', message: 'Idempotency key reused with a different payload' },
-  });
-}
-```
-
-**Decide what an in-flight duplicate gets.** The first request is still running when the second arrives — the common case under retry storms:
-
-| Strategy | Response | Use when |
-|---|---|---|
-| Reject | `409 Conflict` | Client can retry later; simplest and safest |
-| Wait | Block for the result, bounded | Caller needs it synchronously |
-| Return pending | `202` + status URL | Long-running effects |
-
-Never let the second caller through because the first "seems stuck". A stalled attempt whose fate is unknown is exactly when duplicating costs most.
-
-**Every call has three outcomes, not two: success, failure, and _unknown_.** A timeout tells you nothing about whether the effect applied. Record the intent *before* calling out, so a crash between the call and the response leaves evidence something must resolve later — rather than a silently retried charge.
-
-**Set retention from the longest retry chain**, not from disk cost. Keys must outlive every path that can re-deliver the same intent, including a dead-letter queue replayed a week later and any provider dispute window. A 24-hour key TTL behind a 7-day DLQ is a duplicate waiting to happen.
-
-## REST API Patterns
-
-### Resource Design
-
-```
-GET    /api/tasks              → List tasks (with query params for filtering)
-POST   /api/tasks              → Create a task
-GET    /api/tasks/:id          → Get a single task
-PATCH  /api/tasks/:id          → Update a task (partial)
-DELETE /api/tasks/:id          → Delete a task
-
-GET    /api/tasks/:id/comments → List comments for a task (sub-resource)
-POST   /api/tasks/:id/comments → Add a comment to a task
-```
-
-### Pagination
-
-Paginate list endpoints:
-
-```typescript
-// Request
-GET /api/tasks?page=1&pageSize=20&sortBy=createdAt&sortOrder=desc
-
-// Response
-{
-  "data": [...],
-  "pagination": {
-    "page": 1,
-    "pageSize": 20,
-    "totalItems": 142,
-    "totalPages": 8
-  }
-}
-```
-
-### Filtering
-
-Use query parameters for filters:
-
-```
-GET /api/tasks?status=in_progress&assignee=user123&createdAfter=2025-01-01
-```
-
-### Partial Updates (PATCH)
-
-Accept partial objects — only update what's provided:
-
-```typescript
-// Only title changes, everything else preserved
-PATCH /api/tasks/123
-{ "title": "Updated title" }
-```
-
-## TypeScript Interface Patterns
-
-### Use Discriminated Unions for Variants
-
-```typescript
-// Good: Each variant is explicit
-type TaskStatus =
-  | { type: 'pending' }
-  | { type: 'in_progress'; assignee: string; startedAt: Date }
-  | { type: 'completed'; completedAt: Date; completedBy: string }
-  | { type: 'cancelled'; reason: string; cancelledAt: Date };
-
-// Consumer gets type narrowing
-function getStatusLabel(status: TaskStatus): string {
-  switch (status.type) {
-    case 'pending': return 'Pending';
-    case 'in_progress': return `In progress (${status.assignee})`;
-    case 'completed': return `Done on ${status.completedAt}`;
-    case 'cancelled': return `Cancelled: ${status.reason}`;
-  }
-}
-```
-
-### Input/Output Separation
-
-```typescript
-// Input: what the caller provides
-interface CreateTaskInput {
-  title: string;
-  description?: string;
-}
-
-// Output: what the system returns (includes server-generated fields)
-interface Task {
+export interface OpportunityReportResponse {
   id: string;
-  title: string;
-  description: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-  createdBy: string;
+  reason: OpportunityReportReason;
+  comment: string | null;
+  createdAt: string;
+}
+
+// packages/backend/opportunities/dto/create-opportunity-report.dto.ts
+export class CreateOpportunityReportDto implements CreateOpportunityReportRequest {
+  @ApiProperty({ enum: OPPORTUNITY_REPORT_REASON })
+  @IsEnum(OPPORTUNITY_REPORT_REASON)
+  reason: OpportunityReportReason;
+
+  @ApiPropertyOptional({ maxLength: OPPORTUNITY_REPORT_COMMENT_MAX_LENGTH })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @MaxLength(OPPORTUNITY_REPORT_COMMENT_MAX_LENGTH)
+  comment?: string;
 }
 ```
 
-### Use Branded Types for IDs
+What the example shows:
 
-```typescript
-type TaskId = string & { readonly __brand: 'TaskId' };
-type UserId = string & { readonly __brand: 'UserId' };
+- **Input and output are separate types.** The caller sends only what it decides. `id`, the author and the dates come from the server, and the author is read from the token, never from the body.
+- **Dates are ISO strings in the contract.** The response is JSON, so a `Date` in a shared type is wrong on the frontend.
+- **In a response, an empty value is `null`, not a missing field.** In a request, a missing field means "not provided".
+- **The service maps the row to the response type.** If it returns the Prisma row, every new column becomes public.
 
-// Prevents accidentally passing a UserId where a TaskId is expected
-function getTask(id: TaskId): Promise<Task> { ... }
-```
+When a result has several forms, use a union with a field that tells them apart, such as `{ ok: true; changes } | { ok: false; error }` in `packages/core/types/timetable.ts`. A set of optional fields lets callers build states that cannot exist.
 
-## Common Rationalizations
+## Routes and methods
 
-| Rationalization | Reality |
-|---|---|
-| "We'll document the API later" | The types ARE the documentation. Define them first. |
-| "We don't need pagination for now" | You will the moment someone has 100+ items. Add it from the start. |
-| "PATCH is complicated, let's just use PUT" | PUT requires the full object every time. PATCH is what clients actually want. |
-| "We'll version the API when we need to" | Breaking changes without versioning break consumers outside the monorepo. Design those contracts for extension from the start. |
-| "Nobody uses that undocumented behavior" | Hyrum's Law: if it's observable, somebody depends on it. Treat every public behavior as a commitment. |
-| "We can just maintain two versions" | Multiple versions multiply maintenance cost and create diamond dependency problems. Prefer the One-Version Rule. |
-| "Internal APIs don't need contracts" | Internal consumers are still consumers. Contracts prevent coupling and enable parallel work. |
-| "Accepting the Idempotency-Key header is enough" | The header is the contract; storing the key against the result is the implementation. A key you accept but don't honour tells the client retrying is safe when it isn't. |
-| "Our queue guarantees exactly-once delivery" | No queue does across a consumer crash — the broker's ack and your side effect are not in one transaction. Design for at-least-once with idempotent processing. |
-| "Duplicate requests are rare" | They're *correlated*. Retries spike exactly when a dependency is degraded — the moment duplicates are most likely and most expensive. |
+| Need | Design | Existing example |
+| --- | --- | --- |
+| List or read | `GET` on a plural noun | `GET /opportunities`, `GET /opportunities/:id` |
+| The caller's own records | `my/`, with the user taken from the token | `GET /opportunities/my/applications` |
+| Create | `POST` on the collection, answers 201 | `POST /timetable/my/reschedule-requests` |
+| Change some fields | `PATCH /:id` | `PATCH /user/:id` |
+| Set a whole value or a flag, safe to repeat | `PUT` | `PUT /opportunities/:id/favorite` |
+| Move a record to another state | `POST /:id/<action>` with `@HttpCode(HttpStatus.OK)` | `POST /timetable/versions/:id/publish` |
+| Delete or switch off | `DELETE` | `DELETE /opportunities/:id/favorite` |
 
-## Red Flags
+- A state change gets its own action because it has its own permission, checks and notifications. Do not let a general update accept `status`.
+- Some older endpoints differ: `PUT /opportunities/:id` takes a partial body. Follow the table in new code and leave those as they are.
+- An endpoint that `uni-hub` calls always answers with a JSON body, also after `DELETE`. `ApiClient` parses every successful answer as JSON, so an empty 204 looks like a failure.
+- Put fixed paths before `:id` in the controller. Otherwise `GET /opportunities/my` is read as the ID `my`.
 
-- Endpoints that return different shapes depending on conditions
-- Inconsistent error formats across endpoints
-- Validation scattered throughout internal code instead of at boundaries
-- Breaking changes to existing fields of a contract used outside the monorepo (type changes, removals)
-- List endpoints without pagination
-- Verbs in REST URLs (`/api/createTask`, `/api/getUsers`)
-- Third-party API responses used without validation or sanitization
-- A `SELECT` for an idempotency key followed by an `INSERT` — that's a race, not a guard
-- An idempotency key derived from a UUID, timestamp, or anything else regenerated per attempt
-- The same key accepted with a different request body, silently returning the first response
-- A key retention window shorter than the longest path that can re-deliver the request
+### Partial updates
 
-## Verification
+Decide for each field what a missing value and `null` mean: missing leaves the field unchanged, and `null` clears it. Only a nullable column may accept `null`. Build the DTO with `PartialType(CreateDto, { skipNullProperties: false })`, as `UpdateOpportunityDto` does. Without that option, `null` skips validation on every field and a required column fails with a 500. The option does not cover a field marked `@IsOptional()`, which still accepts `null`: use `@IsOptional()` only when `null` is allowed, and `@ValidateIf((_, value) => value !== undefined)` when it is not.
 
-After designing an API:
+## Errors
 
-- [ ] Every endpoint has typed input and output schemas
-- [ ] Error responses follow a single consistent format
-- [ ] Validation happens at system boundaries only
-- [ ] List endpoints support pagination
-- [ ] New fields in contracts used outside the monorepo are additive and optional
-- [ ] Naming follows consistent conventions across all endpoints
-- [ ] API documentation or types are committed alongside the implementation
-- [ ] State-changing endpoints either honour an idempotency key or are documented as unsafe to retry
-- [ ] The key is claimed in one atomic operation, guarded by a unique constraint
-- [ ] A reused key with a different payload fails loudly rather than replaying the wrong response
-- [ ] The in-flight-duplicate response is a deliberate choice (409, wait, or 202) rather than whatever falls out
-- [ ] Key retention outlives the longest retry path, including dead-letter replay
+Throw Nest exceptions. The body is Nest's own `{ statusCode, message, error }`, with no envelope of ours.
+
+| Status | When |
+| --- | --- |
+| 400 | The input is invalid. The global `ValidationPipe` does this; we do not use 422 for validation |
+| 401 | Not signed in, or the session expired. The frontend refreshes the session and tries again |
+| 403 | Signed in, but the role does not allow it |
+| 404 | The record does not exist, or the caller should not learn that it exists |
+| 409 | The request is valid but does not fit the current state: a duplicate, a wrong status, or someone else changed the record first |
+| 429 | Too many requests |
+
+If the screen must react to a particular error, the message is part of the contract. `uni-hub` compares it with a constant, so add that constant to `<DOMAIN>_ERROR` in `packages/core/constants/<domain>.ts` and use it on both sides. Otherwise rewording the message breaks the screen and no check notices.
+
+List every status the endpoint can return with `@ApiResponse`.
+
+## Lists
+
+Decide whether the list can keep growing.
+
+- **Limited by nature** (the semesters of a year, one student's own applications): return a plain array.
+- **Growing, with page numbers or a total on screen**: take `page` and `pageSize` and return `{ items, total, page, pageSize }`. Copy `ListRescheduleRequestsDto` and `RescheduleRequestPage`: both parameters have a maximum, and the page and the count are read in one snapshot.
+- **Growing, with "load more"**: use a cursor and return `{ items, nextCursor }`, where `nextCursor` is `null` on the last page. See "Queries" in `prisma-patterns`.
+
+Filter and sort on the server when the list has pages, because the browser sees only one of them. State the order and end it with `id`, so that equal values do not move between pages. Do not add pages to an existing list as part of another task: every consumer would have to change.
+
+## Writes that arrive twice
+
+A user can double-click, and a reply can be lost after the server has saved the change. Decide what the second request does. Take the first option that fits:
+
+1. **The write sets a value.** Repeating `PUT /opportunities/:id/favorite` changes nothing, so there is nothing to add.
+2. **The record may exist only once.** Add a unique constraint and turn `P2002` into a 409 with a constant from `<DOMAIN>_ERROR`. Checking first and inserting after is not enough: two requests can both pass the check.
+3. **The change depends on what the user saw.** Send that value back and put it in the `where` of the update, as `updateApplicationStatus` does with `reapplyCount`. If the record has changed since, answer 409.
+4. **A repeat would do real harm and none of the above fits**, for example a call to an outside system that cannot be undone: use an idempotency key. Read [references/idempotency-keys.md](references/idempotency-keys.md) first.
+
+If a repeat only creates a harmless extra draft, it is fine to accept that. Say so in the PR description. What the client does is in [API clients](../../../docs/ai/api-and-config.md#api-clients) and "Double submit" in [data and contracts](../../../docs/ai/data-and-contracts.md#server-state-tanstack-query).
+
+## Data from outside
+
+Moodle answers, calendar files and model output are input, even when our own service requested them. Check the shape where the data enters and map it to our type there, so the rest of the code can trust it. Do not validate again between our own functions.
+
+## Before you finish
+
+- [ ] The request and response types are in `@universe/core`, and the DTO `implements` the request type.
+- [ ] The response holds only what the caller needs, with dates as strings.
+- [ ] Missing and `null` are defined for every optional field.
+- [ ] Every error the screen reacts to has a constant in core.
+- [ ] The list is limited by nature, or it has pages with a maximum size and a fixed order.
+- [ ] You know what a repeated write does.
+- [ ] Every consumer inside the repo is updated, or the contract is used outside and only grew.
